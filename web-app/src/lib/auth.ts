@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAccountSessionState } from "@/lib/accounts-store";
 
 export type UserRole = "admin" | "operator" | "viewer";
 
@@ -9,6 +10,10 @@ interface SessionPayload {
   r: UserRole;
   iat: number;
   exp: number;
+  n?: string;
+  e?: string;
+  uid?: string;
+  sv?: string;
 }
 
 const VALID_ROLES: ReadonlySet<UserRole> = new Set(["admin", "operator", "viewer"]);
@@ -42,14 +47,18 @@ export function getAuthEnvStatus() {
   const adminPassword = process.env.COMMAND_CENTER_ADMIN_PASSWORD?.trim() || "";
   const operatorPassword = process.env.COMMAND_CENTER_OPERATOR_PASSWORD?.trim() || "";
   const viewerPassword = process.env.COMMAND_CENTER_VIEWER_PASSWORD?.trim() || "";
+  const inviteCode = process.env.REGISTRATION_INVITE_CODE?.trim() || "";
 
   const isConfigured = sessionSecret.length >= 16 && adminPassword.length >= 6;
+  const selfRegisterEnabled = inviteCode.length >= 8;
   return {
     isConfigured,
     sessionSecret,
     adminPassword,
     operatorPassword,
     viewerPassword,
+    inviteCode,
+    selfRegisterEnabled,
   };
 }
 
@@ -85,12 +94,20 @@ export async function authenticateWithPassword(password: string): Promise<UserRo
   return null;
 }
 
-export async function signSessionToken(role: UserRole, secret: string): Promise<string> {
+export async function signSessionToken(
+  role: UserRole,
+  secret: string,
+  profile?: { name?: string; email?: string; uid?: string; sv?: string }
+): Promise<string> {
   const nowSec = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
     r: role,
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SECONDS,
+    ...(profile?.name ? { n: profile.name.slice(0, 80) } : {}),
+    ...(profile?.email ? { e: profile.email.slice(0, 120) } : {}),
+    ...(profile?.uid ? { uid: profile.uid.slice(0, 80) } : {}),
+    ...(profile?.sv ? { sv: profile.sv.slice(0, 64) } : {}),
   };
   const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
   const key = await importHmacKey(secret);
@@ -102,7 +119,14 @@ export async function signSessionToken(role: UserRole, secret: string): Promise<
 export async function verifySessionToken(
   token: string | undefined | null,
   secret: string
-): Promise<{ role: UserRole; exp: number } | null> {
+): Promise<{
+  role: UserRole;
+  exp: number;
+  name?: string;
+  email?: string;
+  uid?: string;
+  sv?: string;
+} | null> {
   if (!token || !secret || secret.length < 16) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -126,7 +150,14 @@ export async function verifySessionToken(
     if (typeof decoded.exp !== "number" || decoded.exp <= Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return { role: decoded.r, exp: decoded.exp };
+    return {
+      role: decoded.r,
+      exp: decoded.exp,
+      ...(typeof decoded.n === "string" && decoded.n ? { name: decoded.n } : {}),
+      ...(typeof decoded.e === "string" && decoded.e ? { email: decoded.e } : {}),
+      ...(typeof decoded.uid === "string" && decoded.uid ? { uid: decoded.uid } : {}),
+      ...(typeof decoded.sv === "string" && decoded.sv ? { sv: decoded.sv } : {}),
+    };
   } catch {
     return null;
   }
@@ -136,6 +167,9 @@ export async function getRequestSession(req: NextRequest): Promise<{
   authenticated: boolean;
   role: UserRole | null;
   configured: boolean;
+  name?: string;
+  email?: string;
+  uid?: string;
 }> {
   const env = getAuthEnvStatus();
   if (!env.isConfigured) {
@@ -146,14 +180,40 @@ export async function getRequestSession(req: NextRequest): Promise<{
   if (!verified) {
     return { authenticated: false, role: null, configured: true };
   }
-  return { authenticated: true, role: verified.role, configured: true };
+
+  if (verified.uid) {
+    const accountState = getAccountSessionState(verified.uid);
+    if (!accountState) {
+      if (process.env.VERCEL !== "1") {
+        return { authenticated: false, role: null, configured: true };
+      }
+    } else {
+      if (accountState.role !== verified.role) {
+        return { authenticated: false, role: null, configured: true };
+      }
+      if (accountState.sessionVersion && verified.sv !== accountState.sessionVersion) {
+        return { authenticated: false, role: null, configured: true };
+      }
+    }
+  }
+
+  return {
+    authenticated: true,
+    role: verified.role,
+    configured: true,
+    ...(verified.name ? { name: verified.name } : {}),
+    ...(verified.email ? { email: verified.email } : {}),
+    ...(verified.uid ? { uid: verified.uid } : {}),
+  };
 }
 
 export function shouldUseSecureCookie(req: NextRequest): boolean {
   if (process.env.VERCEL === "1") return true;
-  const forwardedProto = req.headers.get("x-forwarded-proto");
-  if (forwardedProto) {
-    return forwardedProto.split(",")[0].trim().toLowerCase() === "https";
+  if (process.env.TRUST_PROXY_HEADERS === "1") {
+    const forwardedProto = req.headers.get("x-forwarded-proto");
+    if (forwardedProto) {
+      return forwardedProto.split(",")[0].trim().toLowerCase() === "https";
+    }
   }
   return req.nextUrl.protocol === "https:";
 }
@@ -164,8 +224,10 @@ export function verifySameOrigin(req: Request): boolean {
     return false;
   }
 
+  const trustProxy =
+    process.env.VERCEL === "1" || process.env.TRUST_PROXY_HEADERS === "1";
   const hostHeader = (
-    req.headers.get("x-forwarded-host") ||
+    (trustProxy ? req.headers.get("x-forwarded-host") : null) ||
     req.headers.get("host") ||
     ""
   )
@@ -193,6 +255,15 @@ export function verifySameOrigin(req: Request): boolean {
     }
   }
 
+  const isMutation = !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
+  if (isMutation) {
+    return (
+      secFetchSite === "same-origin" ||
+      secFetchSite === "same-site" ||
+      secFetchSite === "none"
+    );
+  }
+
   return true;
 }
 
@@ -218,7 +289,7 @@ export async function authorizeApiRequest(
     requireSameOriginForCookieMutation?: boolean;
   }
 ): Promise<
-  | { ok: true; role: UserRole; authType: "session" | "token" }
+  | { ok: true; role: UserRole; authType: "session" | "token"; uid?: string }
   | { ok: false; response: NextResponse }
 > {
   // 1. Cek Bearer / API Token (untuk client non-browser / ekstensi terotorisasi)
@@ -292,5 +363,5 @@ export async function authorizeApiRequest(
     };
   }
 
-  return { ok: true, role: session.role, authType: "session" };
+  return { ok: true, role: session.role, authType: "session", ...(session.uid ? { uid: session.uid } : {}) };
 }

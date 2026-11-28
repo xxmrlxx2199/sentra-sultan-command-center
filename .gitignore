@@ -13,6 +13,10 @@ web-app/build/
 # Storage & Temporary Files
 .storage_repost/
 web-app/.storage_repost/
+.storage_accounts/
+web-app/.storage_accounts/
+.storage_social/
+web-app/.storage_social/
 
 # Environment variables & secrets
 .env*
@@ -38,3 +42,6 @@ Thumbs.db
 Desktop.ini
 .vscode/
 .idea/
+
+# Local presentation PDFs
+Paparan_*.pdf

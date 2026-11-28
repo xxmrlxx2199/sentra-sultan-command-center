@@ -4,8 +4,14 @@ import {
   shouldUseSecureCookie,
   verifySameOrigin,
 } from "@/lib/auth";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit("auth-logout", getClientIp(req), 30, 60_000);
+  if (!rl.allowed) {
+    return rateLimitResponse(rl.retryAfterSeconds);
+  }
+
   if (!verifySameOrigin(req)) {
     return NextResponse.json(
       { success: false, error: "Permintaan lintas-origin ditolak." },
@@ -13,7 +19,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const res = NextResponse.json({ success: true });
+  const res = NextResponse.json(
+    { success: true },
+    { headers: { "Cache-Control": "no-store" } }
+  );
   res.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",

@@ -16,6 +16,21 @@ const store =
 const MAX_STORE_ENTRIES = 5000;
 
 export function getClientIp(req: Request): string {
+  const isVercel = process.env.VERCEL === "1";
+  const trustProxy = isVercel || process.env.TRUST_PROXY_HEADERS === "1";
+
+  if (!trustProxy) {
+    return "direct-client";
+  }
+
+  if (isVercel) {
+    const vercelIp = req.headers.get("x-vercel-forwarded-for");
+    if (vercelIp) {
+      const first = vercelIp.split(",")[0]?.trim();
+      if (first) return first.slice(0, 64);
+    }
+  }
+
   const realIp = req.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp.slice(0, 64);
 
@@ -25,7 +40,7 @@ export function getClientIp(req: Request): string {
     if (first) return first.slice(0, 64);
   }
 
-  return "local";
+  return "proxy-unknown";
 }
 
 export function checkRateLimit(

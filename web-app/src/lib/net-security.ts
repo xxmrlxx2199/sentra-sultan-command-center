@@ -3,6 +3,7 @@ import net from "net";
 import path from "path";
 
 const SAFE_CODE_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const FORBIDDEN_CODE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]{1,120}$/;
 
 const ALLOWED_MEDIA_HOST_SUFFIXES = [
@@ -14,7 +15,35 @@ const ALLOWED_MEDIA_HOST_SUFFIXES = [
 export function sanitizeStorageCode(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== "string") return null;
   const trimmed = raw.trim();
-  return SAFE_CODE_RE.test(trimmed) ? trimmed : null;
+  if (!SAFE_CODE_RE.test(trimmed)) return null;
+  if (FORBIDDEN_CODE_KEYS.has(trimmed.toLowerCase())) return null;
+  return trimmed;
+}
+
+export async function readBoundedText(res: Response, maxBytes: number): Promise<string> {
+  const contentLength = Number(res.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error(`Payload melebihi batas ${maxBytes} bytes`);
+  }
+  if (!res.body) {
+    return (await res.text()).slice(0, maxBytes);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Stream melebihi batas ${maxBytes} bytes`);
+      }
+      chunks.push(value);
+    }
+  }
+  return Buffer.concat(chunks, total).toString("utf-8");
 }
 
 export function sanitizeStorageFilename(
@@ -111,6 +140,81 @@ function isAllowedMediaHostname(hostname: string): boolean {
   );
 }
 
+async function assertPublicDnsResolution(
+  hostname: string,
+  dnsCache?: Map<string, Promise<void>>
+): Promise<void> {
+  const lower = hostname.toLowerCase();
+  if (
+    lower === "localhost" ||
+    lower.endsWith(".localhost") ||
+    lower.endsWith(".local") ||
+    lower.endsWith(".internal") ||
+    net.isIP(lower) !== 0
+  ) {
+    throw new Error("Hostname internal atau IP literal tidak diizinkan (proteksi SSRF).");
+  }
+
+  const performLookup = async () => {
+    const resolved = await dns.lookup(lower, { all: true });
+    if (!resolved.length) {
+      throw new Error("Resolusi DNS URL gagal.");
+    }
+    for (const entry of resolved) {
+      if (isPrivateOrReservedIp(entry.address)) {
+        throw new Error("Tujuan IP internal/privat diblokir (proteksi SSRF).");
+      }
+    }
+  };
+
+  if (!dnsCache) {
+    await performLookup();
+    return;
+  }
+
+  let pending = dnsCache.get(lower);
+  if (!pending) {
+    pending = performLookup();
+    dnsCache.set(lower, pending);
+  }
+  await pending;
+}
+
+export async function validateExternalPublicUrl(
+  rawUrl: string,
+  options: {
+    httpsOnly?: boolean;
+    dnsCache?: Map<string, Promise<void>>;
+  } = {}
+): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("URL eksternal tidak valid.");
+  }
+
+  if (options.httpsOnly) {
+    if (parsed.protocol !== "https:") {
+      throw new Error("Hanya protokol HTTPS yang diizinkan.");
+    }
+  } else if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("Hanya protokol HTTP/HTTPS yang diizinkan.");
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new Error("URL berkredensial tidak diizinkan.");
+  }
+
+  const expectedDefaultPort = parsed.protocol === "https:" ? "443" : "80";
+  if (parsed.port && parsed.port !== expectedDefaultPort) {
+    throw new Error("Port URL tidak diizinkan.");
+  }
+
+  await assertPublicDnsResolution(parsed.hostname, options.dnsCache);
+  return parsed;
+}
+
 export async function validateInstagramCdnUrl(rawUrl: string): Promise<URL> {
   let parsed: URL;
   try {
@@ -132,17 +236,50 @@ export async function validateInstagramCdnUrl(rawUrl: string): Promise<URL> {
     throw new Error("Domain URL media tidak termasuk whitelist CDN resmi.");
   }
 
-  const resolved = await dns.lookup(parsed.hostname, { all: true });
-  if (!resolved.length) {
-    throw new Error("Resolusi DNS URL media gagal.");
-  }
-  for (const entry of resolved) {
-    if (isPrivateOrReservedIp(entry.address)) {
-      throw new Error("Tujuan IP internal/privat diblokir (proteksi SSRF).");
+  await assertPublicDnsResolution(parsed.hostname);
+  return parsed;
+}
+
+export async function safeFetchExternalHttp(
+  rawUrl: string,
+  options: {
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+    httpsOnly?: boolean;
+    maxRedirects?: number;
+    dnsCache?: Map<string, Promise<void>>;
+    next?: { revalidate?: number | false; tags?: string[] };
+  } = {}
+): Promise<Response> {
+  const maxRedirects = options.maxRedirects ?? 3;
+  let currentUrl = rawUrl;
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const validatedUrl = await validateExternalPublicUrl(currentUrl, {
+      httpsOnly: options.httpsOnly,
+      dnsCache: options.dnsCache,
+    });
+    const resp = await fetch(validatedUrl.toString(), {
+      headers: options.headers,
+      redirect: "manual",
+      signal: options.signal,
+      ...(options.next ? { next: options.next } : {}),
+    });
+
+    if (resp.status >= 300 && resp.status < 400) {
+      const location = resp.headers.get("location");
+      await resp.body?.cancel().catch(() => {});
+      if (!location) {
+        throw new Error("Redirect tanpa lokasi tujuan.");
+      }
+      currentUrl = new URL(location, validatedUrl).toString();
+      continue;
     }
+
+    return resp;
   }
 
-  return parsed;
+  throw new Error("Terlalu banyak pengalihan (redirect) pada permintaan eksternal.");
 }
 
 export async function safeFetchMedia(

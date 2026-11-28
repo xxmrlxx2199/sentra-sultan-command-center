@@ -36,6 +36,11 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local repost, social snapshot & account storage (runtime / tmp)
+/.storage_repost
+/.storage_accounts
+/.storage_social
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

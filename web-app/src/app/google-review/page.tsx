@@ -1,20 +1,19 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
 import {
-  ArrowLeft,
   Calendar,
   Check,
   Copy,
   ExternalLink,
-  Radio,
-  Share2,
   Star
 } from "lucide-react";
 import AmbientParticleBackdrop from "@/components/AmbientParticleBackdrop";
+import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
 import StardustCursor from "@/components/StardustCursor";
+import SessionControls from "@/components/SessionControls";
+import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import {
   GOOGLE_REVIEWS_BINTANG_SATU,
   GOOGLE_MAPS_DIRECT_PLACE_URL
@@ -55,22 +54,15 @@ export default function GoogleReviewPage() {
       <StardustCursor />
 
       {/* MINIMAL HAIRLINE HEADER */}
-      <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <Link
-              href="/"
-              className="p-2 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 hover:border-white/35 text-[#f4f4f6] transition-all"
-              title="Kembali ke Beranda Command Center"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-
-            <div className="relative w-7 h-7 rounded-full overflow-hidden border border-white/20 bg-white/5 shrink-0 hidden sm:block">
+      <header className="border-b border-white/10 bg-[#222124]/85 backdrop-blur-xl sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 bg-white/5 shrink-0">
               <Image
                 src="/logo-badge-only.png"
                 alt="Command Center"
                 fill
+                sizes="32px"
                 className="object-contain"
               />
             </div>
@@ -90,23 +82,10 @@ export default function GoogleReviewPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <Link
-              href="/?view=radar"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/12 bg-white/5 hover:bg-white/10 text-[#d4d4dc] hover:text-white transition-colors"
-            >
-              <Radio className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Portal Media</span>
-            </Link>
-            <Link
-              href="/socmed"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/12 bg-white/5 hover:bg-white/10 text-[#d4d4dc] hover:text-white transition-colors"
-            >
-              <Share2 className="w-3.5 h-3.5 text-fuchsia-300" />
-              <span>Social Media</span>
-            </Link>
+          <div className="flex items-center flex-wrap gap-2.5 text-xs">
+            <CommandCenterTabSwitch activeTab="review" />
             <a
-              href={GOOGLE_MAPS_DIRECT_PLACE_URL}
+              href={sanitizeExternalHttpUrl(GOOGLE_MAPS_DIRECT_PLACE_URL) || "#"}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-[#222124] text-xs font-semibold transition-colors"
@@ -114,6 +93,7 @@ export default function GoogleReviewPage() {
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Buka Google Review</span>
             </a>
+            <SessionControls compact />
           </div>
         </div>
       </header>
@@ -214,7 +194,7 @@ export default function GoogleReviewPage() {
                       {rev.category}
                     </span>
                     <a
-                      href={rev.reviewUrl}
+                      href={sanitizeExternalHttpUrl(rev.reviewUrl) || "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-white/8 hover:bg-white/15 text-white border border-white/20 transition-colors"

@@ -25,6 +25,6 @@ echo.
 :: Membuka browser otomatis setelah 3 detik
 start "" timeout /t 3 /nobreak >nul & start http://localhost:3000
 
-:: Jalankan server Next.js (listen di LAN agar bisa diakses HP juga)
-npm run dev -- -H 0.0.0.0
+:: Jalankan server Next.js (ikat ke loopback 127.0.0.1 secara default agar lebih aman)
+npm run dev -- -H 127.0.0.1
 pause

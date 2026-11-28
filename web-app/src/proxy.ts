@@ -13,12 +13,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Untuk API dengan Bearer/API token (mis. ekstensi repost atau klien Jarvis terotorisasi),
+  // Untuk API dengan Bearer/API token (mis. ekstensi repost terotorisasi),
   // teruskan ke Route Handler agar divalidasi dengan constant-time compare.
   if (
-    (pathname.startsWith("/api/repost") || pathname.startsWith("/api/jarvis/")) &&
-    (extractBearerToken(request, "x-repost-token") ||
-      extractBearerToken(request, "x-jarvis-token"))
+    pathname.startsWith("/api/repost") &&
+    extractBearerToken(request, "x-repost-token")
   ) {
     return NextResponse.next();
   }
@@ -52,9 +51,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Modul J.A.R.V.I.S. (kendali PC & screenshot layar) khusus untuk role ADMIN
+  // Manajemen Akun khusus untuk role ADMIN
   if (
-    (pathname.startsWith("/jarvis") || pathname.startsWith("/api/jarvis/")) &&
+    (pathname === "/akun" || pathname.startsWith("/akun/")) &&
     session.role !== "admin"
   ) {
     if (pathname.startsWith("/api/")) {

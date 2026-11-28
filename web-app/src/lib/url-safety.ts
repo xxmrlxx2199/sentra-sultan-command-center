@@ -33,6 +33,18 @@ export function sanitizeCsvCell(value: unknown): string {
   return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
+export function sanitizeSocialMediaAssetUrl(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (
+    /^\/api\/instagram\?thumb=[a-zA-Z0-9_-]{1,64}$/.test(trimmed) ||
+    /^\/api\/repost\?action=(get_thumb|get_file)&code=[a-zA-Z0-9_-]{1,64}(&download=1)?$/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return sanitizeExternalHttpUrl(trimmed);
+}
+
 export function sanitizeInternalRedirect(nextPath: string | null | undefined): string {
   if (!nextPath || typeof nextPath !== "string") return "/";
   const trimmed = nextPath.trim();

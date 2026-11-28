@@ -1,0 +1,15 @@
+# Dependencies & Next.js build artifacts
+node_modules
+.next
+out
+*.tsbuildinfo
+
+# Local secrets (set environment variables in Vercel Project Settings instead)
+.env*
+!.env.example
+
+# Local development/runtime file storage (do not bundle into Vercel deployment)
+.storage_repost
+.storage_accounts
+.storage_social
+test_*.js

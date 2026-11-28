@@ -2,14 +2,14 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "J.A.R.V.I.S. Command HUD",
-    short_name: "JARVIS",
-    description: "Mobile & Desktop Sci-Fi Command HUD for Jarvis AI",
-    start_url: "/jarvis",
-    display: "fullscreen",
+    name: "SENTRA SULTAN — Command Center Humas",
+    short_name: "SENTRA SULTAN",
+    description: "Pusat Kendali & Pemantauan Media Humas Kantor Pertanahan Kota Tangerang Selatan",
+    start_url: "/",
+    display: "standalone",
     orientation: "any",
-    background_color: "#040B14",
-    theme_color: "#040B14",
+    background_color: "#222124",
+    theme_color: "#222124",
     icons: [
       {
         src: "/favicon.ico",

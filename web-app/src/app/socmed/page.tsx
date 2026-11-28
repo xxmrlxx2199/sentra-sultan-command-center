@@ -1,31 +1,49 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import React, { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import {
   AlertTriangle,
-  ArrowLeft,
-  ArrowUpRight,
+  Bell,
   Camera,
-  ExternalLink,
+  CheckCircle2,
   Eye,
-  MessageCircle,
+  EyeOff,
+  Globe,
+  KeyRound,
+  Layers,
   Radio,
   RefreshCw,
-  Star,
-  ThumbsUp,
-  Video
+  Settings2,
+  ShieldAlert,
+  SlidersHorizontal,
+  Video,
 } from "lucide-react";
 import AmbientParticleBackdrop from "@/components/AmbientParticleBackdrop";
+import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
+import LiveNotificationFeed from "@/components/LiveNotificationFeed";
+import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
+import RepostQueuePanel from "@/components/RepostQueuePanel";
 import StardustCursor from "@/components/StardustCursor";
+import SessionControls, { ClientRole } from "@/components/SessionControls";
+import type { LiveChannelState } from "@/app/api/social-other/route";
+import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
+import type { RepostListItem } from "@/app/api/repost/route";
 import type { YouTubeVideoItem, YouTubeCommentItem } from "@/app/api/youtube/route";
-import type { InstagramPostItem, InstagramCommentItem } from "@/app/api/instagram/route";
+import type {
+  InstagramApiDiagnostics,
+  InstagramPostItem,
+  InstagramCommentItem,
+  InstagramProfileData,
+} from "@/app/api/instagram/route";
 
-type SocmedTab = "all" | "instagram" | "youtube";
+type SocmedTab = "notifications" | "channels" | "repost";
 
 export default function SocmedPage() {
-  const [activeTab, setActiveTab] = useState<SocmedTab>("all");
+  const [activeTab, setActiveTab] = useState<SocmedTab>("notifications");
+  const [userRole, setUserRole] = useState<ClientRole>(null);
+  const [autoLiveSync, setAutoLiveSync] = useState(true);
 
   // YouTube State
   const [ytLoading, setYtLoading] = useState(false);
@@ -41,29 +59,55 @@ export default function SocmedPage() {
   } | null>(null);
   const [ytVideos, setYtVideos] = useState<YouTubeVideoItem[]>([]);
   const [ytComments, setYtComments] = useState<YouTubeCommentItem[]>([]);
+  const [ytEvents, setYtEvents] = useState<SocialActivityEvent[]>([]);
   const [ytAlertCount, setYtAlertCount] = useState(0);
 
-  // Instagram State
+  // Instagram State + Resilience Diagnostics
   const [igLoading, setIgLoading] = useState(false);
   const [igError, setIgError] = useState("");
-  const [igProfile, setIgProfile] = useState<{
-    id: string;
-    username: string;
-    name: string;
-    followersCount: number;
-    followsCount: number;
-    mediaCount: number;
-    profilePictureUrl: string;
-  } | null>(null);
+  const [igProfile, setIgProfile] = useState<InstagramProfileData | null>(null);
   const [igPosts, setIgPosts] = useState<InstagramPostItem[]>([]);
   const [igComments, setIgComments] = useState<InstagramCommentItem[]>([]);
+  const [igEvents, setIgEvents] = useState<SocialActivityEvent[]>([]);
   const [igAlertCount, setIgAlertCount] = useState(0);
+  const [igDiagnostics, setIgDiagnostics] = useState<InstagramApiDiagnostics | null>(null);
+  const [showIgConfigPanel, setShowIgConfigPanel] = useState(false);
 
-  const fetchYouTube = async () => {
+  // Admin Token Test & Update Form State
+  const [tokenInput, setTokenInput] = useState("");
+  const [igIdInput, setIgIdInput] = useState("");
+  const [showTokenText, setShowTokenText] = useState(false);
+  const [tokenBusy, setTokenBusy] = useState(false);
+  const [tokenFeedback, setTokenFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+    hint?: string;
+  } | null>(null);
+
+  // Omni-Publisher Repost Queue State
+  const [repostItems, setRepostItems] = useState<RepostListItem[]>([]);
+  const [repostLoading, setRepostLoading] = useState(false);
+  const [repostError, setRepostError] = useState("");
+  const [repostCorsConfigured, setRepostCorsConfigured] = useState(false);
+
+  // Other Social Channels State (Facebook, Threads, TikTok, X)
+  const [otherFb, setOtherFb] = useState<LiveChannelState | null>(null);
+  const [otherThreads, setOtherThreads] = useState<LiveChannelState | null>(null);
+  const [trackedPosts, setTrackedPosts] = useState<TrackedSocialPost[]>([]);
+  const [otherLoading, setOtherLoading] = useState(false);
+  const [otherError, setOtherError] = useState("");
+  const [otherServerless, setOtherServerless] = useState(false);
+
+  const fetchYouTube = useCallback(async (forceRefresh = false) => {
     setYtLoading(true);
     setYtError("");
     try {
-      const res = await fetch("/api/youtube", { cache: "no-store" });
+      const url = forceRefresh ? "/api/youtube?refresh=1" : "/api/youtube";
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
+        return;
+      }
       const data = await res.json();
       if (!res.ok || !data.success) {
         setYtError(data.error || "Gagal memuat data YouTube API.");
@@ -71,6 +115,7 @@ export default function SocmedPage() {
         setYtChannel(data.channel || null);
         setYtVideos(data.videos || []);
         setYtComments(data.comments || []);
+        setYtEvents(Array.isArray(data.activityEvents) ? data.activityEvents : []);
         setYtAlertCount(data.alertCount || 0);
       }
     } catch {
@@ -78,13 +123,18 @@ export default function SocmedPage() {
     } finally {
       setYtLoading(false);
     }
-  };
+  }, []);
 
-  const fetchInstagram = async () => {
+  const fetchInstagram = useCallback(async (forceRefresh = false) => {
     setIgLoading(true);
     setIgError("");
     try {
-      const res = await fetch("/api/instagram", { cache: "no-store" });
+      const url = forceRefresh ? "/api/instagram?refresh=1" : "/api/instagram";
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
+        return;
+      }
       const data = await res.json();
       if (!res.ok || !data.success) {
         setIgError(data.error || "Gagal memuat data Instagram API.");
@@ -92,59 +142,217 @@ export default function SocmedPage() {
         setIgProfile(data.profile || null);
         setIgPosts(data.posts || []);
         setIgComments(data.comments || []);
+        setIgEvents(Array.isArray(data.activityEvents) ? data.activityEvents : []);
         setIgAlertCount(data.alertCount || 0);
+        setIgDiagnostics(data.diagnostics || null);
       }
     } catch {
       setIgError("Koneksi ke endpoint /api/instagram gagal.");
     } finally {
       setIgLoading(false);
     }
+  }, []);
+
+  const fetchOtherChannels = useCallback(async () => {
+    setOtherLoading(true);
+    setOtherError("");
+    try {
+      const res = await fetch("/api/social-other", { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        facebook?: LiveChannelState;
+        threads?: LiveChannelState;
+        trackedPosts?: TrackedSocialPost[];
+        serverlessEnvironment?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.success) {
+        setOtherError(data.error || "Gagal memuat kanal sosial media lainnya.");
+      } else {
+        setOtherFb(data.facebook || null);
+        setOtherThreads(data.threads || null);
+        setTrackedPosts(data.trackedPosts || []);
+        setOtherServerless(Boolean(data.serverlessEnvironment));
+      }
+    } catch {
+      setOtherError("Koneksi ke endpoint /api/social-other gagal.");
+    } finally {
+      setOtherLoading(false);
+    }
+  }, []);
+
+  const fetchRepostQueue = useCallback(async () => {
+    setRepostLoading(true);
+    setRepostError("");
+    try {
+      const res = await fetch("/api/repost?action=list", { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        items?: RepostListItem[];
+        corsConfigured?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.success) {
+        setRepostError(data.error || data.message || "Gagal memuat antrean repost.");
+      } else {
+        setRepostItems(data.items || []);
+        setRepostCorsConfigured(Boolean(data.corsConfigured));
+      }
+    } catch {
+      setRepostError("Koneksi ke endpoint /api/repost gagal.");
+    } finally {
+      setRepostLoading(false);
+    }
+  }, []);
+
+  const handleSaveInstagramToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tokenInput.trim() || tokenBusy) return;
+    setTokenBusy(true);
+    setTokenFeedback(null);
+    try {
+      const res = await fetch("/api/instagram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "test_and_save",
+          token: tokenInput.trim(),
+          igAccountId: igIdInput.trim() || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+        hint?: string;
+      };
+      if (!res.ok || !data.success) {
+        setTokenFeedback({
+          type: "err",
+          text: data.error || "Token gagal diverifikasi oleh Meta Graph API.",
+          hint: data.hint,
+        });
+        return;
+      }
+      setTokenInput("");
+      setTokenFeedback({
+        type: "ok",
+        text: data.message || "Token Instagram terverifikasi & aktif.",
+      });
+      await fetchInstagram(true);
+    } catch {
+      setTokenFeedback({
+        type: "err",
+        text: "Gagal menghubungi endpoint konfigurasi /api/instagram.",
+      });
+    } finally {
+      setTokenBusy(false);
+    }
   };
 
-  const refreshAll = () => {
-    fetchInstagram();
-    fetchYouTube();
+  const handleClearTokenOverride = async () => {
+    if (tokenBusy) return;
+    setTokenBusy(true);
+    setTokenFeedback(null);
+    try {
+      const res = await fetch("/api/instagram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "clear_override" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.success) {
+        setTokenFeedback({ type: "err", text: data.error || "Gagal mereset konfigurasi token." });
+        return;
+      }
+      setTokenFeedback({ type: "ok", text: data.message || "Kembali memakai .env server." });
+      await fetchInstagram(true);
+    } finally {
+      setTokenBusy(false);
+    }
   };
+
+  const refreshAll = useCallback(
+    (forceRefresh = true) => {
+      void fetchInstagram(forceRefresh);
+      void fetchYouTube(forceRefresh);
+      void fetchOtherChannels();
+      void fetchRepostQueue();
+    },
+    [fetchInstagram, fetchYouTube, fetchOtherChannels, fetchRepostQueue]
+  );
 
   useEffect(() => {
     let active = true;
     const initFetch = async () => {
       await Promise.resolve();
       if (!active) return;
-      refreshAll();
+      void fetchInstagram(false);
+      void fetchYouTube(false);
+      void fetchOtherChannels();
+      void fetchRepostQueue();
     };
     void initFetch();
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fetchInstagram, fetchYouTube, fetchOtherChannels, fetchRepostQueue]);
 
-  const isRefreshing = ytLoading || igLoading;
-  const totalAlerts = ytAlertCount + igAlertCount;
+  useEffect(() => {
+    if (!autoLiveSync) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchInstagram(true);
+        void fetchYouTube(true);
+        void fetchOtherChannels();
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [autoLiveSync, fetchInstagram, fetchYouTube, fetchOtherChannels]);
+
+  const isRefreshing = ytLoading || igLoading || repostLoading || otherLoading;
+  const threadsComments = otherThreads?.comments || [];
+  const threadsAlertCount = threadsComments.filter((c) => c.isAlert).length;
+  const otherAlerts = trackedPosts.filter((p) => p.isAlert).length;
+  const totalAlerts = ytAlertCount + igAlertCount + threadsAlertCount + otherAlerts;
+  const fbPosts = otherFb?.posts ?? [];
+  const fbEngagementCount = fbPosts.reduce(
+    (sum, p) => sum + (p.likes || 0) + (p.comments || 0) + (p.shares || 0),
+    0
+  );
+  const totalLiveComments = igComments.length + ytComments.length + threadsComments.length;
+  const totalNewDeltas =
+    igEvents.length + (otherThreads?.activityEvents?.length || 0) + ytEvents.length;
+  const canMutateRepost = userRole === "admin" || userRole === "operator";
 
   return (
-    <main className="relative min-h-screen bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">
+    <main className="relative min-h-screen overflow-x-hidden bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">
       <AmbientParticleBackdrop />
       <StardustCursor />
 
       {/* MINIMAL HAIRLINE HEADER */}
-      <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <Link
-              href="/"
-              className="p-2 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 hover:border-white/35 text-[#f4f4f6] transition-all"
-              title="Kembali ke Beranda Command Center"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-
-            <div className="relative w-7 h-7 rounded-full overflow-hidden border border-white/20 bg-white/5 shrink-0 hidden sm:block">
+      <header className="border-b border-white/10 bg-[#222124]/85 backdrop-blur-xl sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 bg-white/5 shrink-0">
               <Image
                 src="/logo-badge-only.png"
                 alt="Command Center"
                 fill
+                sizes="32px"
                 className="object-contain"
               />
             </div>
@@ -156,73 +364,76 @@ export default function SocmedPage() {
                 </span>
                 <span className="text-[10px] font-mono text-fuchsia-300 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400 animate-pulse" />
-                  SOCMED LIVE
+                  NOTIFIKASI LIVE
                 </span>
               </div>
               <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6]">
-                Command Center Media Sosial Resmi &amp; Publik
+                Command Center Notifikasi Media Sosial
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <Link
-              href="/?view=radar"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/12 bg-white/5 hover:bg-white/10 text-[#d4d4dc] hover:text-white transition-colors"
-            >
-              <Radio className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Portal Media</span>
-            </Link>
-            <Link
-              href="/google-review"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/12 bg-white/5 hover:bg-white/10 text-[#d4d4dc] hover:text-white transition-colors"
-            >
-              <Star className="w-3.5 h-3.5 text-amber-400" />
-              <span>Google Review</span>
-            </Link>
+          <div className="flex items-center flex-wrap gap-2 text-xs">
+            <CommandCenterTabSwitch activeTab="socmed" />
             <button
-              onClick={refreshAll}
+              type="button"
+              onClick={() => setAutoLiveSync((v) => !v)}
+              className={`inline-flex items-center gap-1.5 font-mono px-3 py-1.5 rounded-full border transition-all cursor-pointer ${
+                autoLiveSync
+                  ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
+                  : "bg-white/5 border-white/15 text-[#b8b8c0]"
+              }`}
+              title="Cek notifikasi baru secara otomatis setiap 60 detik"
+            >
+              <Radio className={`w-3.5 h-3.5 ${autoLiveSync ? "animate-pulse" : ""}`} />
+              <span>{autoLiveSync ? "Auto-Sync 60d" : "Auto-Sync Jeda"}</span>
+            </button>
+            <button
+              onClick={() => refreshAll(true)}
               disabled={isRefreshing}
               className="inline-flex items-center gap-1.5 font-medium bg-[#f4f4f6] hover:bg-white text-[#222124] px-3.5 py-1.5 rounded-full transition-all cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-              <span>{isRefreshing ? "Sinkronisasi..." : "Refresh Semua"}</span>
+              <span>{isRefreshing ? "Sinkronisasi..." : "Refresh Live"}</span>
             </button>
+            <SessionControls compact onRoleChange={setUserRole} />
           </div>
         </div>
       </header>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* SUMMARY BENTO CARDS + PLATFORM SWITCHER */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button
-            onClick={() => setActiveTab("instagram")}
-            className={`text-left rounded-2xl p-5 border backdrop-blur-xl transition-all cursor-pointer ${
-              activeTab === "instagram"
-                ? "bg-[#2e2c33]/95 border-fuchsia-400/70 shadow-[0_20px_50px_-15px_rgba(232,121,249,0.22)]"
-                : "bg-[#29282c]/85 hover:bg-[#2f2e34]/90 border-white/10 hover:border-white/25"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
+        {/* COMPACT LIVE CHANNEL STATUS STRIP */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Instagram Card */}
+          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-2 mb-3.5">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 {igProfile?.profilePictureUrl ? (
                   <img
                     src={igProfile.profilePictureUrl}
                     alt={igProfile.username}
-                    className="w-10 h-10 rounded-full border border-fuchsia-400/40 object-cover"
+                    className="w-10 h-10 rounded-full border border-fuchsia-400/40 object-cover shrink-0"
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 flex items-center justify-center shrink-0">
                     <Camera className="w-4 h-4 text-fuchsia-300" />
                   </div>
                 )}
-                <div>
-                  <p className="text-xs font-medium text-[#f4f4f6]">Instagram Resmi</p>
-                  <p className="text-[11px] font-mono text-[#9898a2]">@{igProfile?.username || "kantahtangsel"}</p>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#f4f4f6] truncate">Instagram Resmi</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">
+                    @{igProfile?.username || "kantahtangsel"}
+                  </p>
                 </div>
               </div>
-              <span className="text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-400/30 whitespace-nowrap shrink-0">
-                GRAPH API
+              <span
+                className={`text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
+                  igDiagnostics?.mode === "live"
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
+                    : "bg-amber-500/15 text-amber-300 border-amber-400/35"
+                }`}
+              >
+                {igDiagnostics?.mode === "live" ? "LIVE GRAPH" : igDiagnostics?.mode?.toUpperCase() || "API"}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
@@ -233,10 +444,8 @@ export default function SocmedPage() {
                 </p>
               </div>
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Postingan</p>
-                <p className="text-base font-medium font-mono text-white">
-                  {(igProfile?.mediaCount ?? 0).toLocaleString("id-ID")}
-                </p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Komentar</p>
+                <p className="text-base font-medium font-mono text-white">{igComments.length}</p>
               </div>
               <div>
                 <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Alert</p>
@@ -245,32 +454,28 @@ export default function SocmedPage() {
                 </p>
               </div>
             </div>
-          </button>
+          </div>
 
-          <button
-            onClick={() => setActiveTab("youtube")}
-            className={`text-left rounded-2xl p-5 border backdrop-blur-xl transition-all cursor-pointer ${
-              activeTab === "youtube"
-                ? "bg-[#312b2d]/95 border-rose-400/70 shadow-[0_20px_50px_-15px_rgba(251,113,133,0.22)]"
-                : "bg-[#29282c]/85 hover:bg-[#2f2e34]/90 border-white/10 hover:border-white/25"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3">
+          {/* YouTube Card */}
+          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-2 mb-3.5">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 {ytChannel?.thumbnail ? (
                   <img
                     src={ytChannel.thumbnail}
                     alt={ytChannel.title}
-                    className="w-10 h-10 rounded-full border border-rose-400/40 object-cover"
+                    className="w-10 h-10 rounded-full border border-rose-400/40 object-cover shrink-0"
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-full bg-rose-500/15 border border-rose-400/30 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-full bg-rose-500/15 border border-rose-400/30 flex items-center justify-center shrink-0">
                     <Video className="w-4 h-4 text-rose-300" />
                   </div>
                 )}
-                <div>
-                  <p className="text-xs font-medium text-[#f4f4f6]">YouTube Channel</p>
-                  <p className="text-[11px] font-mono text-[#9898a2]">{ytChannel?.customUrl || "@kantahtangsel"}</p>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#f4f4f6] truncate">YouTube Channel</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">
+                    {ytChannel?.customUrl || "@kantahtangsel"}
+                  </p>
                 </div>
               </div>
               <span className="text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-400/30 whitespace-nowrap shrink-0">
@@ -285,10 +490,8 @@ export default function SocmedPage() {
                 </p>
               </div>
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Views</p>
-                <p className="text-base font-medium font-mono text-white">
-                  {(ytChannel?.viewCount ?? 0).toLocaleString("id-ID")}
-                </p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Komentar</p>
+                <p className="text-base font-medium font-mono text-white">{ytComments.length}</p>
               </div>
               <div>
                 <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Alert</p>
@@ -297,291 +500,373 @@ export default function SocmedPage() {
                 </p>
               </div>
             </div>
-          </button>
+          </div>
 
-          <button
-            onClick={() => setActiveTab("all")}
-            className={`text-left rounded-2xl p-5 border backdrop-blur-xl transition-all cursor-pointer ${
-              activeTab === "all"
-                ? "bg-[#313036]/95 border-white/55 shadow-[0_20px_50px_-15px_rgba(255,255,255,0.12)]"
-                : "bg-[#29282c]/85 hover:bg-[#2f2e34]/90 border-white/10 hover:border-white/25"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-4">
+          {/* Facebook Page Card */}
+          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-2 mb-3.5">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                {otherFb?.avatarUrl ? (
+                  <img
+                    src={otherFb.avatarUrl}
+                    alt={otherFb.accountName}
+                    className="w-10 h-10 rounded-full border border-sky-400/40 object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
+                    <Globe className="w-4 h-4 text-sky-300" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#f4f4f6] truncate">Facebook Page</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">
+                    {otherFb?.status === "connected"
+                      ? otherFb.accountName
+                      : otherFb?.handle || "Kantah Tangsel"}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
+                  otherFb?.status === "connected"
+                    ? "bg-sky-500/15 text-sky-300 border-sky-400/35"
+                    : otherFb?.status === "error"
+                      ? "bg-rose-500/15 text-rose-300 border-rose-400/35"
+                      : "bg-amber-500/15 text-amber-300 border-amber-400/35"
+                }`}
+              >
+                {otherFb?.status === "connected"
+                  ? "LIVE GRAPH"
+                  : otherFb?.status === "error"
+                    ? "ERROR"
+                    : "BELUM KONEK"}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
               <div>
-                <p className="text-xs font-medium text-[#f4f4f6]">Gabungan Semua Kanal</p>
-                <p className="text-[11px] font-mono text-[#9898a2]">
-                  Instagram + YouTube Live
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Followers</p>
+                <p className="text-base font-medium font-mono text-white">
+                  {(otherFb?.followersCount ?? 0).toLocaleString("id-ID")}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Postingan</p>
+                <p className="text-base font-medium font-mono text-white">{fbPosts.length}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Interaksi</p>
+                <p className="text-base font-medium font-mono text-sky-300">
+                  {fbEngagementCount.toLocaleString("id-ID")}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Threads & Multi-Platform Activity Summary Card */}
+          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-2 mb-3.5">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[#f4f4f6] truncate">
+                  Threads &amp; Kanal Lainnya
+                </p>
+                <p className="text-[11px] font-mono text-[#9898a2] truncate">
+                  {otherThreads?.status === "connected"
+                    ? `Threads ${otherThreads.handle} LIVE • ${
+                        otherFb?.status === "connected" ? "FB Page LIVE" : "FB Profil Aktif"
+                      }`
+                    : "Threads + Facebook + TikTok + X"}
                 </p>
               </div>
               <span
-                className={`text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full border ${
+                className={`text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
                   totalAlerts > 0
                     ? "bg-rose-500/20 border-rose-400/50 text-rose-300"
                     : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300"
                 }`}
               >
-                {totalAlerts > 0 ? `${totalAlerts} ALERT` : "AMAN"}
+                {totalAlerts > 0 ? `${totalAlerts} ALERT` : "SEMUA AMAN"}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Konten IG</p>
-                <p className="text-base font-medium font-mono text-white">{igPosts.length}</p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Komentar Live</p>
+                <p className="text-base font-medium font-mono text-white">{totalLiveComments}</p>
               </div>
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Video YT</p>
-                <p className="text-base font-medium font-mono text-white">{ytVideos.length}</p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Delta (+Δ)</p>
+                <p className="text-base font-medium font-mono text-emerald-300">
+                  {totalNewDeltas > 0 ? `+${totalNewDeltas}` : "0"}
+                </p>
               </div>
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Komentar</p>
-                <p className="text-base font-medium font-mono text-white">{igComments.length + ytComments.length}</p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Threads Rep</p>
+                <p className="text-base font-medium font-mono text-white">{threadsComments.length}</p>
               </div>
             </div>
-          </button>
+          </div>
         </section>
 
-        {/* INSTAGRAM SECTION */}
-        {(activeTab === "all" || activeTab === "instagram") && (
-          <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <div className="flex items-center gap-2.5">
-                <Camera className="w-4 h-4 text-fuchsia-300" />
-                <h2 className="text-sm font-medium tracking-tight text-[#f4f4f6]">
-                  Instagram Live @{igProfile?.username || "kantahtangsel"} ({igPosts.length} Postingan Terbaru)
-                </h2>
-              </div>
+        {/* SUB-NAV TABS */}
+        <div className="flex items-center flex-wrap gap-2">
+          {(
+            [
+              {
+                key: "notifications",
+                label: `Live Notifikasi (${totalLiveComments + totalNewDeltas})`,
+                Icon: Bell,
+              },
+              {
+                key: "channels",
+                label: `Kanal, Token & Pantauan (${trackedPosts.length})`,
+                Icon: Settings2,
+              },
+              {
+                key: "repost",
+                label: `Antrean Repost (${repostItems.length})`,
+                Icon: Layers,
+              },
+            ] as Array<{
+              key: SocmedTab;
+              label: string;
+              Icon: React.ComponentType<{ className?: string }>;
+            }>
+          ).map(({ key, label, Icon }) => {
+            const selected = activeTab === key;
+            return (
               <button
-                onClick={fetchInstagram}
-                disabled={igLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/8 hover:bg-white/15 border border-white/12 text-[#f4f4f6] cursor-pointer disabled:opacity-50 transition-colors"
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono transition-all cursor-pointer border ${
+                  selected
+                    ? "bg-[#f4f4f6] text-[#222124] border-[#f4f4f6] font-semibold shadow-sm"
+                    : "bg-[#29282c]/80 hover:bg-[#313036] text-[#c2c2cc] border-white/12"
+                }`}
               >
-                <RefreshCw className={`w-3 h-3 ${igLoading ? "animate-spin" : ""}`} />
-                <span>Refresh IG</span>
+                <Icon className="w-3.5 h-3.5" />
+                <span>{label}</span>
               </button>
-            </div>
+            );
+          })}
+        </div>
 
+        {/* GLOBAL API ERRORS IF ANY */}
+        {(igError || ytError) && (
+          <div className="space-y-2">
             {igError && (
               <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/30 text-rose-200 text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                <span>{igError}</span>
+                <span>Instagram: {igError}</span>
               </div>
             )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {igPosts.map((post) => (
-                <a
-                  key={post.id}
-                  href={post.permalink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group border border-white/10 rounded-xl overflow-hidden bg-[#222124]/80 hover:bg-[#2f2e34] hover:border-white/30 transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    {post.thumbnail && (
-                      <div className="relative aspect-square bg-[#1c1b1e] overflow-hidden">
-                        <img
-                          src={post.thumbnail}
-                          alt={post.caption.slice(0, 60)}
-                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-                        />
-                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-[#222124]/85 border border-white/20 text-white backdrop-blur-md">
-                          {post.mediaType}
-                        </span>
-                      </div>
-                    )}
-                    <div className="p-4">
-                      <p className="text-xs text-[#d4d4dc] line-clamp-3 leading-relaxed group-hover:text-white transition-colors">
-                        {post.caption}
-                      </p>
-                      <p className="text-[11px] text-[#8f8f99] mt-2 font-mono">
-                        {post.publishedAt} WIB
-                      </p>
-                    </div>
-                  </div>
-                  <div className="px-4 py-2.5 border-t border-white/10 bg-[#252428] flex items-center justify-between text-[11px] text-[#a6a6b0] font-mono">
-                    <span className="inline-flex items-center gap-1.5">
-                      <ThumbsUp className="w-3.5 h-3.5 text-[#8f8f99]" />
-                      {post.likeCount.toLocaleString("id-ID")}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <MessageCircle className="w-3.5 h-3.5 text-[#8f8f99]" />
-                      {post.commentCount.toLocaleString("id-ID")}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-fuchsia-300 font-medium">
-                      Buka IG <ArrowUpRight className="w-3 h-3" />
-                    </span>
-                  </div>
-                </a>
-              ))}
-            </div>
-
-            {igComments.length > 0 && (
-              <div className="space-y-3 pt-2">
-                <h3 className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#9898a2]">
-                  Komentar Warga Instagram ({igComments.length})
-                </h3>
-                {igComments.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`rounded-xl p-4 border ${
-                      c.isAlert
-                        ? "bg-rose-500/10 border-rose-400/35"
-                        : "bg-[#222124]/70 border-white/10"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium text-white">{c.username}</span>
-                        {c.isAlert && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500 text-white">
-                            PERLU PERHATIAN
-                          </span>
-                        )}
-                      </div>
-                      <a
-                        href={c.postUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-[#9898a2] hover:text-fuchsia-300 font-mono"
-                      >
-                        <span>{c.publishedAt} WIB</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                    <p className="text-xs text-[#d4d4dc] whitespace-pre-line leading-relaxed">{c.text}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* YOUTUBE SECTION */}
-        {(activeTab === "all" || activeTab === "youtube") && (
-          <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <div className="flex items-center gap-2.5">
-                <Video className="w-4 h-4 text-rose-400" />
-                <h2 className="text-sm font-medium tracking-tight text-[#f4f4f6]">
-                  YouTube Live Monitor ({ytVideos.length} Video Resmi &amp; Publik Tangsel)
-                </h2>
-              </div>
-              <button
-                onClick={fetchYouTube}
-                disabled={ytLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/8 hover:bg-white/15 border border-white/12 text-[#f4f4f6] cursor-pointer disabled:opacity-50 transition-colors"
-              >
-                <RefreshCw className={`w-3 h-3 ${ytLoading ? "animate-spin" : ""}`} />
-                <span>Refresh YouTube</span>
-              </button>
-            </div>
-
             {ytError && (
               <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/30 text-rose-200 text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                <span>{ytError}</span>
+                <span>YouTube: {ytError}</span>
               </div>
             )}
+          </div>
+        )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {ytVideos.map((vid) => (
-                <a
-                  key={vid.id}
-                  href={vid.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group border border-white/10 rounded-xl overflow-hidden bg-[#222124]/80 hover:bg-[#2f2e34] hover:border-white/30 transition-all flex flex-col justify-between"
+        {/* TAB 1 (DEFAULT): LIVE NOTIFIKASI KOMENTAR, LIKE & FOLLOW */}
+        {activeTab === "notifications" && (
+          <LiveNotificationFeed
+            igProfile={igProfile}
+            igPosts={igPosts}
+            igComments={igComments}
+            igEvents={igEvents}
+            threads={otherThreads}
+            ytChannel={ytChannel}
+            ytVideos={ytVideos}
+            ytComments={ytComments}
+            ytEvents={ytEvents}
+          />
+        )}
+
+        {/* TAB 2: KANAL, TOKEN API & PANTAUAN MANUAL (IG TOKEN + THREADS/FB/TIKTOK/X) */}
+        {activeTab === "channels" && (
+          <div className="space-y-6">
+            {/* Admin Instagram Diagnostics & Token Card */}
+            <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <Camera className="w-4 h-4 text-fuchsia-300" />
+                  <h2 className="text-sm font-medium tracking-tight text-[#f4f4f6]">
+                    Konfigurasi &amp; Ketahanan API Instagram (@{igProfile?.username || "kantahtangsel"})
+                  </h2>
+                  {igDiagnostics?.lastSyncedAt && (
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-[#a6a6b0]">
+                      Sinkron: {igDiagnostics.lastSyncedAt} WIB
+                    </span>
+                  )}
+                </div>
+                {userRole === "admin" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowIgConfigPanel((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] cursor-pointer transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3 h-3" />
+                    <span>{showIgConfigPanel ? "Tutup Panel Token" : "Diagnosa & Token IG"}</span>
+                  </button>
+                )}
+              </div>
+
+              {igDiagnostics && (igDiagnostics && (!igDiagnostics.healthy || showIgConfigPanel)) && (
+                <div
+                  className={`rounded-xl p-4 sm:p-5 border space-y-4 ${
+                    igDiagnostics.healthy
+                      ? "bg-emerald-500/5 border-emerald-400/30"
+                      : "bg-amber-500/8 border-amber-400/35"
+                  }`}
                 >
-                  <div>
-                    {vid.thumbnail && (
-                      <div className="relative aspect-video bg-[#1c1b1e] overflow-hidden">
-                        <img
-                          src={vid.thumbnail}
-                          alt={vid.title}
-                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5 max-w-3xl">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {igDiagnostics.healthy ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        ) : (
+                          <ShieldAlert className="w-4 h-4 text-amber-300 shrink-0" />
+                        )}
+                        <span className="text-xs font-medium text-white">
+                          {igDiagnostics.mode === "live"
+                            ? "Koneksi Meta Graph API Aktif"
+                            : "Mode Ketahanan / Token Instagram"}
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/8 border border-white/12 text-[#b8b8c0]">
+                          IG ID: {igDiagnostics.igAccountId}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#e2e2ea] leading-relaxed">
+                        {igDiagnostics.userMessage}
+                      </p>
+                      {igDiagnostics.hint && (
+                        <p className="text-[11px] text-[#b4b6c0] leading-relaxed">
+                          <strong className="text-[#f4f4f6]">Langkah perbaikan:</strong> {igDiagnostics.hint}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void fetchInstagram(true)}
+                      disabled={igLoading}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-mono uppercase tracking-wider bg-white/10 hover:bg-white/20 border border-white/20 text-white cursor-pointer disabled:opacity-50 transition-colors shrink-0"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${igLoading ? "animate-spin" : ""}`} />
+                      <span>Uji Koneksi</span>
+                    </button>
+                  </div>
+
+                  {userRole === "admin" && (
+                    <form
+                      onSubmit={handleSaveInstagramToken}
+                      className="pt-3.5 border-t border-white/10 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-[#c9cad3] flex items-center gap-1.5">
+                          <KeyRound className="w-3.5 h-3.5 text-fuchsia-300" />
+                          Perbarui Token Meta Graph API (Admin)
+                        </span>
+                        {igDiagnostics.runtimeOverrideActive && (
+                          <button
+                            type="button"
+                            onClick={() => void handleClearTokenOverride()}
+                            disabled={tokenBusy}
+                            className="text-[11px] font-mono text-amber-300 hover:text-amber-200 underline cursor-pointer disabled:opacity-50"
+                          >
+                            Reset ke .env Server
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+                        <div className="lg:col-span-6 relative">
+                          <input
+                            type={showTokenText ? "text" : "password"}
+                            value={tokenInput}
+                            onChange={(e) => setTokenInput(e.target.value)}
+                            placeholder="Tempel META_ACCESS_TOKEN (EAA...) atau IGA..."
+                            className="w-full px-3.5 py-2 pr-10 rounded-xl bg-[#222124] border border-white/15 focus:border-white/45 text-xs text-white placeholder-[#7d7f88] outline-none font-mono"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowTokenText((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8f8f99] hover:text-white cursor-pointer"
+                          >
+                            {showTokenText ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={igIdInput}
+                          onChange={(e) => setIgIdInput(e.target.value)}
+                          placeholder={`IG ID (default: ${igDiagnostics.igAccountId})`}
+                          className="lg:col-span-3 px-3.5 py-2 rounded-xl bg-[#222124] border border-white/15 focus:border-white/45 text-xs text-white placeholder-[#7d7f88] outline-none font-mono"
                         />
-                        <span
-                          className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider backdrop-blur-md border ${
-                            vid.sourceType === "official"
-                              ? "bg-[#222124]/85 text-white border-white/25"
-                              : "bg-amber-500/90 text-[#222124] border-amber-300 font-semibold"
+                        <button
+                          type="submit"
+                          disabled={tokenBusy || !tokenInput.trim()}
+                          className="lg:col-span-3 px-4 py-2 rounded-xl bg-[#f4f4f6] hover:bg-white text-[#222124] text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-45"
+                        >
+                          {tokenBusy ? "Menguji..." : "Verifikasi & Simpan"}
+                        </button>
+                      </div>
+
+                      {tokenFeedback && (
+                        <div
+                          className={`p-3 rounded-xl border text-xs space-y-1 ${
+                            tokenFeedback.type === "ok"
+                              ? "bg-emerald-500/12 border-emerald-400/40 text-emerald-200"
+                              : "bg-rose-500/12 border-rose-400/40 text-rose-200"
                           }`}
                         >
-                          {vid.sourceType === "official" ? "Resmi Kantah" : "Berita Publik"}
-                        </span>
-                      </div>
-                    )}
-                    <div className="p-4">
-                      <h3 className="text-xs font-medium text-[#f4f4f6] line-clamp-2 group-hover:text-white leading-snug transition-colors">
-                        {vid.title}
-                      </h3>
-                      <p className="text-[11px] text-[#8f8f99] mt-2 font-mono">
-                        {vid.channelTitle} • {vid.publishedAt} WIB
-                      </p>
-                    </div>
-                  </div>
-                  <div className="px-4 py-2.5 border-t border-white/10 bg-[#252428] flex items-center justify-between text-[11px] text-[#a6a6b0] font-mono">
-                    <span className="inline-flex items-center gap-1.5" title="Views">
-                      <Eye className="w-3.5 h-3.5 text-[#8f8f99]" />
-                      {vid.viewCount.toLocaleString("id-ID")}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5" title="Likes">
-                      <ThumbsUp className="w-3.5 h-3.5 text-[#8f8f99]" />
-                      {vid.likeCount.toLocaleString("id-ID")}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5" title="Komentar">
-                      <MessageCircle className="w-3.5 h-3.5 text-[#8f8f99]" />
-                      {vid.commentCount.toLocaleString("id-ID")}
-                    </span>
-                  </div>
-                </a>
-              ))}
-            </div>
+                          <p className="font-medium">{tokenFeedback.text}</p>
+                          {tokenFeedback.hint && (
+                            <p className="text-[11px] opacity-90">{tokenFeedback.hint}</p>
+                          )}
+                        </div>
+                      )}
+                    </form>
+                  )}
+                </div>
+              )}
+            </section>
 
-            {ytComments.length > 0 && (
-              <div className="space-y-3 pt-2">
-                <h3 className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#9898a2]">
-                  Komentar Warga YouTube ({ytComments.length})
-                </h3>
-                {ytComments.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`rounded-xl p-4 border ${
-                      c.isAlert
-                        ? "bg-rose-500/10 border-rose-400/35"
-                        : "bg-[#222124]/70 border-white/10"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-medium text-white">{c.author}</span>
-                        {c.isAlert && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-rose-500 text-white">
-                            PERLU PERHATIAN
-                          </span>
-                        )}
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/8 border border-white/12 text-[#b8b8c0] font-mono">
-                          {c.sourceType === "official" ? "Channel Resmi" : "Berita Publik"}
-                        </span>
-                      </div>
-                      <a
-                        href={c.videoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-[#9898a2] hover:text-rose-300 font-mono"
-                      >
-                        <span>{c.publishedAt} WIB</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                    <p className="text-xs text-[#d4d4dc] whitespace-pre-line leading-relaxed">{c.text}</p>
-                    <p className="text-[11px] text-[#8f8f99] mt-1.5 truncate font-mono">Video: {c.videoTitle}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+            {/* Threads, Facebook, TikTok & X Config + Tracked Posts */}
+            <OtherSocialChannelsPanel
+              facebook={otherFb}
+              threads={otherThreads}
+              igPosts={igPosts}
+              trackedPosts={trackedPosts}
+              loading={otherLoading}
+              error={otherError}
+              userRole={userRole}
+              serverlessEnvironment={otherServerless}
+              onRefresh={() => void fetchOtherChannels()}
+              onTrackedPostsChange={setTrackedPosts}
+            />
+          </div>
+        )}
+
+        {/* TAB 3: OMNI-PUBLISHER / ANTREAN REPOST SECTION */}
+        {activeTab === "repost" && (
+          <RepostQueuePanel
+            items={repostItems}
+            loading={repostLoading}
+            error={repostError}
+            corsConfigured={repostCorsConfigured}
+            canMutate={canMutateRepost}
+            onRefresh={() => void fetchRepostQueue()}
+            onUpdateItem={(updated) =>
+              setRepostItems((prev) =>
+                prev.map((it) => (it.shortcode === updated.shortcode ? updated : it))
+              )
+            }
+            onDeleteItem={(shortcode) =>
+              setRepostItems((prev) => prev.filter((it) => it.shortcode !== shortcode))
+            }
+          />
         )}
       </div>
     </main>

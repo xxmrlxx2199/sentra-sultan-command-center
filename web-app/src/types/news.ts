@@ -98,7 +98,7 @@ export const INITIAL_NEWS_DATA: NewsItem[] = [
     platform: "Instagram",
     mediaScope: "sosmed",
     sentiment: "negatif",
-    severity: "sedang",
+    severity: "rendah",
     publishedAt: "2026-10-25 15:45",
     detectedAt: "2026-10-25 16:30",
     metrics: { likes: 2150, shares: 320, comments: 460 },

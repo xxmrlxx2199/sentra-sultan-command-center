@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import {
+  recordPlatformActivityDeltas,
+  type SocialActivityEvent,
+} from "@/lib/social-storage";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 
 const CHANNEL_ID = "UCMGM-L4ajPea9A8q6uw6bCw"; // Kantah Tangerang Selatan
@@ -67,6 +71,7 @@ let cachedYoutubePayload: {
   channel: Record<string, unknown> | null;
   videos: YouTubeVideoItem[];
   comments: YouTubeCommentItem[];
+  activityEvents: SocialActivityEvent[];
   alertCount: number;
 } | null = null;
 let cachedYoutubeAt = 0;
@@ -89,7 +94,7 @@ async function getPublicBpnTangselVideoIds(apiKey: string): Promise<string[]> {
   try {
     const q = encodeURIComponent('"BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "ATR BPN Tangsel"');
     const data = await fetchJson(
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=date&maxResults=12&regionCode=ID&q=${q}&key=${apiKey}`
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=date&maxResults=12&regionCode=ID&q=${q}&key=${encodeURIComponent(apiKey)}`
     );
 
     const ids: string[] = (data.items || [])
@@ -123,8 +128,11 @@ export async function GET(req: NextRequest) {
   });
   if (!auth.ok) return auth.response;
 
-  if (cachedYoutubePayload && Date.now() - cachedYoutubeAt < YOUTUBE_CACHE_TTL_MS) {
-    return NextResponse.json(cachedYoutubePayload);
+  const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
+  if (!forceRefresh && cachedYoutubePayload && Date.now() - cachedYoutubeAt < YOUTUBE_CACHE_TTL_MS) {
+    return NextResponse.json(cachedYoutubePayload, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
 
   const apiKey = process.env.YOUTUBE_API_KEY;
@@ -246,17 +254,34 @@ export async function GET(req: NextRequest) {
 
     recentComments.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
+    const activityEvents = await recordPlatformActivityDeltas({
+      platform: "youtube",
+      followersCount: channelInfo?.subscriberCount ?? null,
+      profileUrl: `https://www.youtube.com/channel/${CHANNEL_ID}`,
+      items: videos
+        .filter((v) => v.sourceType === "official")
+        .map((v) => ({
+          id: v.id,
+          title: v.title.slice(0, 90),
+          likes: v.likeCount,
+          targetUrl: v.url,
+        })),
+    });
+
     const payload = {
       success: true as const,
       channel: channelInfo,
       videos,
       comments: recentComments,
+      activityEvents,
       alertCount: recentComments.filter((c) => c.isAlert).length
     };
     cachedYoutubePayload = payload;
     cachedYoutubeAt = Date.now();
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     console.error("[YouTube API] Gagal memuat data:", error instanceof Error ? error.message : error);
     return NextResponse.json(

@@ -27,7 +27,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   outputFileTracingExcludes: {
-    "/api/**": [".storage_repost/**/*"],
+    "/api/**": [".storage_repost/**/*", ".storage_accounts/**/*", ".storage_social/**/*"],
+    "/*": [".storage_repost/**/*", ".storage_accounts/**/*", ".storage_social/**/*"],
   },
   turbopack: {
     rules: {

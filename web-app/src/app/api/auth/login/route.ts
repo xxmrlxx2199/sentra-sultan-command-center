@@ -6,8 +6,10 @@ import {
   SESSION_TTL_SECONDS,
   shouldUseSecureCookie,
   signSessionToken,
+  UserRole,
   verifySameOrigin,
 } from "@/lib/auth";
+import { authenticateStoredAccount } from "@/lib/accounts-store";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
@@ -37,8 +39,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = (await req.json().catch(() => null)) as { password?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as {
+      password?: unknown;
+      email?: unknown;
+    } | null;
     const password = typeof body?.password === "string" ? body.password : "";
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
 
     if (!password || password.length > 256) {
       return NextResponse.json(
@@ -47,16 +53,60 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const role = await authenticateWithPassword(password);
+    let role: UserRole | null = null;
+    let profile:
+      | { name: string; email: string; uid?: string; sv?: string }
+      | undefined;
+
+    if (email) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
+        return NextResponse.json(
+          { success: false, error: "Format alamat email tidak valid." },
+          { status: 400 }
+        );
+      }
+      const authResult = await authenticateStoredAccount({ email, password });
+      if (authResult) {
+        role = authResult.account.role;
+        profile = {
+          name: authResult.account.name,
+          email: authResult.account.email,
+          uid: authResult.account.id,
+          ...(authResult.sessionVersion ? { sv: authResult.sessionVersion } : {}),
+        };
+      }
+    } else {
+      role = await authenticateWithPassword(password);
+    }
+
     if (!role) {
       return NextResponse.json(
-        { success: false, error: "Kata sandi akses salah." },
+        {
+          success: false,
+          error: email
+            ? "Email atau kata sandi akun salah."
+            : "Kata sandi akses salah.",
+        },
         { status: 401 }
       );
     }
 
-    const token = await signSessionToken(role, env.sessionSecret);
-    const res = NextResponse.json({ success: true, role });
+    const displayName =
+      profile?.name ||
+      (role === "admin" ? "Admin" : role === "operator" ? "Operator" : "Pimpinan");
+
+    const token = await signSessionToken(role, env.sessionSecret, profile);
+    const res = NextResponse.json(
+      {
+        success: true,
+        role,
+        displayName,
+        user: profile
+          ? { name: profile.name, email: profile.email, role }
+          : { name: null, email: null, role },
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
