@@ -51,10 +51,10 @@ Dashboard monitoring media lokal/nasional, analisis sentimen publik, pemantauan 
 
    Pastikan `DATABASE_URL`, `AUTH_SESSION_SECRET`, dan `COMMAND_CENTER_ADMIN_PASSWORD` sudah terisi.
 
-4. Jalankan server pengembangan (atau gunakan skrip launcher lintas OS di root repo):
-   - **macOS / Linux:** `./JALANKAN_COMMAND_CENTER.sh`
-   - **Windows:** klik ganda / jalankan `JALANKAN_COMMAND_CENTER.bat`
-   - **Manual:**
+4. Jalankan server pengembangan:
+   - **Dari root repo (macOS / Linux):** `./JALANKAN_COMMAND_CENTER.sh`
+   - **Dari root repo (Windows):** klik ganda / jalankan `JALANKAN_COMMAND_CENTER.bat`
+   - **Manual (di dalam folder `web-app/`):**
 
      ```bash
      npm run dev
@@ -84,9 +84,17 @@ Salin `sentra-sultan-app.tar.gz`, `docker-compose.yml`, dan `.env` ke folder pro
 docker load < sentra-sultan-app.tar.gz
 ```
 
-### 2. Siapkan `.env` di Folder Compose
+### 2. Siapkan Folder Volume & `.env` di Folder Compose
 
-Salin `.env.example` menjadi `.env` sejajar dengan `docker-compose.yml` (`cp .env.example .env` — jangan di-commit ke Git) lalu lengkapi kredensialnya:
+Siapkan folder data di NAS agar container non-root (`nextjs` UID `1001`) memiliki izin tulis ke folder media repost:
+
+```bash
+mkdir -p data/postgres data/repost
+chown -R 1001:1001 data/repost
+chmod 700 data/postgres
+```
+
+Lalu salin `.env.example` menjadi `.env` sejajar dengan `docker-compose.yml` (`cp .env.example .env`, jangan di-commit ke Git, set `chmod 600 .env`). Gunakan karakter alfanumerik/hex untuk `POSTGRES_PASSWORD` (hindari `@`, `:`, `/`, `#`) agar URI `DATABASE_URL` tetap valid:
 
 ```env
 POSTGRES_DB=sentra_sultan
@@ -120,7 +128,7 @@ REPOST_ALLOWED_ORIGINS=
 ### 3. Jalankan Stack
 
 ```bash
-docker compose up -d
+docker compose up -d --no-build
 ```
 
 Aplikasi dapat diakses lewat `http://<IP-NAS-ANDA>:3000`. Skema tabel database akan dibuat otomatis secara idempoten pada koneksi pertama.
@@ -172,8 +180,10 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 | `THREADS_ACCESS_TOKEN` | Tidak | `""` | Token Threads API |
 | `FB_PAGE_ACCESS_TOKEN` | Tidak | `""` | Token Facebook Page API |
 | `FB_PAGE_ID` | Tidak | `""` | ID Facebook Page |
+| `GOOGLE_ALERTS_RSS_URLS` | Tidak | `""` | URL RSS Google Alerts tambahan (dipisah koma) |
 | `REPOST_API_TOKEN` | Tidak | `""` | Bearer token untuk integrasi/ekstensi repost |
 | `REPOST_ALLOWED_ORIGINS` | Tidak | `""` | Daftar origin CORS ekstensi repost (dipisah koma) |
+| `PG_POOL_MAX` | Tidak | `10` | Jumlah koneksi maksimum pool PostgreSQL |
 
 ---
 
@@ -183,6 +193,6 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 cd web-app
 npm test
 npm run lint
-npx tsc --noEmit
+npx next typegen && npx tsc --noEmit
 npm run build
 ```
