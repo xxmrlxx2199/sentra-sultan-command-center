@@ -209,7 +209,13 @@ async function fetchPublicOembed(platform: OtherSocialPlatform, url: string) {
     try {
       const res = await fetch(
         `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`,
-        { cache: "no-store", signal: AbortSignal.timeout(7000) }
+        {
+          cache: "no-store",
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+          },
+          signal: AbortSignal.timeout(7000),
+        }
       );
       if (!res.ok) return null;
       const data = (await res.json()) as {
@@ -217,6 +223,7 @@ async function fetchPublicOembed(platform: OtherSocialPlatform, url: string) {
         author_name?: string;
         author_unique_id?: string;
         thumbnail_url?: string;
+        html?: string;
       };
       const cleanTitle = (data.title || "").trim().slice(0, 200);
       const cleanThumb = sanitizeExternalHttpUrl(data.thumbnail_url) || "";
@@ -1124,7 +1131,7 @@ export async function POST(req: NextRequest) {
           title: "",
           caption: "",
           authorName: urlHandle || "",
-          authorHandle: urlHandle || "@kantahtangsel",
+          authorHandle: urlHandle || "",
           thumbnail: "",
         },
       });
@@ -1164,7 +1171,8 @@ export async function POST(req: NextRequest) {
         platform: detected.platform,
         url: detected.normalizedUrl,
         authorName: authorInput || oembed?.authorName || urlHandle || "Akun Sosial Media",
-        authorHandle: handleInput || oembed?.authorHandle || urlHandle || "@kantahtangsel",
+        authorHandle:
+          handleInput || oembed?.authorHandle || urlHandle || `@${detected.platform}`,
         title,
         caption,
         thumbnail: oembed?.thumbnail || "",

@@ -14,6 +14,11 @@ import {
   upsertCrawledNewsItems,
 } from "@/lib/news-store";
 import {
+  buildCrawledNewsId,
+  decodeFeedLink,
+  dedupeAndSortNewsItems,
+} from "@/lib/crawl-helpers";
+import {
   classifyArticleSentiment,
   decodeHtmlEntities,
   hasWordMatch,
@@ -252,13 +257,7 @@ function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): N
   }
 
   const { sentiment, severity, followUpNote } = classifyArticleSentiment(decodedTitle, cleanDesc);
-
-  const cleanUrl = candidate.url.trim().toLowerCase();
-  const cleanTitleKey = decodedTitle.toLowerCase();
-  const uniqueId = `crawled-${Buffer.from(`${cleanUrl}-${cleanTitleKey}`)
-    .toString("base64")
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .slice(0, 24)}`;
+  const uniqueId = buildCrawledNewsId(candidate.url, decodedTitle);
 
   const dateStr = formatWibDate(candidate.publishedDate);
   const cleanSummary = cleanDesc && !cleanDesc.startsWith("http")
@@ -455,16 +454,17 @@ export async function POST(req: NextRequest) {
               else if (typeof it.source === "string") sourceName = it.source;
 
               const idx = candidates.length;
+              const feedLink = decodeFeedLink(it.link);
               candidates.push({
                 title: it.title,
-                url: it.link,
+                url: feedLink,
                 summary: it.description || it.title,
                 sourceName,
                 publishedDate: pubDate,
                 defaultScope: qObj.defaultScope,
                 crawlerOrigin: "google_news"
               });
-              googleLinksToDecode.push({ candidateIndex: idx, link: it.link });
+              googleLinksToDecode.push({ candidateIndex: idx, link: feedLink });
             }
           } catch (err) {
             console.error(`Google RSS error (${qObj.query}):`, err);
@@ -517,7 +517,7 @@ export async function POST(req: NextRequest) {
           seenKeys.add(normTitle);
           candidates.push({
             title: it.title,
-            url: it.link,
+            url: decodeFeedLink(it.link),
             summary: it.description || it.title,
             sourceName: feedName,
             publishedDate: new Date(it.pubDate),
@@ -665,58 +665,67 @@ export async function POST(req: NextRequest) {
       { query: '"BPN Tangsel" site:instagram.com OR site:tiktok.com OR site:x.com', type: "web", scope: "sosmed" }
     ];
 
-    const ddgTask = Promise.allSettled(
-      ddgQueries.map(async (dq) => {
-        try {
-          if (dq.type === "news") {
-            const newsRes = await withTimeout(
-              ddgSearchNews(dq.query, { safeSearch: SafeSearchType.OFF }),
-              3500,
-              "ddg_news_timeout"
-            );
-            for (const item of (newsRes.results || []).slice(0, 10)) {
-              if (!item.title || !item.url) continue;
-              const normTitle = item.title.trim().toLowerCase();
-              if (seenKeys.has(normTitle)) continue;
-              seenKeys.add(normTitle);
-              candidates.push({
-                title: item.title,
-                url: item.url,
-                summary: item.excerpt || item.title,
-                sourceName: item.syndicate || "DuckDuckGo News",
-                publishedDate: item.date ? new Date(item.date * 1000) : new Date(),
-                defaultScope: dq.scope,
-                crawlerOrigin: "duckduckgo"
-              });
-            }
-          } else {
-            const webRes = await withTimeout(
-              ddgSearch(dq.query, { safeSearch: SafeSearchType.OFF }),
-              3500,
-              "ddg_web_timeout"
-            );
-            for (const item of (webRes.results || []).slice(0, 8)) {
-              if (!item.title || !item.url) continue;
-              const normTitle = item.title.trim().toLowerCase();
-              if (seenKeys.has(normTitle)) continue;
-              seenKeys.add(normTitle);
-              candidates.push({
-                title: item.title.replace(/<[^>]+>/g, ""),
-                url: item.url,
-                summary: item.description || item.title,
-                sourceName: item.hostname || "Sosmed Publik",
-                publishedDate: new Date(),
-                defaultScope: dq.scope,
-                crawlerOrigin: "duckduckgo"
-              });
-            }
+    const ddgTask = withTimeout(
+      (async () => {
+        // Jalankan berurutan dengan jeda singkat agar DuckDuckGo tidak memblokir burst dari 1 IP
+        for (let i = 0; i < ddgQueries.length; i++) {
+          const dq = ddgQueries[i];
+          if (i > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 900));
           }
-        } catch (err) {
-          // DDG may rate-limit intermittently; fail silently and keep RSS results
-          console.warn(`DuckDuckGo search skipped (${dq.query}):`, (err as Error).message);
+          try {
+            if (dq.type === "news") {
+              const newsRes = await withTimeout(
+                ddgSearchNews(dq.query, { safeSearch: SafeSearchType.OFF }),
+                3500,
+                "ddg_news_timeout"
+              );
+              for (const item of (newsRes.results || []).slice(0, 10)) {
+                if (!item.title || !item.url) continue;
+                const normTitle = item.title.trim().toLowerCase();
+                if (seenKeys.has(normTitle)) continue;
+                seenKeys.add(normTitle);
+                candidates.push({
+                  title: item.title,
+                  url: decodeFeedLink(item.url),
+                  summary: item.excerpt || item.title,
+                  sourceName: item.syndicate || "DuckDuckGo News",
+                  publishedDate: item.date ? new Date(item.date * 1000) : new Date(),
+                  defaultScope: dq.scope,
+                  crawlerOrigin: "duckduckgo"
+                });
+              }
+            } else {
+              const webRes = await withTimeout(
+                ddgSearch(dq.query, { safeSearch: SafeSearchType.OFF }),
+                3500,
+                "ddg_web_timeout"
+              );
+              for (const item of (webRes.results || []).slice(0, 8)) {
+                if (!item.title || !item.url) continue;
+                const normTitle = item.title.trim().toLowerCase();
+                if (seenKeys.has(normTitle)) continue;
+                seenKeys.add(normTitle);
+                candidates.push({
+                  title: item.title.replace(/<[^>]+>/g, ""),
+                  url: decodeFeedLink(item.url),
+                  summary: item.description || item.title,
+                  sourceName: item.hostname || "Sosmed Publik",
+                  publishedDate: new Date(),
+                  defaultScope: dq.scope,
+                  crawlerOrigin: "duckduckgo"
+                });
+              }
+            }
+          } catch (err) {
+            // DDG may rate-limit intermittently; fail silently and keep RSS results
+            console.warn(`DuckDuckGo search skipped (${dq.query}):`, (err as Error).message);
+          }
         }
-      })
-    );
+      })(),
+      11_500,
+      "ddg_deadline"
+    ).catch(() => {});
 
     // =========================================================================
     // SUMBER 4: BING NEWS RSS (MENANGKAP MEDIA KECIL DI LUAR INDEKS GOOGLE NEWS)
@@ -747,19 +756,13 @@ export async function POST(req: NextRequest) {
             const normTitle = decodeHtmlEntities(it.title).trim().toLowerCase();
             if (seenKeys.has(normTitle)) continue;
 
-            let realUrl = it.link;
-            try {
-              const parsedLink = new URL(it.link);
-              const embedded = parsedLink.searchParams.get("url");
-              if (embedded) realUrl = embedded;
-            } catch {
-              // keep original
-            }
+            const realUrl = decodeFeedLink(it.link);
 
             let sourceName = "Portal Berita";
-            const rawNewsSource = (it as Record<string, unknown>)["news:Source"];
+            const itemRec = it as Record<string, unknown>;
+            const rawNewsSource = itemRec["News:Source"] ?? itemRec["news:Source"];
             if (typeof rawNewsSource === "string" && rawNewsSource.trim()) {
-              sourceName = rawNewsSource.trim();
+              sourceName = decodeHtmlEntities(rawNewsSource).trim();
             } else {
               try {
                 sourceName = new URL(realUrl).hostname.replace(/^www\./, "");
@@ -901,7 +904,7 @@ export async function POST(req: NextRequest) {
                   seenKeys.add(normTitle);
                   candidates.push({
                     title: it.title,
-                    url: it.link,
+                    url: decodeFeedLink(it.link),
                     summary: it.description || it.title,
                     sourceName: domain,
                     publishedDate: new Date(it.pubDate),
@@ -1139,14 +1142,7 @@ export async function POST(req: NextRequest) {
                 const rawContent = typeof entry.content === "object" ? entry.content["#text"] : entry.content;
                 if (!rawTitle || !rawLink || !rawDate) continue;
 
-                let cleanUrl = String(rawLink);
-                try {
-                  const u = new URL(cleanUrl);
-                  const embedded = u.searchParams.get("url");
-                  if (embedded) cleanUrl = embedded;
-                } catch {
-                  // keep
-                }
+                const cleanUrl = decodeFeedLink(String(rawLink));
                 const cleanTitle = decodeHtmlEntities(String(rawTitle).replace(/<[^>]+>/g, " ")).trim();
                 const normTitle = cleanTitle.toLowerCase();
                 if (seenKeys.has(normTitle)) continue;
@@ -1179,7 +1175,7 @@ export async function POST(req: NextRequest) {
                 seenKeys.add(normTitle);
                 candidates.push({
                   title: it.title,
-                  url: it.link,
+                  url: decodeFeedLink(it.link),
                   summary: it.description || it.title,
                   sourceName: parsedUrl.hostname.replace(/^www\./, ""),
                   publishedDate: new Date(it.pubDate),
@@ -1205,12 +1201,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Sort strictly newest -> oldest
-    allArticles.sort((a, b) => new Date(b.publishedAt.replace(" ", "T")).getTime() - new Date(a.publishedAt.replace(" ", "T")).getTime());
-
-    const uniqueArticles = Array.from(
-      new Map(allArticles.map((item) => [item.sourceUrl.trim().toLowerCase().replace(/\/+$/, ""), item])).values()
-    );
+    const uniqueArticles = dedupeAndSortNewsItems(allArticles);
 
     if (hasDatabaseConfig() && uniqueArticles.length > 0) {
       await upsertCrawledNewsItems(uniqueArticles);

@@ -26,6 +26,11 @@ import {
   classifyArticleSentiment,
   sanitizeNewsFeedItem,
 } from "../src/lib/news-classification.ts";
+import {
+  buildCrawledNewsId,
+  decodeFeedLink,
+  dedupeAndSortNewsItems,
+} from "../src/lib/crawl-helpers.ts";
 
 test("auth session signing, verification, and RBAC authorization", async () => {
   const secret = "test-session-secret-minimum-32-chars!!";
@@ -203,4 +208,73 @@ test("news classification handles Tangsel scope, positive mitigations, and title
   assert.equal(inScope.sentiment, "positif");
   assert.equal(inScope.severity, "none");
   assert.equal(inScope.metrics.likes, 0);
+});
+
+test("crawler helpers prevent same-domain ID collisions, unwrap Bing links, and sort after dedupe", () => {
+  // Same domain >18 chars prefix must yield distinct IDs
+  const idA = buildCrawledNewsId(
+    "https://kabartangsel.com/perkuat-transparansi-dan-pencegahan-korupsi-kpk/",
+    "Perkuat Transparansi KPK Dorong Replikasi SISGITA"
+  );
+  const idB = buildCrawledNewsId(
+    "https://kabartangsel.com/benyamin-davnie-lepas-ribuan-peserta-jawara-run-2024/",
+    "Benyamin Davnie Lepas Ribuan Peserta Jawara Run 2024"
+  );
+  assert.ok(idA.startsWith("crawled-"));
+  assert.ok(idB.startsWith("crawled-"));
+  assert.notEqual(idA, idB);
+
+  // Trailing slash normalization should stay deterministic
+  assert.equal(
+    idA,
+    buildCrawledNewsId(
+      "https://kabartangsel.com/perkuat-transparansi-dan-pencegahan-korupsi-kpk",
+      "Perkuat Transparansi KPK Dorong Replikasi SISGITA"
+    )
+  );
+
+  // Bing News link containing &amp; must be HTML-decoded before extracting embedded url=
+  const rawBingLink =
+    "http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;tid=6b0bac8e1c5443769abc95f624886049&amp;url=https%3a%2f%2fwww.msn.com%2fid-id%2fberita%2fother%2fmenanti-kepastian-di-loket%2far-AA2hHSUx&amp;c=993317&amp;mkt=en-id";
+  assert.equal(
+    decodeFeedLink(rawBingLink),
+    "https://www.msn.com/id-id/berita/other/menanti-kepastian-di-loket/ar-AA2hHSUx"
+  );
+
+  // Non-aggregator URLs keep their ?url= param intact while still decoding HTML entities
+  assert.equal(
+    decodeFeedLink("https://tangselpos.id/detail?a=1&amp;url=https%3A%2F%2Ffoo.bar"),
+    "https://tangselpos.id/detail?a=1&url=https%3A%2F%2Ffoo.bar"
+  );
+
+  // Dedupe before sort keeps strict descending publishedAt order
+  const makeItem = (id, sourceUrl, publishedAt) => ({
+    id,
+    title: id,
+    summary: id,
+    sourceName: "Media",
+    sourceUrl,
+    platform: "Portal Berita",
+    mediaScope: "lokal",
+    sentiment: "positif",
+    severity: "none",
+    publishedAt,
+    detectedAt: publishedAt,
+    metrics: { likes: 0, shares: 0, comments: 0 },
+    status: "active",
+  });
+  const sorted = dedupeAndSortNewsItems([
+    makeItem("old-1", "https://tangselpos.id/a", "2026-11-26 17:16"),
+    makeItem("dup-early", "https://bantendaily.id/sisgita", "2026-11-26 08:00"),
+    makeItem("new-1", "https://kabartangsel.com/b", "2026-11-28 12:29"),
+    makeItem("dup-newer", "https://bantendaily.id/sisgita/", "2026-11-27 01:45"),
+  ]);
+  assert.deepEqual(
+    sorted.map((x) => [x.id, x.publishedAt]),
+    [
+      ["new-1", "2026-11-28 12:29"],
+      ["dup-newer", "2026-11-27 01:45"],
+      ["old-1", "2026-11-26 17:16"],
+    ]
+  );
 });
