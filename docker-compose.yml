@@ -69,6 +69,21 @@ services:
     networks:
       - sentra-net
 
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: sentra-sultan-tunnel
+    restart: unless-stopped
+    mem_limit: 128m
+    profiles:
+      - tunnel
+    depends_on:
+      - app
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    networks:
+      - sentra-net
+
 networks:
   sentra-net:
     driver: bridge

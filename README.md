@@ -156,6 +156,12 @@ Saat server nantinya dihubungkan ke domain publik dengan HTTPS di balik Nginx, C
    docker compose up -d app
    ```
 
+Jika menggunakan **Cloudflare Tunnel bawaan** (`sentra-sultan-tunnel`), arahkan *Public Hostname* di Cloudflare Zero Trust ke `http://app:3000`, isi `CLOUDFLARE_TUNNEL_TOKEN` di `.env`, lalu jalankan:
+
+```bash
+docker compose --profile tunnel up -d --no-build
+```
+
 Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie `cc_session` otomatis memakai atribut `Secure`, header `Strict-Transport-Security` dikirim dinamis oleh `src/proxy.ts`, dan rate limiter memakai IP klien asli dari header proxy tepercaya. Selama masih memakai HTTP intranet (`ENABLE_HSTS=0`), browser tidak akan dipaksa redirect ke HTTPS.
 
 ---
@@ -183,6 +189,7 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 | `GOOGLE_ALERTS_RSS_URLS` | Tidak | `""` | URL RSS Google Alerts tambahan (dipisah koma) |
 | `REPOST_API_TOKEN` | Tidak | `""` | Bearer token untuk integrasi/ekstensi repost |
 | `REPOST_ALLOWED_ORIGINS` | Tidak | `""` | Daftar origin CORS ekstensi repost (dipisah koma) |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Tidak | `""` | Token Cloudflare Zero Trust untuk profil `tunnel` (`sentra-sultan-tunnel`) |
 | `PG_POOL_MAX` | Tidak | `10` | Jumlah koneksi maksimum pool PostgreSQL |
 
 ---
