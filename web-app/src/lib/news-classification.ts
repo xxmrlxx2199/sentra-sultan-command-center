@@ -32,11 +32,16 @@ export const DEFAULT_LOCAL_DOMAINS = [
 
 export const LAND_KEYWORDS = [
   "bpn", "kantah", "kantor pertanahan", "atr/bpn", "atr bpn",
-  "sertifikat", "sertipikat", "shgb", "shm", "ptsl", "warkah", "roya",
+  "sertifikat", "sertipikat", "shgb", "shm", "ptsl", "residu ptsl", "warkah", "roya",
   "mafia tanah", "sengketa tanah", "sengketa lahan", "sengketa rumah", "eksekusi rumah",
-  "tanah wakaf", "wakaf tanah", "seto apriyadi", "pelataran", "perintis", "sisgita",
+  "tanah wakaf", "wakaf tanah", "seto apriyadi", "pelataran", "perintis", "sisgita", "sultantaru",
   "balik nama", "peralihan hak", "pertanahan", "agraria", "pengukuran tanah",
   "buku tanah", "arsip tanah", "sertifikat ganda", "sertipikat ganda",
+  "kepala seksi survei dan pemetaan",
+  "kepala seksi penetapan hak dan pendaftaran",
+  "kepala seksi pengendalian dan penanganan sengketa",
+  "kepala seksi penataan dan pemberdayaan",
+  "kepala seksi pengadaan tanah dan pengembangan",
 ];
 
 export const TANGSEL_KEYWORDS = [
@@ -44,6 +49,7 @@ export const TANGSEL_KEYWORDS = [
   "pondok aren", "pondok ranji", "jurang mangu", "cirendeu",
   "cempaka putih", "cipayung", "jelupang", "situ rompong",
   "serua", "bukit nusa indah", "benda baru", "pondok benda", "rawa buntu",
+  "bxc", "bintaro jaya xchange",
 ];
 
 export const OUT_OF_SCOPE_MARKERS = [
@@ -56,11 +62,11 @@ export const OUT_OF_SCOPE_MARKERS = [
 export const NEGATIVE_KEYWORDS = [
   "sengketa", "berkas lama", "mandek", "keluhan", "mengeluh", "dikeluhkan",
   "masalah", "dugaan", "diduga", "tumpang tindih", "mafia tanah", "terhambat",
-  "gugat", "digugat", "gugatan", "menggugat", "demo", "didemo", "geruduk", "digeruduk",
+  "gugat", "digugat", "tergugat", "gugatan", "menggugat", "demo", "didemo", "unjuk rasa", "geruduk", "digeruduk",
   "tersangka", "kriminalisasi", "penyerobotan", "maladministrasi", "kejanggalan", "cacat prosedur",
   "pungli", "calo", "percaloan", "setoran", "setor uang", "pungutan", "suap",
   "disorot", "dipertanyakan", "berkedok", "main mata", "kecolongan", "sertifikat ganda", "sertipikat ganda",
-  "kecewa", "lambat", "antrean", "belum terima sertifikat", "belum selesai",
+  "kecewa", "lambat", "antrean", "belum terima sertifikat", "belum selesai", "tidak selesai", "tunggakan", "residu ptsl",
   "belum dimanfaatkan", "tak dimanfaatkan", "pembatalan",
   "korupsi", "kpk", "pungutan liar", "sengkarut", "tertunda", "disoal",
   "sidang", "polemik", "ganti rugi", "diperiksa", "sprindik", "tangkap", "ditahan",
@@ -68,11 +74,11 @@ export const NEGATIVE_KEYWORDS = [
 ];
 
 export const NEGATIVE_INCIDENT_TITLE_KEYWORDS = [
-  "digugat", "gugatan", "gugat", "didemo", "demo", "geruduk", "digeruduk",
+  "digugat", "tergugat", "gugatan", "gugat", "didemo", "demo", "unjuk rasa", "geruduk", "digeruduk",
   "calo", "percaloan", "pungli", "pungutan liar", "setoran", "setor uang", "pungutan", "suap",
   "korupsi", "tersangka", "diperiksa", "sprindik", "ditahan", "tangkap", "kecolongan", "main mata",
   "kejanggalan", "cacat prosedur", "maladministrasi", "keluhan", "mengeluh", "dikeluhkan", "kecewa",
-  "berkas lama", "mandek", "lambat", "buntu", "terasa buntu", "terhambat", "langka",
+  "berkas lama", "mandek", "lambat", "buntu", "terasa buntu", "terhambat", "langka", "tidak selesai", "tunggakan", "residu ptsl",
   "sengketa", "penyerobotan", "tumpang tindih", "sertifikat ganda", "sertipikat ganda",
   "disoal", "disorot", "dipertanyakan", "sengkarut", "polemik", "mafia tanah",
   "dugaan", "diduga", "pembatalan", "ganti rugi", "tunda eksekusi", "eksekusi lelang",
@@ -108,10 +114,10 @@ export const POSITIVE_PHRASE_REGEX =
   /\b(?:serahkan|menyerahkan|bagikan|membagikan|bagi-bagi|terima|menerima|terbitkan|menerbitkan|rampungkan|tuntaskan)\s+(?:(?:\d[\d.]*|puluhan|ratusan|ribuan)\s+)?(?:sertifikat|sertipikat|ptsl|wakaf|bmn)\b/i;
 
 export const POSITIVE_MITIGATION_REGEX =
-  /\b(?:(?:bebas|anti|zero|tanpa|tak perlu|tidak perlu|tak lagi bergantung|tidak lagi bergantung|jauh dari|hindari|menghindari|cegah|mencegah|pencegahan|berantas|memberantas|pemberantasan|basmi|membasmi|sikat|menyikat|atasi|mengatasi|perangi|memerangi|lawan|melawan|hapus|menghapus|pangkas|memangkas|tuntas|tuntaskan|menuntaskan|selesaikan|menyelesaikan|tidak ada|tak ada|nihil)(?:[\s-]+(?:dari|praktik|adanya|lewat|melalui|pada))?[\s-]+(?:pungli|pungutan liar|calo|percaloan|perantara|mafia tanah|korupsi|suap|sengketa|antrean|berkas lama|masalah|hambatan)|(?:workshop|sosialisasi|edukasi|deklarasi|pembinaan|budaya|komitmen)[\s-]+(?:integritas[\s-]+(?:dan[\s-]+)?)?(?:anti[\s-]*korupsi|anti[\s-]*pungli|anti[\s-]*calo)(?:[\s-]+kpk)?)/gi;
+  /\b(?:(?:bebas|anti|zero|tanpa|tak perlu|tidak perlu|tak lagi bergantung|tidak lagi bergantung|jauh dari|hindari|menghindari|cegah|mencegah|pencegahan|berantas|memberantas|pemberantasan|basmi|membasmi|sikat|menyikat|atasi|mengatasi|perangi|memerangi|lawan|melawan|hapus|menghapus|pangkas|memangkas|tuntas|tuntaskan|menuntaskan|selesaikan|menyelesaikan|tidak ada|tak ada|nihil)(?:[\s-]+(?:dari|praktik|adanya|lewat|melalui|pada))?[\s-]+(?:pungli|pungutan liar|calo|percaloan|perantara|mafia tanah|korupsi|suap|sengketa|antrean|berkas lama|tunggakan|residu ptsl|masalah|hambatan)|(?:workshop|sosialisasi|edukasi|deklarasi|pembinaan|budaya|komitmen)[\s-]+(?:integritas[\s-]+(?:dan[\s-]+)?)?(?:anti[\s-]*korupsi|anti[\s-]*pungli|anti[\s-]*calo)(?:[\s-]+kpk)?)/gi;
 
 export const TANGSEL_SCOPE_REGEX =
-  /(^|[^a-z0-9])(tangsel|tangerang selatan|ciputat|serpong|pamulang|pondok aren|pondok ranji|jurang mangu|cirendeu|cempaka putih|cipayung|jelupang|situ rompong|serua|bukit nusa indah|benda baru|pondok benda|rawa buntu)([^a-z0-9]|$)/i;
+  /(^|[^a-z0-9])(tangsel|tangerang selatan|ciputat|serpong|pamulang|pondok aren|pondok ranji|jurang mangu|cirendeu|cempaka putih|cipayung|jelupang|situ rompong|serua|bukit nusa indah|benda baru|pondok benda|rawa buntu|bxc|bintaro jaya xchange)([^a-z0-9]|$)/i;
 
 export const OUT_OF_SCOPE_CRAWLED_REGEX =
   /(hercules|grib jaya|kementerian atr\/bpn|sembilan kepala kantor|bpn kota depok|bpn depok|bpn batam|kabupaten tangerang|kota tangerang(?! selatan)|summarecon|lippo village|karawaci|banjarnegara|cilacap|buaran bambu|kuasai ilmu royalti|mayat pria di ciputat timur|sertifikat halal|sertifikasi halal|halal gratis|sertifikat vaksin|sertifikat laik|sertifikat kompetensi)/i;
@@ -120,7 +126,7 @@ export const POSITIVE_OVERRIDE_REGEX =
   /(antikorupsi|anti korupsi|anti-korupsi|anti calo|anti pungli|bebas pungli|zero pungli|tanpa perantara|tak perlu perantara|tak lagi bergantung perantara|tidak lagi bergantung perantara|layanan pertanahan mandiri|layanan mandiri|pemohon mandiri|urus tanah sendiri|atasi mafia tanah|berantas mafia tanah|cegah mafia tanah|sikat mafia tanah|basmi.*mafia tanah|raih penghargaan|penghargaan|best practice|rujukan nasional|berbagi pengalaman|dilirik|kepastian waktu|pengukuran terjadwal|wbbm|wbk|perkuat|perlindungan aset|isbat wakaf|keberhasilan|jadi inspirasi|apresiasi|diapresiasi|permudah|mempermudah|mudahkan|makin mudah|makin cepat|berjalan efektif|lebih pasti|semakin pasti|percepat|mempercepat|tingkatkan layanan|tingkatkan ekonomi|pelayanan prima|inovasi layanan|(?:serahkan|menyerahkan|bagikan|bagi-bagi|terima|menerima|terbitkan)\s+(?:(?:\d[\d.]*|puluhan|ratusan|ribuan)\s+)?(?:sertifikat|sertipikat)|siap dukung|dukungan penuh|sinergi|bersinergi|rampung|tuntas|sukses|berhasil|pemenang|juara|transparan|akuntabel|ptsl|wakaf|jemput bola|layanan prioritas|akhir pekan|pelataran|sertifikat elektronik)/i;
 
 export const NEGATIVE_INCIDENT_REGEX =
-  /(digugat|gugat|gugatan|didemo|demo|geruduk|digeruduk|calo|percaloan|pungli|pungutan liar|setoran|setor uang|pungutan|suap|korupsi|jual-beli|tersangka|diperiksa|sprindik|ditahan|tangkap|kecolongan|main mata|kejanggalan|cacat prosedur|maladministrasi|sengketa|penyerobotan|tumpang tindih|sertifikat ganda|sertipikat ganda|keluhan|dikeluhkan|mengeluh|berkas lama|mandek|buntu|terasa buntu|disoal|disorot|dipertanyakan|tunda eksekusi|eksekusi lelang|desak pn|ptun|ganti rugi|terhambat|lambat|kecewa|langka|antrean|mafia tanah|polemik|kriminalisasi)/i;
+  /(digugat|tergugat|gugat|gugatan|didemo|demo|unjuk rasa|geruduk|digeruduk|calo|percaloan|pungli|pungutan liar|setoran|setor uang|pungutan|suap|korupsi|jual-beli|tersangka|diperiksa|sprindik|ditahan|tangkap|kecolongan|main mata|kejanggalan|cacat prosedur|maladministrasi|sengketa|penyerobotan|tumpang tindih|sertifikat ganda|sertipikat ganda|keluhan|dikeluhkan|mengeluh|berkas lama|mandek|tidak selesai|tunggakan|residu ptsl|buntu|terasa buntu|disoal|disorot|dipertanyakan|tunda eksekusi|eksekusi lelang|desak pn|ptun|ganti rugi|terhambat|lambat|kecewa|langka|antrean|mafia tanah|polemik|kriminalisasi)/i;
 
 export function decodeHtmlEntities(raw: string): string {
   return raw
@@ -205,7 +211,7 @@ export function classifyArticleSentiment(
   if (isNegativeTitle || (isNegativeFull && !isPositiveTitle)) {
     if (
       hasWordMatch(fullTextForNegCheck, [
-        "demo", "didemo", "geruduk", "digeruduk", "situ rompong",
+        "demo", "didemo", "unjuk rasa", "geruduk", "digeruduk", "situ rompong",
         "tersangka", "kriminalisasi", "kpk", "korupsi", "sprindik", "eksekusi rumah",
       ])
     ) {
@@ -231,7 +237,7 @@ export function classifyArticleSentiment(
     }
     if (
       hasWordMatch(fullTextForNegCheck, [
-        "gugat", "digugat", "gugatan", "menggugat", "pn tangerang",
+        "gugat", "digugat", "tergugat", "gugatan", "menggugat", "pn tangerang",
         "ptun", "mafia tanah", "ulah mafia", "tunda eksekusi", "eksekusi lelang",
         "tumpang tindih", "maladministrasi",
       ])
@@ -245,8 +251,8 @@ export function classifyArticleSentiment(
     }
     if (
       hasWordMatch(fullTextForNegCheck, [
-        "berkas lama", "mandek", "belum selesai", "belum terima sertifikat",
-        "buntu", "terasa buntu",
+        "berkas lama", "mandek", "belum selesai", "tidak selesai", "tunggakan", "residu ptsl",
+        "belum terima sertifikat", "buntu", "terasa buntu",
       ])
     ) {
       return {
@@ -319,7 +325,7 @@ export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
   if (item.id.startsWith("crawled-")) {
     if (hasRealNegativeInTitle && sentiment === "positif") {
       sentiment = "negatif";
-      severity = /(digugat|gugat|gugatan|didemo|demo|geruduk|digeruduk|calo|pungli|suap|korupsi|tersangka|sengketa|tunda eksekusi|eksekusi lelang|ptun|main mata|kecolongan)/i.test(
+      severity = /(digugat|tergugat|gugat|gugatan|didemo|demo|unjuk rasa|geruduk|digeruduk|calo|pungli|suap|korupsi|tersangka|sengketa|tunda eksekusi|eksekusi lelang|ptun|main mata|kecolongan)/i.test(
         cleanTitleLower
       )
         ? "tinggi"

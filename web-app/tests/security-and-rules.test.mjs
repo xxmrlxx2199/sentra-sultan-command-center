@@ -208,6 +208,38 @@ test("news classification handles Tangsel scope, positive mitigations, and title
   assert.equal(inScope.sentiment, "positif");
   assert.equal(inScope.severity, "none");
   assert.equal(inScope.metrics.likes, 0);
+
+  // New keywords: SULTANTARU, BXC, residu PTSL, tunggakan, tergugat, tidak selesai, unjuk rasa, Kepala Seksi
+  const newPositiveMitigation = classifyArticleSentiment(
+    "Kantah Tangsel Zero Tunggakan dan Tuntaskan Residu PTSL Lewat SULTANTARU",
+    "Layanan pemohon langsung di sekitar BXC berjalan lancar."
+  );
+  assert.equal(newPositiveMitigation.sentiment, "positif");
+  assert.equal(newPositiveMitigation.severity, "none");
+
+  const newNegativeIssue = classifyArticleSentiment(
+    "Warga Gelar Unjuk Rasa Soal Tunggakan Berkas dan Residu PTSL di Dekat BXC",
+    "Kepala Seksi Pengendalian dan Penanganan Sengketa turut menjadi tergugat karena berkas tidak selesai."
+  );
+  assert.equal(newNegativeIssue.sentiment, "negatif");
+  assert.equal(newNegativeIssue.severity, "tinggi");
+
+  const bxcInScope = sanitizeNewsFeedItem({
+    id: "crawled-bxc",
+    title: "Kepala Seksi Survei dan Pemetaan Tinjau Pengukuran Lahan Dekat BXC",
+    summary: "Pengukuran bidang tanah berjalan tertib.",
+    sourceName: "TangselPos",
+    sourceUrl: "https://tangselpos.id/berita/bxc-ukur",
+    platform: "Portal Berita",
+    mediaScope: "lokal",
+    sentiment: "netral",
+    severity: "none",
+    publishedAt: "2026-11-29 09:00",
+    detectedAt: "2026-11-29 09:10",
+    metrics: { likes: 0, shares: 0, comments: 0 },
+    status: "active",
+  });
+  assert.ok(bxcInScope);
 });
 
 test("crawler helpers prevent same-domain ID collisions, unwrap Bing links, and sort after dedupe", () => {

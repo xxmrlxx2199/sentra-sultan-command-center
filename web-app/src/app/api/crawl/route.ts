@@ -219,9 +219,9 @@ function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): N
   if (!isValidArticleUrl(candidate.url)) return null;
 
   const isSosmed =
-    ["twitter.com", "x.com", "instagram.com", "tiktok.com", "facebook.com", "youtube.com", "threads.net"].some(
+    ["twitter.com", "x.com", "instagram.com", "tiktok.com", "facebook.com", "youtube.com", "threads.net", "threads.com"].some(
       (d) => lowerUrl.includes(d)
-    ) || ["twitter", "instagram", "tiktok", "youtube"].some((s) => lowerSource.includes(s));
+    ) || ["twitter", "instagram", "tiktok", "youtube", "threads"].some((s) => lowerSource.includes(s));
 
   let platform: PlatformType = "Portal Berita";
   if (lowerUrl.includes("twitter.com") || lowerUrl.includes("x.com") || lowerSource.includes("twitter")) {
@@ -234,7 +234,7 @@ function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): N
     platform = "YouTube";
   } else if (lowerUrl.includes("facebook.com")) {
     platform = "Facebook";
-  } else if (lowerUrl.includes("threads.net")) {
+  } else if (lowerUrl.includes("threads.net") || lowerUrl.includes("threads.com") || lowerSource.includes("threads")) {
     platform = "Threads";
   }
 
@@ -366,11 +366,18 @@ export async function POST(req: NextRequest) {
       { query: '"Kantah Tangsel" OR "BPN Tangsel"', defaultScope: "lokal" },
       { query: '"Kantah Kota Tangsel" OR "BPN Kota Tangsel"', defaultScope: "lokal" },
       { query: '"tanpa perantara" OR "tak perlu perantara" ("BPN Tangsel" OR "Kantah Tangsel" OR "Kantah Kota Tangsel")', defaultScope: "lokal" },
+      { query: '(SISGITA OR SIGAP OR SULTANTARU OR SULTAN) ("BPN Tangsel" OR "Kantah Tangsel" OR "Tangerang Selatan" OR pertanahan)', defaultScope: "lokal" },
+      { query: '(NIB OR NOP OR integrasi OR PAD) ("BPN Tangsel" OR "Kantah Tangsel" OR "Kantah Kota Tangsel" OR ("Tangerang Selatan" pertanahan))', defaultScope: "lokal" },
+      { query: '(calo OR kuasa OR "pemohon langsung" OR KPK) ("BPN Tangsel" OR "Kantah Tangsel" OR "Kantah Kota Tangsel" OR "BPN Tangerang Selatan")', defaultScope: "lokal" },
+      { query: '(digugat OR tergugat OR "tidak selesai" OR tunggakan OR "residu PTSL") ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan")', defaultScope: "lokal" },
+      { query: '(BXC OR "Bintaro Jaya Xchange") ("BPN Tangsel" OR "Kantah Tangsel" OR pertanahan OR sertifikat OR sengketa)', defaultScope: "lokal" },
+      { query: '("Kepala Seksi Survei dan Pemetaan" OR "Kepala Seksi Penetapan Hak dan Pendaftaran" OR "Kepala Seksi Pengendalian dan Penanganan Sengketa" OR "Kepala Seksi Penataan dan Pemberdayaan" OR "Kepala Seksi Pengadaan Tanah dan Pengembangan") ("Tangsel" OR "Tangerang Selatan" OR Kantah)', defaultScope: "lokal" },
       { query: '"Situ Rompong" Ciputat OR "BPN" OR SHGB', defaultScope: "lokal" },
       { query: '"BPN Tangsel" gugatan OR sidang OR "PN Tangerang" OR PTUN', defaultScope: "lokal" },
       { query: '"Kantah Tangsel" Ombudsman OR "SP4N LAPOR" OR maladministrasi', defaultScope: "lokal" },
       { query: '"BPN Tangsel" keluhan OR berkas OR lambat OR antrean OR calo', defaultScope: "lokal" },
-      { query: '"BPN Tangerang Selatan" sengketa OR mafia OR demo OR unjuk rasa', defaultScope: "lokal" },
+      { query: '"BPN Tangerang Selatan" sengketa OR mafia OR demo OR "unjuk rasa"', defaultScope: "lokal" },
+      { query: '(demo OR "unjuk rasa") ("BPN Tangsel" OR "Kantah Tangsel" OR "Kantor Pertanahan Kota Tangerang Selatan")', defaultScope: "lokal" },
       { query: 'site:satelitnews.com "BPN Tangsel" OR "Kantah Tangsel" OR "Situ Rompong"', defaultScope: "lokal" },
       { query: 'site:tangselpos.id "BPN Tangsel" OR "Kantah Tangsel" OR "Situ Rompong" OR ("Tangerang Selatan" (BPN OR Kantah OR sertifikat OR sengketa))', defaultScope: "lokal" },
       { query: '"BPN Tangsel" OR "Kantah Tangsel" site:kompas.com OR site:detik.com OR site:mediaindonesia.com', defaultScope: "nasional" }
@@ -662,7 +669,7 @@ export async function POST(req: NextRequest) {
     const ddgQueries: { query: string; type: "news" | "web"; scope: MediaScopeType }[] = [
       { query: "BPN Tangsel", type: "news", scope: "lokal" },
       { query: "Kantah Tangsel", type: "news", scope: "lokal" },
-      { query: '"BPN Tangsel" site:instagram.com OR site:tiktok.com OR site:x.com', type: "web", scope: "sosmed" }
+      { query: '"BPN Tangsel" site:instagram.com OR site:tiktok.com OR site:x.com OR site:threads.com OR site:threads.net', type: "web", scope: "sosmed" }
     ];
 
     const ddgTask = withTimeout(
@@ -735,7 +742,9 @@ export async function POST(req: NextRequest) {
       '"Kantah Tangsel"',
       '"BPN" "Tangerang Selatan"',
       '"Situ Rompong" BPN',
-      '"calo" "BPN Tangsel"'
+      '"calo" "BPN Tangsel"',
+      '(SISGITA OR SIGAP OR SULTANTARU OR tunggakan OR "residu PTSL") ("BPN Tangsel" OR "Kantah Tangsel")',
+      '(KPK OR digugat OR tergugat OR demo OR "unjuk rasa") ("BPN Tangsel" OR "Kantah Tangsel")'
     ];
 
     const bingTask = Promise.allSettled(

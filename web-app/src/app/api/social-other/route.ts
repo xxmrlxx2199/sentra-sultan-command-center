@@ -15,6 +15,12 @@ import {
   type TrackedSocialPost,
 } from "@/lib/social-storage";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import {
+  classifyArticleSentiment,
+  hasWordMatch,
+  LAND_KEYWORDS,
+  TANGSEL_KEYWORDS,
+} from "@/lib/news-classification";
 import { formatWibDateTime as formatWibIso } from "@/lib/wib-time";
 import { INITIAL_NEWS_DATA } from "@/types/news";
 
@@ -40,6 +46,19 @@ export interface LiveChannelCommentItem {
   isAlert: boolean;
 }
 
+export interface ThreadsPublicMentionItem {
+  id: string;
+  username: string;
+  text: string;
+  permalink: string;
+  publishedAt: string;
+  matchedQuery: string;
+  sentiment: "Positif" | "Negatif" | "Netral";
+  severity: "tinggi" | "sedang" | "rendah" | "none";
+  isAlert: boolean;
+  followUpNote?: string;
+}
+
 export interface LiveChannelState {
   status: "connected" | "unconfigured" | "error";
   accountName: string;
@@ -48,6 +67,9 @@ export interface LiveChannelState {
   followersCount: number | null;
   posts: LiveChannelFeedItem[];
   comments?: LiveChannelCommentItem[];
+  publicMentions?: ThreadsPublicMentionItem[];
+  keywordSearchStatus?: "active" | "no_permission" | "pending_review" | "error";
+  keywordSearchNote?: string;
   activityEvents?: SocialActivityEvent[];
   lastSyncedAt: string | null;
   errorMessage?: string;
@@ -280,9 +302,184 @@ async function fetchPublicOembed(platform: OtherSocialPlatform, url: string) {
   return null;
 }
 
+const THREADS_SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
+const THREADS_SEARCH_QUERIES = [
+  "Kantah Tangsel",
+  "BPN Tangsel",
+  "Kantah Tangerang Selatan",
+  "BPN Tangerang Selatan",
+  "SULTANTARU",
+];
+
+let cachedThreadsSearch: {
+  tokenKey: string;
+  cachedAt: number;
+  data: {
+    publicMentions: ThreadsPublicMentionItem[];
+    keywordSearchStatus: "active" | "no_permission" | "pending_review" | "error";
+    keywordSearchNote: string;
+  };
+} | null = null;
+
+function isRelevantThreadsMention(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (/kantahtangsel|bpntangsel|sultantaru/.test(lower)) return true;
+  return hasWordMatch(lower, LAND_KEYWORDS) && hasWordMatch(lower, TANGSEL_KEYWORDS);
+}
+
+async function fetchThreadsPublicMentions(
+  token: string,
+  ownUsername: string,
+  forceRefresh = false
+): Promise<{
+  publicMentions: ThreadsPublicMentionItem[];
+  keywordSearchStatus: "active" | "no_permission" | "pending_review" | "error";
+  keywordSearchNote: string;
+}> {
+  const tokenKey = `${token.slice(0, 12)}:${token.length}:${ownUsername.toLowerCase()}`;
+  if (
+    !forceRefresh &&
+    cachedThreadsSearch &&
+    cachedThreadsSearch.tokenKey === tokenKey &&
+    Date.now() - cachedThreadsSearch.cachedAt < THREADS_SEARCH_CACHE_TTL_MS
+  ) {
+    return cachedThreadsSearch.data;
+  }
+
+  let anySuccess = false;
+  let permissionDenied = false;
+  let ownMatchedCount = 0;
+  const seenIds = new Set<string>();
+  const mentions: ThreadsPublicMentionItem[] = [];
+  const cleanOwn = ownUsername.replace(/^@/, "").toLowerCase();
+
+  const results = await Promise.allSettled(
+    THREADS_SEARCH_QUERIES.map(async (q) => {
+      const url = new URL("https://graph.threads.net/v1.0/keyword_search");
+      url.searchParams.set("q", q);
+      url.searchParams.set("search_type", "RECENT");
+      url.searchParams.set("fields", "id,text,username,permalink,timestamp");
+      url.searchParams.set("limit", "15");
+
+      const res = await fetch(url.toString(), {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(7000),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        data?: Array<{
+          id?: string;
+          text?: string;
+          username?: string;
+          permalink?: string;
+          timestamp?: string;
+        }>;
+        error?: { message?: string; code?: number };
+      } | null;
+
+      return { q, ok: res.ok, status: res.status, json };
+    })
+  );
+
+  for (const r of results) {
+    if (r.status !== "fulfilled") continue;
+    const { q, ok, json } = r.value;
+    if (!ok) {
+      if (json?.error?.code === 10) permissionDenied = true;
+      continue;
+    }
+    anySuccess = true;
+    for (const item of json?.data || []) {
+      if (!item?.id || !item?.text) continue;
+      const author = (item.username || "").replace(/^@/, "").trim();
+      if (author && author.toLowerCase() === cleanOwn) {
+        ownMatchedCount++;
+        continue;
+      }
+      if (seenIds.has(item.id)) continue;
+      if (!isRelevantThreadsMention(item.text)) continue;
+      seenIds.add(item.id);
+
+      const lower = item.text.toLowerCase();
+      const cls = classifyArticleSentiment(item.text, "");
+      const sentiment: "Positif" | "Negatif" | "Netral" =
+        cls.sentiment === "positif"
+          ? "Positif"
+          : cls.sentiment === "negatif"
+            ? "Negatif"
+            : "Netral";
+      const isAlert =
+        sentiment === "Negatif" &&
+        (cls.severity === "tinggi" || ALERT_KEYWORDS.some((kw) => lower.includes(kw)));
+
+      mentions.push({
+        id: item.id,
+        username: author ? `@${author}` : "@warga_threads",
+        text: item.text.trim(),
+        permalink: sanitizeExternalHttpUrl(item.permalink) || "https://www.threads.com/",
+        publishedAt: formatWibIso(item.timestamp || ""),
+        matchedQuery: q,
+        sentiment,
+        severity: cls.severity,
+        isAlert,
+        followUpNote: cls.followUpNote,
+      });
+    }
+  }
+
+  mentions.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+
+  let payload: {
+    publicMentions: ThreadsPublicMentionItem[];
+    keywordSearchStatus: "active" | "no_permission" | "pending_review" | "error";
+    keywordSearchNote: string;
+  };
+
+  if (mentions.length > 0) {
+    payload = {
+      publicMentions: mentions,
+      keywordSearchStatus: "active",
+      keywordSearchNote: `${mentions.length} mention publik warga ditemukan di Threads.`,
+    };
+  } else if (anySuccess && ownMatchedCount > 0) {
+    payload = {
+      publicMentions: [],
+      keywordSearchStatus: "pending_review",
+      keywordSearchNote: `Izin threads_keyword_search aktif (${ownMatchedCount} utas akun sendiri cocok). Menunggu App Review Meta untuk membaca postingan publik warga lain.`,
+    };
+  } else if (permissionDenied && !anySuccess) {
+    payload = {
+      publicMentions: [],
+      keywordSearchStatus: "no_permission",
+      keywordSearchNote:
+        "Token Threads belum memiliki izin threads_keyword_search (Meta code 10).",
+    };
+  } else if (anySuccess) {
+    payload = {
+      publicMentions: [],
+      keywordSearchStatus: "active",
+      keywordSearchNote: "Keyword search Threads aktif; belum ada mention publik baru.",
+    };
+  } else {
+    payload = {
+      publicMentions: [],
+      keywordSearchStatus: "error",
+      keywordSearchNote: "Gagal mengakses endpoint keyword_search Threads.",
+    };
+  }
+
+  cachedThreadsSearch = {
+    tokenKey,
+    cachedAt: Date.now(),
+    data: payload,
+  };
+  return payload;
+}
+
 async function fetchLiveThreadsState(
   token: string,
-  runtimeOverrideActive: boolean
+  runtimeOverrideActive: boolean,
+  options: { includeKeywordSearch?: boolean; forceRefresh?: boolean } = {}
 ): Promise<LiveChannelState> {
   if (!token) {
     return {
@@ -482,6 +679,18 @@ async function fetchLiveThreadsState(
       })),
     });
 
+    const searchInfo = options.includeKeywordSearch
+      ? await fetchThreadsPublicMentions(
+          token,
+          prof.username || "kantahtangsel",
+          Boolean(options.forceRefresh)
+        )
+      : {
+          publicMentions: [],
+          keywordSearchStatus: undefined,
+          keywordSearchNote: undefined,
+        };
+
     return {
       status: "connected",
       accountName: prof.name || "Kantah Tangerang Selatan",
@@ -490,6 +699,9 @@ async function fetchLiveThreadsState(
       followersCount,
       posts,
       comments: threadsComments,
+      publicMentions: searchInfo.publicMentions,
+      keywordSearchStatus: searchInfo.keywordSearchStatus,
+      keywordSearchNote: searchInfo.keywordSearchNote,
       activityEvents,
       lastSyncedAt: formatWibIso(new Date().toISOString()),
       tokenNotice: "Auto-refresh 60 hari aktif",
@@ -719,10 +931,13 @@ export async function GET(req: NextRequest) {
   const fbPageId =
     runtimeCfg?.fbPageId || process.env.FB_PAGE_ID?.trim() || "";
 
+  const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
+
   const [threadsState, facebookState] = await Promise.all([
     fetchLiveThreadsState(
       threadsToken,
-      Boolean(runtimeCfg?.threadsToken || threadsRefresh.refreshed)
+      Boolean(runtimeCfg?.threadsToken || threadsRefresh.refreshed),
+      { includeKeywordSearch: true, forceRefresh }
     ),
     fetchLiveFacebookState(
       fbToken,
@@ -826,6 +1041,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (action === "clear_threads_token") {
+        cachedThreadsSearch = null;
         await updateOtherChannelsConfig({ clearThreads: true });
         return NextResponse.json(
           { success: true, message: "Token Threads runtime dihapus." },
@@ -891,6 +1107,7 @@ export async function POST(req: NextRequest) {
             { status: 400, headers: noStoreHeaders }
           );
         }
+        cachedThreadsSearch = null;
         await updateOtherChannelsConfig({
           threadsToken: token,
           threadsRefreshedAt: new Date().toISOString(),

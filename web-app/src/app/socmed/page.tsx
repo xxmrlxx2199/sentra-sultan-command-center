@@ -153,11 +153,12 @@ export default function SocmedPage() {
     }
   }, []);
 
-  const fetchOtherChannels = useCallback(async () => {
+  const fetchOtherChannels = useCallback(async (forceRefresh = false) => {
     setOtherLoading(true);
     setOtherError("");
     try {
-      const res = await fetch("/api/social-other", { cache: "no-store" });
+      const url = forceRefresh ? "/api/social-other?refresh=1" : "/api/social-other";
+      const res = await fetch(url, { cache: "no-store" });
       if (res.status === 401) {
         window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
         return;
@@ -289,7 +290,7 @@ export default function SocmedPage() {
     (forceRefresh = true) => {
       void fetchInstagram(forceRefresh);
       void fetchYouTube(forceRefresh);
-      void fetchOtherChannels();
+      void fetchOtherChannels(forceRefresh);
       void fetchRepostQueue();
     },
     [fetchInstagram, fetchYouTube, fetchOtherChannels, fetchRepostQueue]
@@ -325,7 +326,10 @@ export default function SocmedPage() {
 
   const isRefreshing = ytLoading || igLoading || repostLoading || otherLoading;
   const threadsComments = otherThreads?.comments || [];
-  const threadsAlertCount = threadsComments.filter((c) => c.isAlert).length;
+  const threadsPublicMentions = otherThreads?.publicMentions || [];
+  const threadsAlertCount =
+    threadsComments.filter((c) => c.isAlert).length +
+    threadsPublicMentions.filter((m) => m.isAlert || m.sentiment === "Negatif").length;
   const otherAlerts = trackedPosts.filter((p) => p.isAlert).length;
   const totalAlerts = ytAlertCount + igAlertCount + threadsAlertCount + otherAlerts;
   const fbPosts = otherFb?.posts ?? [];
@@ -843,7 +847,7 @@ export default function SocmedPage() {
               error={otherError}
               userRole={userRole}
               serverlessEnvironment={otherServerless}
-              onRefresh={() => void fetchOtherChannels()}
+              onRefresh={() => void fetchOtherChannels(true)}
               onTrackedPostsChange={setTrackedPosts}
             />
           </div>

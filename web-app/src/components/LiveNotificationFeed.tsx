@@ -152,6 +152,20 @@ export default function LiveNotificationFeed({
       });
     }
 
+    for (const tm of threads?.publicMentions || []) {
+      out.push({
+        id: `th-mention:${tm.id}`,
+        kind: "comment",
+        platform: "threads",
+        actor: tm.username,
+        primaryText: tm.text,
+        contextText: `Mention Publik Threads (${tm.sentiment}) • Query: "${tm.matchedQuery}"`,
+        targetUrl: sanitizeExternalHttpUrl(tm.permalink) || "https://www.threads.com/",
+        timestampWib: tm.publishedAt,
+        isAlert: tm.isAlert || tm.sentiment === "Negatif",
+      });
+    }
+
     for (const yc of ytComments) {
       out.push({
         id: `yt-cmt:${yc.id}`,
