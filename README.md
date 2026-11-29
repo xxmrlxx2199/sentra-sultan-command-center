@@ -148,6 +148,8 @@ Saat server nantinya dihubungkan ke domain publik dengan HTTPS di balik Nginx, C
    ```env
    TRUST_PROXY_HEADERS=1
    ENABLE_HSTS=1
+   # Opsional: tutup akses LAN langsung port 3000 jika trafik penuh lewat Cloudflare Tunnel
+   # APP_BIND_HOST=127.0.0.1
    ```
 
 3. Restart container aplikasi:
@@ -189,6 +191,7 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 | `GOOGLE_ALERTS_RSS_URLS` | Tidak | `""` | URL RSS Google Alerts tambahan (dipisah koma) |
 | `REPOST_API_TOKEN` | Tidak | `""` | Bearer token untuk integrasi/ekstensi repost |
 | `REPOST_ALLOWED_ORIGINS` | Tidak | `""` | Daftar origin CORS ekstensi repost (dipisah koma) |
+| `APP_BIND_HOST` | Tidak | `0.0.0.0` | IP bind host Docker untuk `APP_PORT` (setel `127.0.0.1` bila hanya lewat Tunnel) |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Tidak | `""` | Token Cloudflare Zero Trust untuk profil `tunnel` (`sentra-sultan-tunnel`) |
 | `PG_POOL_MAX` | Tidak | `10` | Jumlah koneksi maksimum pool PostgreSQL |
 
