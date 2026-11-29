@@ -1,0 +1,186 @@
+import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
+
+const globalForDb = globalThis as unknown as {
+  __ccPgPool?: Pool;
+  __ccSchemaReady?: Promise<void>;
+};
+
+export function hasDatabaseConfig(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+export function getDbPool(): Pool {
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) {
+    throw new Error(
+      "DATABASE_URL belum dikonfigurasi. Atur koneksi PostgreSQL di .env.local atau environment container."
+    );
+  }
+
+  if (!globalForDb.__ccPgPool) {
+    globalForDb.__ccPgPool = new Pool({
+      connectionString,
+      max: Number(process.env.PG_POOL_MAX || 10),
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
+    });
+  }
+  return globalForDb.__ccPgPool;
+}
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'viewer')),
+  password_hash TEXT NOT NULL,
+  session_version TEXT NOT NULL,
+  created_by TEXT NOT NULL CHECK (created_by IN ('self-register', 'admin')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS news_items (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  media_scope TEXT NOT NULL DEFAULT 'lokal',
+  sentiment TEXT NOT NULL CHECK (sentiment IN ('negatif', 'netral', 'positif')),
+  severity TEXT NOT NULL CHECK (severity IN ('tinggi', 'sedang', 'rendah', 'none')),
+  published_at TEXT NOT NULL,
+  detected_at TEXT NOT NULL,
+  likes INTEGER NOT NULL DEFAULT 0,
+  shares INTEGER NOT NULL DEFAULT 0,
+  comments INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'resolved', 'dismissed')),
+  follow_up_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_news_items_status_pub ON news_items (status, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_news_items_source_url ON news_items (LOWER(source_url));
+
+CREATE TABLE IF NOT EXISTS portal_domains (
+  domain TEXT PRIMARY KEY,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS tracked_social_posts (
+  id TEXT PRIMARY KEY,
+  platform TEXT NOT NULL,
+  url TEXT NOT NULL UNIQUE,
+  author_name TEXT NOT NULL,
+  author_handle TEXT NOT NULL,
+  title TEXT NOT NULL,
+  caption TEXT NOT NULL,
+  thumbnail TEXT NOT NULL DEFAULT '',
+  published_at TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  likes INTEGER NOT NULL DEFAULT 0,
+  comments INTEGER NOT NULL DEFAULT 0,
+  sentiment TEXT NOT NULL,
+  is_alert BOOLEAN NOT NULL DEFAULT FALSE,
+  note TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS repost_drafts (
+  shortcode TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT '',
+  caption TEXT NOT NULL DEFAULT '',
+  twitter_draft TEXT NOT NULL DEFAULT '',
+  threads_draft TEXT NOT NULL DEFAULT '',
+  media_url TEXT NOT NULL DEFAULT '',
+  is_video BOOLEAN NOT NULL DEFAULT FALSE,
+  type TEXT NOT NULL DEFAULT 'photo',
+  local_file_path TEXT NOT NULL DEFAULT '',
+  file_name TEXT NOT NULL DEFAULT '',
+  file_size INTEGER NOT NULL DEFAULT 0,
+  local_thumb_path TEXT NOT NULL DEFAULT '',
+  has_thumbnail BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS app_kv (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNLOGGED TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  reset_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at);
+`;
+
+export async function ensureDbSchema(): Promise<void> {
+  if (!globalForDb.__ccSchemaReady) {
+    const pool = getDbPool();
+    globalForDb.__ccSchemaReady = pool
+      .query(SCHEMA_SQL)
+      .then(() => undefined)
+      .catch((err) => {
+        globalForDb.__ccSchemaReady = undefined;
+        throw err;
+      });
+  }
+  await globalForDb.__ccSchemaReady;
+}
+
+export async function queryDb<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params?: unknown[]
+): Promise<QueryResult<T>> {
+  await ensureDbSchema();
+  return getDbPool().query<T>(text, params);
+}
+
+export async function withDbTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  await ensureDbSchema();
+  const client = await getDbPool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getKvJson<T>(key: string): Promise<T | null> {
+  const res = await queryDb<{ value: T }>(
+    "SELECT value FROM app_kv WHERE key = $1",
+    [key]
+  );
+  return res.rows[0]?.value ?? null;
+}
+
+export async function setKvJson(key: string, value: unknown): Promise<void> {
+  await queryDb(
+    `INSERT INTO app_kv (key, value, updated_at)
+     VALUES ($1, $2::jsonb, NOW())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+    [key, JSON.stringify(value)]
+  );
+}
+
+export async function deleteKvKey(key: string): Promise<void> {
+  await queryDb("DELETE FROM app_kv WHERE key = $1", [key]);
+}

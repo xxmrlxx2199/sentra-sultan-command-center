@@ -182,18 +182,15 @@ export async function getRequestSession(req: NextRequest): Promise<{
   }
 
   if (verified.uid) {
-    const accountState = getAccountSessionState(verified.uid);
+    const accountState = await getAccountSessionState(verified.uid);
     if (!accountState) {
-      if (process.env.VERCEL !== "1") {
-        return { authenticated: false, role: null, configured: true };
-      }
-    } else {
-      if (accountState.role !== verified.role) {
-        return { authenticated: false, role: null, configured: true };
-      }
-      if (accountState.sessionVersion && verified.sv !== accountState.sessionVersion) {
-        return { authenticated: false, role: null, configured: true };
-      }
+      return { authenticated: false, role: null, configured: true };
+    }
+    if (accountState.role !== verified.role) {
+      return { authenticated: false, role: null, configured: true };
+    }
+    if (accountState.sessionVersion && verified.sv !== accountState.sessionVersion) {
+      return { authenticated: false, role: null, configured: true };
     }
   }
 

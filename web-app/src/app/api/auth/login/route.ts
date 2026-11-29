@@ -10,7 +10,7 @@ import {
   verifySameOrigin,
 } from "@/lib/auth";
 import { authenticateStoredAccount } from "@/lib/accounts-store";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   if (!verifySameOrigin(req)) {
@@ -21,7 +21,12 @@ export async function POST(req: NextRequest) {
   }
 
   const clientIp = getClientIp(req);
-  const rl = checkRateLimit("auth-login", clientIp, 10, 15 * 60 * 1000);
+  const rl = await checkRateLimitAsync(
+    "auth-login",
+    clientIp,
+    clientIp === "direct-client" ? 30 : 10,
+    15 * 60 * 1000
+  );
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
@@ -64,6 +69,12 @@ export async function POST(req: NextRequest) {
           { success: false, error: "Format alamat email tidak valid." },
           { status: 400 }
         );
+      }
+      if (clientIp === "direct-client") {
+        const accountRl = await checkRateLimitAsync("auth-login-email", email, 10, 15 * 60 * 1000);
+        if (!accountRl.allowed) {
+          return rateLimitResponse(accountRl.retryAfterSeconds);
+        }
       }
       const authResult = await authenticateStoredAccount({ email, password });
       if (authResult) {

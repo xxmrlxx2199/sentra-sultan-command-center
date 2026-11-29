@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthEnvStatus, getRequestSession } from "@/lib/auth";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
-  const rl = checkRateLimit("auth-session", getClientIp(req), 120, 60_000);
+  const rl = await checkRateLimitAsync("auth-session", getClientIp(req), 120, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }

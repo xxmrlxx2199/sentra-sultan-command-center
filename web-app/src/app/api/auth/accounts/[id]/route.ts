@@ -5,13 +5,13 @@ import {
   deleteAccountById,
   updateAccountById,
 } from "@/lib/accounts-store";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const rl = checkRateLimit("auth-accounts-write", getClientIp(req), 30, 60_000);
+  const rl = await checkRateLimitAsync("auth-accounts-write", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
@@ -90,7 +90,7 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const rl = checkRateLimit("auth-accounts-write", getClientIp(req), 30, 60_000);
+  const rl = await checkRateLimitAsync("auth-accounts-write", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }

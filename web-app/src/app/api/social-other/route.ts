@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
   addTrackedSocialPost,
   deleteTrackedSocialPost,
@@ -15,6 +15,7 @@ import {
   type TrackedSocialPost,
 } from "@/lib/social-storage";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatWibDateTime as formatWibIso } from "@/lib/wib-time";
 import { INITIAL_NEWS_DATA } from "@/types/news";
 
 export interface LiveChannelFeedItem {
@@ -119,13 +120,6 @@ const ALERT_KEYWORDS = [
   "ribet", "persulit", "dipersulit", "mafia", "korupsi", "gugat",
 ];
 
-function formatWibIso(isoStr: string): string {
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return isoStr;
-  const wib = new Date(d.getTime() + 7 * 60 * 60 * 1000);
-  return wib.toISOString().slice(0, 16).replace("T", " ");
-}
-
 function getSeededTrackedPosts(): TrackedSocialPost[] {
   const mapping: Record<string, OtherSocialPlatform> = {
     TikTok: "tiktok",
@@ -138,12 +132,16 @@ function getSeededTrackedPosts(): TrackedSocialPost[] {
     const sentiment: TrackedSentiment =
       n.sentiment === "positif" ? "Positif" : n.sentiment === "negatif" ? "Negatif" : "Netral";
     const hay = `${n.title} ${n.summary}`.toLowerCase();
+    const authorHandle =
+      extractHandleFromUrl(plat, n.sourceUrl) ||
+      n.sourceName.match(/@[a-zA-Z0-9._-]+/)?.[0] ||
+      "@kantahtangsel";
     return {
       id: n.id,
       platform: plat,
       url: n.sourceUrl,
       authorName: n.sourceName,
-      authorHandle: n.platform === "TikTok" ? "@kantahtangsel" : "@kantahtangsel",
+      authorHandle,
       title: n.title,
       caption: n.summary,
       thumbnail: "",
@@ -692,7 +690,7 @@ async function fetchLiveFacebookState(
 }
 
 export async function GET(req: NextRequest) {
-  const rl = checkRateLimit("social-other-get", getClientIp(req), 30, 60_000);
+  const rl = await checkRateLimitAsync("social-other-get", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
@@ -702,7 +700,7 @@ export async function GET(req: NextRequest) {
   });
   if (!auth.ok) return auth.response;
 
-  const runtimeCfg = loadOtherChannelsConfig();
+  const runtimeCfg = await loadOtherChannelsConfig();
   const rawThreadsToken =
     runtimeCfg?.threadsToken || process.env.THREADS_ACCESS_TOKEN?.trim() || "";
   const threadsRefresh = rawThreadsToken
@@ -730,7 +728,7 @@ export async function GET(req: NextRequest) {
     threadsState.tokenNotice = threadsRefresh.note;
   }
 
-  const trackedPosts = loadTrackedSocialPosts(getSeededTrackedPosts());
+  const trackedPosts = await loadTrackedSocialPosts(getSeededTrackedPosts());
 
   return NextResponse.json(
     {
@@ -745,7 +743,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit("social-other-post", getClientIp(req), 25, 60_000);
+  const rl = await checkRateLimitAsync("social-other-post", getClientIp(req), 25, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
@@ -828,7 +826,7 @@ export async function POST(req: NextRequest) {
         );
       }
       if (action === "refresh_threads_token") {
-        const runtimeCfg = loadOtherChannelsConfig();
+        const runtimeCfg = await loadOtherChannelsConfig();
         const currentToken =
           runtimeCfg?.threadsToken || process.env.THREADS_ACCESS_TOKEN?.trim() || "";
         if (!currentToken) {
@@ -947,7 +945,7 @@ export async function POST(req: NextRequest) {
     if (!auth.ok) return auth.response;
 
     if (action === "publish_fb_post") {
-      const runtimeCfg = loadOtherChannelsConfig();
+      const runtimeCfg = await loadOtherChannelsConfig();
       const rawToken =
         runtimeCfg?.fbPageToken || process.env.FB_PAGE_ACCESS_TOKEN?.trim() || "";
       const rawPageId =

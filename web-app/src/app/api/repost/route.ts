@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { authorizeApiRequest } from "@/lib/auth";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
   readBoundedText,
   resolveInsideDir,
@@ -10,6 +10,17 @@ import {
   sanitizeStorageCode,
   sanitizeStorageFilename,
 } from "@/lib/net-security";
+
+import {
+  deleteRepostDraft,
+  getRepostDraftByCode,
+  getRepostStorageDirs,
+  listRepostDrafts,
+  type RepostMetadataEntry,
+  upsertRepostDraft,
+} from "@/lib/social-storage";
+
+export type { RepostMetadataEntry };
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB
@@ -19,42 +30,13 @@ const MAX_HTML_BYTES = 2 * 1024 * 1024; // 2 MB
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
 const MEDIA_EXTENSIONS = [".mp4", ".png", ".jpg", ".jpeg", ".webp"];
 
-export interface RepostMetadataEntry {
-  shortcode: string;
-  title: string;
-  caption: string;
-  twitterDraft: string;
-  threadsDraft: string;
-  mediaUrl: string;
-  isVideo: boolean;
-  type: "video" | "photo";
-  localFilePath: string;
-  fileName: string;
-  fileSize: number;
-  localThumbPath: string;
-  hasThumbnail: boolean;
-  updatedAt: string;
-}
-
 export interface RepostListItem extends RepostMetadataEntry {
   mediaAvailable: boolean;
   thumbAvailable: boolean;
 }
 
-type RepostDb = Record<string, RepostMetadataEntry>;
-
-let writeQueue: Promise<void> = Promise.resolve();
-
 function getStorageDirs() {
-  const baseRoot =
-    process.env.VERCEL === "1"
-      ? "/tmp"
-      : /*turbopackIgnore: true*/ process.cwd();
-  const storageDir = path.join(/*turbopackIgnore: true*/ baseRoot, ".storage_repost");
-  const extensionStorageDir = path.join(/*turbopackIgnore: true*/ storageDir, "extension");
-  const kementerianStorageDir = path.join(/*turbopackIgnore: true*/ extensionStorageDir, "kementerian");
-  const dbFile = path.join(/*turbopackIgnore: true*/ storageDir, "metadata_db.json");
-  return { storageDir, extensionStorageDir, kementerianStorageDir, dbFile };
+  return getRepostStorageDirs();
 }
 
 function ensureStorageDirs() {
@@ -70,31 +52,6 @@ function ensureStorageDirs() {
   }
 }
 
-function loadDb(): RepostDb {
-  const { dbFile } = getStorageDirs();
-  const safeDb = Object.create(null) as RepostDb;
-  try {
-    if (fs.existsSync(/*turbopackIgnore: true*/ dbFile)) {
-      const parsed = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ dbFile, "utf-8"));
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-          if (key === "__proto__" || key === "constructor" || key === "prototype") {
-            continue;
-          }
-          if (!sanitizeStorageCode(key)) {
-            continue;
-          }
-          (safeDb as Record<string, unknown>)[key] = value;
-        }
-        return safeDb;
-      }
-    }
-  } catch (err) {
-    console.warn("[Omni-Publisher Server] Gagal membaca metadata_db:", err);
-  }
-  return safeDb;
-}
-
 function toPublicRepostMeta(entry: RepostMetadataEntry): RepostMetadataEntry {
   return {
     ...entry,
@@ -108,53 +65,6 @@ function toPublicRepostMeta(entry: RepostMetadataEntry): RepostMetadataEntry {
       ? path.basename(entry.localThumbPath)
       : "",
   };
-}
-
-function writeDbAtomic(db: RepostDb): void {
-  ensureStorageDirs();
-  const { storageDir, dbFile } = getStorageDirs();
-  const tmpFile = path.join(/*turbopackIgnore: true*/ storageDir, `metadata_db.${process.pid}.${Date.now()}.tmp`);
-  try {
-    fs.writeFileSync(/*turbopackIgnore: true*/ tmpFile, JSON.stringify(db, null, 2), {
-      encoding: "utf-8",
-      mode: 0o600,
-    });
-    fs.renameSync(/*turbopackIgnore: true*/ tmpFile, /*turbopackIgnore: true*/ dbFile);
-  } catch (err) {
-    try {
-      if (fs.existsSync(/*turbopackIgnore: true*/ tmpFile)) {
-        fs.unlinkSync(/*turbopackIgnore: true*/ tmpFile);
-      }
-    } catch {
-      // Ignore cleanup failure
-    }
-    throw err;
-  }
-}
-
-async function updateDbEntry(code: string, entry: RepostMetadataEntry): Promise<void> {
-  const task = writeQueue.then(() => {
-    const db = loadDb();
-    db[code] = entry;
-    writeDbAtomic(db);
-  });
-  writeQueue = task.catch(() => {});
-  await task;
-}
-
-async function deleteDbEntry(code: string): Promise<boolean> {
-  let deleted = false;
-  const task = writeQueue.then(() => {
-    const db = loadDb();
-    if (Object.hasOwn(db, code)) {
-      delete db[code];
-      writeDbAtomic(db);
-      deleted = true;
-    }
-  });
-  writeQueue = task.catch(() => {});
-  await task;
-  return deleted;
 }
 
 function getAllowedCorsOrigins(req: NextRequest): string[] {
@@ -442,7 +352,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: "Origin tidak diizinkan." }, { status: 403, headers: corsHeaders });
   }
 
-  const rl = checkRateLimit("repost-get", getClientIp(req), 120, 60_000);
+  const rl = await checkRateLimitAsync("repost-get", getClientIp(req), 120, 60_000);
   if (!rl.allowed) {
     const res = rateLimitResponse(rl.retryAfterSeconds);
     Object.entries(corsHeaders).forEach(([k, v]) => res.headers.set(k, v));
@@ -477,12 +387,8 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const db = loadDb();
-
   if (action === "list") {
-    const entries = Object.values(db).sort(
-      (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-    );
+    const entries = await listRepostDrafts();
     const items: RepostListItem[] = entries.map((entry) => {
       const mediaFile = resolveMediaFileForCode(entry.shortcode, entry);
       const thumbFile = resolveThumbFileForCode(entry.shortcode, entry);
@@ -514,7 +420,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const meta = Object.hasOwn(db, code) ? db[code] : undefined;
+    const meta = await getRepostDraftByCode(code);
     const filePath = resolveMediaFileForCode(code, meta);
 
     if (filePath && fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
@@ -559,7 +465,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const meta = Object.hasOwn(db, code) ? db[code] : undefined;
+    const meta = await getRepostDraftByCode(code);
     const thumbPath = resolveThumbFileForCode(code, meta);
 
     if (thumbPath && fs.existsSync(/*turbopackIgnore: true*/ thumbPath)) {
@@ -586,21 +492,13 @@ export async function GET(req: NextRequest) {
   }
 
   if (rawCode) {
-    let targetMeta: RepostMetadataEntry | undefined;
-    if (rawCode === "latest") {
-      targetMeta = Object.values(db).sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      )[0];
-    } else {
-      const code = sanitizeStorageCode(rawCode);
-      if (!code) {
-        return NextResponse.json(
-          { success: false, message: "Parameter code tidak valid." },
-          { status: 400, headers: corsHeaders }
-        );
-      }
-      targetMeta = Object.hasOwn(db, code) ? db[code] : undefined;
+    if (rawCode !== "latest" && !sanitizeStorageCode(rawCode)) {
+      return NextResponse.json(
+        { success: false, message: "Parameter code tidak valid." },
+        { status: 400, headers: corsHeaders }
+      );
     }
+    const targetMeta = await getRepostDraftByCode(rawCode);
 
     if (targetMeta) {
       return NextResponse.json(
@@ -625,7 +523,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: "Origin tidak diizinkan." }, { status: 403, headers: corsHeaders });
   }
 
-  const rl = checkRateLimit("repost-post", getClientIp(req), 20, 60_000);
+  const rl = await checkRateLimitAsync("repost-post", getClientIp(req), 20, 60_000);
   if (!rl.allowed) {
     const res = rateLimitResponse(rl.retryAfterSeconds);
     Object.entries(corsHeaders).forEach(([k, v]) => res.headers.set(k, v));
@@ -869,7 +767,7 @@ export async function POST(req: NextRequest) {
         updatedAt: new Date().toISOString(),
       };
 
-      await updateDbEntry(code, entry);
+      await upsertRepostDraft(entry);
 
       return NextResponse.json(
         {
@@ -889,8 +787,7 @@ export async function POST(req: NextRequest) {
           { status: 400, headers: corsHeaders }
         );
       }
-      const db = loadDb();
-      const existing = Object.hasOwn(db, code) ? db[code] : undefined;
+      const existing = await getRepostDraftByCode(code);
       if (!existing) {
         return NextResponse.json(
           { success: false, message: "Draf tidak ditemukan." },
@@ -913,7 +810,7 @@ export async function POST(req: NextRequest) {
         updatedAt: new Date().toISOString(),
       };
 
-      await updateDbEntry(code, updatedEntry);
+      await upsertRepostDraft(updatedEntry);
       return NextResponse.json(
         {
           success: true,
@@ -936,15 +833,31 @@ export async function POST(req: NextRequest) {
           { status: 400, headers: corsHeaders }
         );
       }
-      const deleted = await deleteDbEntry(code);
-      if (!deleted) {
+      const deletedEntry = await deleteRepostDraft(code);
+      if (!deletedEntry) {
         return NextResponse.json(
           { success: false, message: "Draf tidak ditemukan." },
           { status: 404, headers: corsHeaders }
         );
       }
+      const { storageDir, extensionStorageDir, kementerianStorageDir } = getStorageDirs();
+      const allowedRoots = [kementerianStorageDir, extensionStorageDir, storageDir];
+      for (const candidate of [
+        resolveStoredFileSafely(deletedEntry.localFilePath, allowedRoots),
+        resolveStoredFileSafely(deletedEntry.localThumbPath, allowedRoots),
+        resolveMediaFileForCode(code, deletedEntry),
+        resolveThumbFileForCode(code, deletedEntry),
+      ]) {
+        if (candidate && fs.existsSync(/*turbopackIgnore: true*/ candidate)) {
+          try {
+            fs.unlinkSync(/*turbopackIgnore: true*/ candidate);
+          } catch {
+            // Ignore cleanup failure
+          }
+        }
+      }
       return NextResponse.json(
-        { success: true, message: "Draf dihapus dari daftar antrean." },
+        { success: true, message: "Draf dan file media dihapus dari antrean." },
         { headers: corsHeaders }
       );
     }

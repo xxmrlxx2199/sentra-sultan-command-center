@@ -1,5 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { extractBearerToken, getRequestSession } from "@/lib/auth";
+import {
+  extractBearerToken,
+  getRequestSession,
+  shouldUseSecureCookie,
+} from "@/lib/auth";
+
+function withRuntimeSecurityHeaders(
+  req: NextRequest,
+  res: NextResponse
+): NextResponse {
+  const enableHsts =
+    process.env.VERCEL === "1" ||
+    (process.env.ENABLE_HSTS === "1" && shouldUseSecureCookie(req));
+  if (enableHsts) {
+    res.headers.set(
+      "Strict-Transport-Security",
+      "max-age=63072000; includeSubDomains; preload"
+    );
+  }
+  return res;
+}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -10,7 +30,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/auth/") ||
     pathname === "/manifest.webmanifest"
   ) {
-    return NextResponse.next();
+    return withRuntimeSecurityHeaders(request, NextResponse.next());
   }
 
   // Untuk API dengan Bearer/API token (mis. ekstensi repost terotorisasi),
@@ -19,27 +39,30 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/repost") &&
     extractBearerToken(request, "x-repost-token")
   ) {
-    return NextResponse.next();
+    return withRuntimeSecurityHeaders(request, NextResponse.next());
   }
 
   // Izinkan CORS preflight OPTIONS diteruskan ke handler /api/repost agar di-check terhadap allowlist
   if (pathname === "/api/repost" && request.method === "OPTIONS") {
-    return NextResponse.next();
+    return withRuntimeSecurityHeaders(request, NextResponse.next());
   }
 
   const session = await getRequestSession(request);
 
   if (!session.authenticated || !session.role) {
     if (pathname.startsWith("/api/")) {
-      return NextResponse.json(
-        {
-          success: false,
-          ok: false,
-          error: session.configured
-            ? "Autentikasi diperlukan."
-            : "Autentikasi server belum dikonfigurasi.",
-        },
-        { status: session.configured ? 401 : 503 }
+      return withRuntimeSecurityHeaders(
+        request,
+        NextResponse.json(
+          {
+            success: false,
+            ok: false,
+            error: session.configured
+              ? "Autentikasi diperlukan."
+              : "Autentikasi server belum dikonfigurasi.",
+          },
+          { status: session.configured ? 401 : 503 }
+        )
       );
     }
 
@@ -48,7 +71,7 @@ export async function proxy(request: NextRequest) {
     if (fullTarget !== "/") {
       loginUrl.searchParams.set("next", fullTarget);
     }
-    return NextResponse.redirect(loginUrl);
+    return withRuntimeSecurityHeaders(request, NextResponse.redirect(loginUrl));
   }
 
   // Manajemen Akun khusus untuk role ADMIN
@@ -57,16 +80,19 @@ export async function proxy(request: NextRequest) {
     session.role !== "admin"
   ) {
     if (pathname.startsWith("/api/")) {
-      return NextResponse.json(
-        { success: false, ok: false, error: "Akses khusus Admin." },
-        { status: 403 }
+      return withRuntimeSecurityHeaders(
+        request,
+        NextResponse.json(
+          { success: false, ok: false, error: "Akses khusus Admin." },
+          { status: 403 }
+        )
       );
     }
     const homeUrl = new URL("/login?error=forbidden", request.url);
-    return NextResponse.redirect(homeUrl);
+    return withRuntimeSecurityHeaders(request, NextResponse.redirect(homeUrl));
   }
 
-  return NextResponse.next();
+  return withRuntimeSecurityHeaders(request, NextResponse.next());
 }
 
 export const config = {

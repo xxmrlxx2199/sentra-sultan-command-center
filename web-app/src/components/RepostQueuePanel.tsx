@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { sanitizeSocialMediaAssetUrl } from "@/lib/url-safety";
+import { formatWibDateTime as formatWib } from "@/lib/wib-time";
 import type { RepostListItem } from "@/app/api/repost/route";
 
 type FilterKind = "all" | "video" | "photo" | "kementerian";
@@ -35,13 +36,6 @@ function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "Metadata";
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatWib(iso: string): string {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  const wib = new Date(d.getTime() + 7 * 60 * 60 * 1000);
-  return wib.toISOString().slice(0, 16).replace("T", " ");
 }
 
 export default function RepostQueuePanel({

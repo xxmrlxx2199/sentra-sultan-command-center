@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
   clearInstagramRuntimeConfig,
   loadInstagramRuntimeConfig,
@@ -21,6 +21,7 @@ import {
   type SocialActivityEvent,
 } from "@/lib/social-storage";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatWibDateTime as formatWibIso } from "@/lib/wib-time";
 
 const FB_GRAPH_BASE = "https://graph.facebook.com/v21.0";
 const IG_GRAPH_BASE = "https://graph.instagram.com/v21.0";
@@ -68,8 +69,8 @@ function detectTokenPlatform(token: string): "facebook_graph" | "instagram_login
   return token.startsWith("IGA") ? "instagram_login" : "facebook_graph";
 }
 
-function getEffectiveInstagramConfig() {
-  const runtimeCfg = loadInstagramRuntimeConfig();
+async function getEffectiveInstagramConfig() {
+  const runtimeCfg = await loadInstagramRuntimeConfig();
   const envToken = process.env.META_ACCESS_TOKEN?.trim() || "";
   const envIgId = process.env.IG_ACCOUNT_ID?.trim() || DEFAULT_IG_ID;
 
@@ -82,13 +83,6 @@ function getEffectiveInstagramConfig() {
     tokenPlatform: detectTokenPlatform(token),
     runtimeOverrideActive: Boolean(runtimeCfg?.token),
   };
-}
-
-function formatWibIso(isoStr: string): string {
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return isoStr;
-  const wib = new Date(d.getTime() + 7 * 60 * 60 * 1000);
-  return wib.toISOString().slice(0, 16).replace("T", " ");
 }
 
 async function fetchGraphWithBearer(url: string, token: string) {
@@ -281,7 +275,7 @@ async function fetchLiveInstagramData(token: string, igId: string) {
 export async function GET(req: NextRequest) {
   const thumbCode = req.nextUrl.searchParams.get("thumb");
   if (thumbCode) {
-    const thumbRl = checkRateLimit("instagram-thumb", getClientIp(req), 90, 60_000);
+    const thumbRl = await checkRateLimitAsync("instagram-thumb", getClientIp(req), 90, 60_000);
     if (!thumbRl.allowed) {
       return rateLimitResponse(thumbRl.retryAfterSeconds);
     }
@@ -307,7 +301,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const rl = checkRateLimit("instagram-get", getClientIp(req), 30, 60_000);
+  const rl = await checkRateLimitAsync("instagram-get", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
@@ -324,7 +318,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const cfg = getEffectiveInstagramConfig();
+  const cfg = await getEffectiveInstagramConfig();
 
   if (cfg.token) {
     try {
@@ -375,14 +369,14 @@ export async function GET(req: NextRequest) {
       });
     } catch (err: unknown) {
       const diag = diagnoseFailure(err);
-      const snapshot = loadInstagramSnapshot();
+      const snapshot = await loadInstagramSnapshot();
       if (snapshot) {
         const fallbackPayload: InstagramResponsePayload = {
           success: true,
           profile: snapshot.profile,
           posts: snapshot.posts,
           comments: snapshot.comments,
-          activityEvents: loadSocialActivityEvents("instagram"),
+          activityEvents: await loadSocialActivityEvents("instagram"),
           alertCount: snapshot.alertCount,
           diagnostics: {
             mode: "snapshot_fallback",
@@ -401,7 +395,7 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      const archivePosts = loadLocalInstagramArchive(12);
+      const archivePosts = await loadLocalInstagramArchive(12);
       if (archivePosts.length > 0) {
         const archivePayload: InstagramResponsePayload = {
           success: true,
@@ -467,7 +461,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Token belum dikonfigurasi -> coba snapshot atau arsip lokal sebelum tampil kosong
-  const snapshot = loadInstagramSnapshot();
+  const snapshot = await loadInstagramSnapshot();
   if (snapshot) {
     return NextResponse.json(
       {
@@ -493,7 +487,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const archivePosts = loadLocalInstagramArchive(12);
+  const archivePosts = await loadLocalInstagramArchive(12);
   return NextResponse.json(
     {
       success: true,
@@ -527,7 +521,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit("instagram-post", getClientIp(req), 12, 60_000);
+  const rl = await checkRateLimitAsync("instagram-post", getClientIp(req), 12, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }

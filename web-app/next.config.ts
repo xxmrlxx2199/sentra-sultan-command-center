@@ -21,7 +21,12 @@ const cspHeader = [
   "object-src 'none'",
 ].join("; ");
 
+const enableHsts =
+  !isDev &&
+  (process.env.VERCEL === "1" || process.env.ENABLE_HSTS === "1");
+
 const nextConfig: NextConfig = {
+  output: "standalone",
   poweredByHeader: false,
   allowedDevOrigins: envDevOrigins.length > 0 ? envDevOrigins : ["localhost", "127.0.0.1"],
   cacheComponents: true,
@@ -47,7 +52,7 @@ const nextConfig: NextConfig = {
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
     ];
 
-    if (!isDev) {
+    if (enableHsts) {
       securityHeaders.push({
         key: "Strict-Transport-Security",
         value: "max-age=63072000; includeSubDomains; preload",

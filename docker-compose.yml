@@ -1,0 +1,74 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: sentra-sultan-db
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sentra_sultan}
+      POSTGRES_USER: ${POSTGRES_USER:-sentra}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=16MB
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-sentra} -d $${POSTGRES_DB:-sentra_sultan}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sentra-net
+
+  app:
+    build:
+      context: ./web-app
+      dockerfile: Dockerfile
+    image: sentra-sultan-app:latest
+    container_name: sentra-sultan-app
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sentra}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sentra_sultan}
+      REPOST_STORAGE_DIR: /app/.storage_repost
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:?AUTH_SESSION_SECRET wajib diisi (min 16 karakter)}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      COMMAND_CENTER_ADMIN_PASSWORD: ${COMMAND_CENTER_ADMIN_PASSWORD:?COMMAND_CENTER_ADMIN_PASSWORD wajib diisi}
+      COMMAND_CENTER_OPERATOR_PASSWORD: ${COMMAND_CENTER_OPERATOR_PASSWORD:-}
+      COMMAND_CENTER_VIEWER_PASSWORD: ${COMMAND_CENTER_VIEWER_PASSWORD:-}
+      REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-0}
+      ENABLE_HSTS: ${ENABLE_HSTS:-0}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      META_ACCESS_TOKEN: ${META_ACCESS_TOKEN:-}
+      IG_ACCOUNT_ID: ${IG_ACCOUNT_ID:-17841401972636003}
+      THREADS_ACCESS_TOKEN: ${THREADS_ACCESS_TOKEN:-}
+      FB_PAGE_ACCESS_TOKEN: ${FB_PAGE_ACCESS_TOKEN:-}
+      FB_PAGE_ID: ${FB_PAGE_ID:-}
+      GOOGLE_ALERTS_RSS_URLS: ${GOOGLE_ALERTS_RSS_URLS:-}
+      REPOST_API_TOKEN: ${REPOST_API_TOKEN:-}
+      REPOST_ALLOWED_ORIGINS: ${REPOST_ALLOWED_ORIGINS:-}
+    volumes:
+      - ./data/repost:/app/.storage_repost
+    networks:
+      - sentra-net
+
+networks:
+  sentra-net:
+    driver: bridge

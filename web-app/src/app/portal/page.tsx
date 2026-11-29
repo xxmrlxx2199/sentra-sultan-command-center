@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
 import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
@@ -8,7 +8,15 @@ import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
 import { sanitizeCsvCell, sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import {
+  formatWibClockLabel,
+  formatWibDateKey,
+  formatWibLongDate,
+  formatWibMonthKey,
+  parseWibTimestampMs,
+} from "@/lib/wib-time";
+import {
   AlertTriangle,
+  Archive,
   Flame,
   TrendingUp,
   MinusCircle,
@@ -30,6 +38,7 @@ import {
   Building2,
   Check,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   ArrowUpRight,
   ChevronRight,
@@ -38,7 +47,6 @@ import {
 } from "lucide-react";
 import {
   NewsItem,
-  INITIAL_NEWS_DATA,
   SentimentType,
   SeverityType,
   PlatformType,
@@ -164,9 +172,31 @@ const DEFAULT_LOCAL_PORTALS = [
   "bantenkini.net"
 ];
 
+function WibLiveClock() {
+  const [timeLabel, setTimeLabel] = useState("");
+
+  useEffect(() => {
+    const tick = () => setTimeLabel(formatWibClockLabel());
+    const initId = window.setTimeout(tick, 0);
+    const intervalId = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(initId);
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
+  return (
+    <div className="hidden xl:flex items-center gap-1.5 text-[#a6a6b0] px-2.5 py-1 rounded-full font-mono text-[11px] bg-white/5 border border-white/10">
+      <Clock className="w-3.5 h-3.5 text-[#8b8f8c]" />
+      <span>{timeLabel || "Sinkronisasi..."}</span>
+    </div>
+  );
+}
+
 export default function PortalWebPage() {
   // Data & Operational Workspace State
   const [newsList, setNewsList] = useState<NewsItem[]>([]);
+  const [statusView, setStatusView] = useState<"active" | "resolved">("active");
   const [searchTerm, setSearchTerm] = useState("");
   const [sentimentFilter, setSentimentFilter] = useState<string>("all");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
@@ -185,9 +215,9 @@ export default function PortalWebPage() {
   const [customLocalDomains, setCustomLocalDomains] = useState<string[]>(DEFAULT_LOCAL_PORTALS);
   const [newDomainInput, setNewDomainInput] = useState("");
   const [copiedWA, setCopiedWA] = useState(false);
-  const [currentTime, setCurrentTime] = useState("");
   const [todayString, setTodayString] = useState("");
   const [isCrawling, setIsCrawling] = useState(false);
+  const [isLoadingNews, setIsLoadingNews] = useState(true);
   const [crawlMessage, setCrawlMessage] = useState("");
   const [userRole, setUserRole] = useState<ClientRole>(null);
   const canMutate = userRole === "admin" || userRole === "operator";
@@ -214,111 +244,72 @@ export default function PortalWebPage() {
     sessionStorage.removeItem("kantah_welcome_seamless");
   }, []);
 
+  const loadNewsFromServer = useCallback(async (): Promise<{
+    items: NewsItem[];
+    domains: string[];
+  } | null> => {
+    try {
+      const res = await fetch("/api/news", { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace(`/login?next=${encodeURIComponent("/portal")}`);
+        return null;
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        items?: NewsItem[];
+        domains?: string[];
+      };
+      if (res.ok && json.success && Array.isArray(json.items)) {
+        const sanitized = json.items
+          .map((item) => sanitizeNewsFeedItem(item))
+          .filter((item): item is NewsItem => item !== null);
+        const domains =
+          Array.isArray(json.domains) && json.domains.length > 0
+            ? json.domains
+            : DEFAULT_LOCAL_PORTALS;
+        setNewsList(sanitized);
+        setCustomLocalDomains(domains);
+        return { items: sanitized, domains };
+      }
+    } catch {
+      // Fallback safely if server unavailable
+    } finally {
+      setIsLoadingNews(false);
+    }
+    return null;
+  }, []);
 
-
-  // Load Initial Data with localStorage fallback
+  // Load Initial Data from PostgreSQL via /api/news
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => {
+    const initLoad = async () => {
+      await Promise.resolve();
       if (!active) return;
-      const savedSourcesV4 = localStorage.getItem("kantah_tangsel_local_sources_v4");
-      const savedSourcesV3 = localStorage.getItem("kantah_tangsel_local_sources_v3");
-      const savedSourcesV2 = localStorage.getItem("kantah_tangsel_local_sources_v2");
-      const savedSourcesV1 = localStorage.getItem("kantah_tangsel_local_sources");
-      const rawSources = savedSourcesV4 || savedSourcesV3 || savedSourcesV2 || savedSourcesV1;
-      if (rawSources) {
-        try {
-          const parsedDomains = JSON.parse(rawSources);
-          if (Array.isArray(parsedDomains)) {
-            const safeDomains = parsedDomains.filter(
-              (d): d is string =>
-                typeof d === "string" &&
-                /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d)
-            );
-            if (savedSourcesV4 && safeDomains.length > 0) {
-              setCustomLocalDomains(safeDomains);
-            } else if (safeDomains.length > 0) {
-              const mergedDefaults = Array.from(new Set([...safeDomains, ...DEFAULT_LOCAL_PORTALS]));
-              setCustomLocalDomains(mergedDefaults);
-              localStorage.setItem("kantah_tangsel_local_sources_v4", JSON.stringify(mergedDefaults));
-            }
-          }
-        } catch {
-          // default
-        }
-      }
-
-      const saved = localStorage.getItem("kantah_tangsel_news_feed_v7");
-      if (saved) {
-        try {
-          const parsed: NewsItem[] = JSON.parse(saved);
-          const minDate = new Date("2024-01-01T00:00:00Z");
-          const filtered = (Array.isArray(parsed) ? parsed : [])
-            .map((item) => sanitizeNewsFeedItem(item))
-            .filter((item): item is NewsItem => {
-              if (!item) return false;
-              try {
-                const d = new Date(item.publishedAt.replace(" ", "T"));
-                return isNaN(d.getTime()) || d >= minDate;
-              } catch {
-                return true;
-              }
-            });
-          setNewsList(filtered.length > 0 ? filtered : INITIAL_NEWS_DATA);
-        } catch {
-          setNewsList(INITIAL_NEWS_DATA);
-        }
-      } else {
-        setNewsList(INITIAL_NEWS_DATA);
-      }
-    });
+      await loadNewsFromServer();
+    };
+    void initLoad();
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadNewsFromServer]);
 
-  // Save to LocalStorage on update
+  // Sync WIB calendar day/month without causing 1-second page re-renders
   useEffect(() => {
-    if (newsList.length > 0) {
-      localStorage.setItem("kantah_tangsel_news_feed_v7", JSON.stringify(newsList));
-    }
-  }, [newsList]);
-
-  // Live Clock & Date
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const syncCalendarMeta = () => {
+      const ym = formatWibMonthKey();
+      const today = formatWibLongDate();
       setCurrentMonthKey((prev) => (prev === ym ? prev : ym));
-      setTodayString(
-        now.toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "long",
-          year: "numeric"
-        })
-      );
-      setCurrentTime(
-        now.toLocaleDateString("id-ID", {
-          weekday: "short",
-          day: "numeric",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit"
-        }) + " WIB"
-      );
+      setTodayString((prev) => (prev === today ? prev : today));
     };
-    updateTime();
-    const timer = setInterval(updateTime, 1000);
-    return () => clearInterval(timer);
+    const initId = window.setTimeout(syncCalendarMeta, 0);
+    const timer = window.setInterval(syncCalendarMeta, 60_000);
+    return () => {
+      window.clearTimeout(initId);
+      window.clearInterval(timer);
+    };
   }, []);
 
-  const parseDateToMs = (dateStr: string): number => {
-    if (!dateStr) return 0;
-    const clean = dateStr.trim().replace(" ", "T");
-    const parsed = Date.parse(clean);
-    return isNaN(parsed) ? 0 : parsed;
-  };
+  const parseDateToMs = (dateStr: string): number => parseWibTimestampMs(dateStr);
 
   const extractMonthKey = (dateStr: string): string => {
     if (!dateStr) return "";
@@ -338,26 +329,43 @@ export default function PortalWebPage() {
     }).format(new Date(Date.UTC(year, monthIndex, 1)));
   };
 
+  const activeNews = useMemo(
+    () => newsList.filter((item) => item.status === "active"),
+    [newsList]
+  );
+
+  const resolvedNews = useMemo(
+    () => newsList.filter((item) => item.status === "resolved"),
+    [newsList]
+  );
+
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
     if (currentMonthKey) set.add(currentMonthKey);
-    for (const item of newsList) {
-      if (item.status !== "active") continue;
+    const source = statusView === "resolved" ? resolvedNews : activeNews;
+    for (const item of source) {
       const ym = extractMonthKey(item.publishedAt);
       if (ym) set.add(ym);
     }
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [newsList, currentMonthKey]);
+  }, [activeNews, resolvedNews, statusView, currentMonthKey]);
 
   const effectiveMonthKey = monthFilter === "current" ? currentMonthKey : monthFilter;
 
-  const monthScopedNews = useMemo(() => {
-    const active = newsList.filter((item) => item.status === "active");
+  const activeMonthScopedNews = useMemo(() => {
     if (monthFilter === "all" || !effectiveMonthKey) {
-      return active;
+      return activeNews;
     }
-    return active.filter((item) => extractMonthKey(item.publishedAt) === effectiveMonthKey);
-  }, [newsList, monthFilter, effectiveMonthKey]);
+    return activeNews.filter((item) => extractMonthKey(item.publishedAt) === effectiveMonthKey);
+  }, [activeNews, monthFilter, effectiveMonthKey]);
+
+  const monthScopedNews = useMemo(() => {
+    const source = statusView === "resolved" ? resolvedNews : activeNews;
+    if (monthFilter === "all" || !effectiveMonthKey) {
+      return source;
+    }
+    return source.filter((item) => extractMonthKey(item.publishedAt) === effectiveMonthKey);
+  }, [activeNews, resolvedNews, statusView, monthFilter, effectiveMonthKey]);
 
   const sortedAndFilteredNews = useMemo(() => {
     return [...monthScopedNews]
@@ -412,15 +420,15 @@ export default function PortalWebPage() {
   }, [monthScopedNews, searchTerm, sentimentFilter, severityFilter, scopeFilter, sortMode, selectedBentoCategory]);
 
   const highPriorityItems = useMemo(() => {
-    return monthScopedNews.filter(
+    return activeMonthScopedNews.filter(
       (item) =>
         item.sentiment === "negatif" &&
         item.severity === "tinggi"
     );
-  }, [monthScopedNews]);
+  }, [activeMonthScopedNews]);
 
   const stats = useMemo(() => {
-    const active = monthScopedNews;
+    const active = activeMonthScopedNews;
     const negHigh = active.filter((n) => n.sentiment === "negatif" && n.severity === "tinggi").length;
     const negMed = active.filter((n) => n.sentiment === "negatif" && n.severity === "sedang").length;
     const negLow = active.filter((n) => n.sentiment === "negatif" && n.severity === "rendah").length;
@@ -435,34 +443,87 @@ export default function PortalWebPage() {
     const countNasional = active.filter((n) => n.mediaScope === "nasional").length;
     const countSosmed = active.filter((n) => (n.mediaScope || (n.platform === "Portal Berita" ? "lokal" : "sosmed")) === "sosmed").length;
     return { activeCount: active.length, negHigh, negMed, negLow, totalNegatif, totalPositif, totalNetral, totalEngagement, countLokal, countNasional, countSosmed };
-  }, [monthScopedNews]);
+  }, [activeMonthScopedNews]);
 
-  const handleMarkResolved = (id: string) => {
+  const handleSetItemStatus = async (id: string, status: "active" | "resolved") => {
     if (!canMutate) return;
-    setNewsList((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, status: "resolved" as const } : item
-      )
-    );
-  };
-
-  const handleDeleteItem = (id: string) => {
-    if (!canMutate) return;
-    if (confirm("Hapus isu ini dari monitoring?")) {
-      setNewsList((prev) => prev.filter((item) => item.id !== id));
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_status", id, status })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        items?: NewsItem[];
+      };
+      if (res.ok && json.success && Array.isArray(json.items)) {
+        setNewsList(
+          json.items
+            .map((item) => sanitizeNewsFeedItem(item))
+            .filter((item): item is NewsItem => item !== null)
+        );
+        setCrawlMessage(
+          status === "resolved"
+            ? "Isu ditandai selesai dan dipindahkan ke Arsip Selesai."
+            : "Isu dibuka kembali ke daftar Pantauan Aktif."
+        );
+        setTimeout(() => setCrawlMessage(""), 4000);
+      }
+    } catch {
+      setCrawlMessage("Gagal memperbarui status isu di server.");
     }
   };
 
-  const handleResetData = () => {
+  const handleDeleteItem = async (id: string) => {
     if (!canMutate) return;
-    if (confirm("Reset ulang data pantauan ke standar awal 2026?")) {
-      setNewsList(INITIAL_NEWS_DATA);
-      localStorage.removeItem("kantah_tangsel_news_feed");
-      localStorage.removeItem("kantah_tangsel_news_feed_v2");
-      localStorage.removeItem("kantah_tangsel_news_feed_v4");
-      localStorage.removeItem("kantah_tangsel_news_feed_v5");
-      localStorage.removeItem("kantah_tangsel_news_feed_v6");
-      localStorage.removeItem("kantah_tangsel_news_feed_v7");
+    if (!confirm("Hapus isu ini dari monitoring?")) return;
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_item", id })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        items?: NewsItem[];
+      };
+      if (res.ok && json.success && Array.isArray(json.items)) {
+        setNewsList(
+          json.items
+            .map((item) => sanitizeNewsFeedItem(item))
+            .filter((item): item is NewsItem => item !== null)
+        );
+      }
+    } catch {
+      setCrawlMessage("Gagal menghapus item dari database.");
+    }
+  };
+
+  const handleResetData = async () => {
+    if (!canMutate) return;
+    if (!confirm("Reset ulang data pantauan ke standar awal 2026?")) return;
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset_seed" })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        items?: NewsItem[];
+      };
+      if (res.ok && json.success && Array.isArray(json.items)) {
+        setNewsList(
+          json.items
+            .map((item) => sanitizeNewsFeedItem(item))
+            .filter((item): item is NewsItem => item !== null)
+        );
+        setCrawlMessage("Data pantauan berhasil direset ke standar awal.");
+        setTimeout(() => setCrawlMessage(""), 3500);
+      }
+    } catch {
+      setCrawlMessage("Gagal mereset data pantauan.");
     }
   };
 
@@ -489,9 +550,6 @@ export default function PortalWebPage() {
           .map((item) => sanitizeNewsFeedItem(item))
           .filter((item): item is NewsItem => item !== null);
 
-        const freshByUrl = new Map(freshItems.map((i) => [i.sourceUrl.trim().toLowerCase(), i]));
-        const freshByTitle = new Map(freshItems.map((i) => [i.title.trim().toLowerCase(), i]));
-
         const currentUrls = new Set(newsList.map((n) => n.sourceUrl.trim().toLowerCase()));
         const currentIds = new Set(newsList.map((n) => n.id));
         const currentTitles = new Set(newsList.map((n) => n.title.trim().toLowerCase()));
@@ -507,38 +565,8 @@ export default function PortalWebPage() {
         });
         const addedCount = estimatedNewUnique.length;
 
-        setNewsList((prev) => {
-          const cleanedPrev = prev
-            .map((item) => sanitizeNewsFeedItem(item))
-            .filter((item): item is NewsItem => item !== null);
-
-          const updatedPrev = cleanedPrev.map((existing) => {
-            if (!existing.id.startsWith("crawled-")) return existing;
-            const match =
-              freshByUrl.get(existing.sourceUrl.trim().toLowerCase()) ||
-              freshByTitle.get(existing.title.trim().toLowerCase());
-            if (!match) return existing;
-            return { ...match, status: existing.status };
-          });
-
-          const existingUrls = new Set(updatedPrev.map((n) => n.sourceUrl.trim().toLowerCase()));
-          const existingIds = new Set(updatedPrev.map((n) => n.id));
-          const existingTitles = new Set(updatedPrev.map((n) => n.title.trim().toLowerCase()));
-
-          const newUnique = freshItems.filter((item) => {
-            const normalizedUrl = item.sourceUrl.trim().toLowerCase();
-            const normalizedTitle = item.title.trim().toLowerCase();
-            return (
-              !existingUrls.has(normalizedUrl) &&
-              !existingIds.has(item.id) &&
-              !existingTitles.has(normalizedTitle)
-            );
-          });
-
-          const merged = [...newUnique, ...updatedPrev];
-          merged.sort((a, b) => parseDateToMs(b.publishedAt) - parseDateToMs(a.publishedAt));
-          return merged;
-        });
+        // Sinkronkan ulang state kanonik dari PostgreSQL (/api/crawl sudah upsert ke DB)
+        await loadNewsFromServer();
 
         const matchedFromManualDomains = freshItems.filter((item) =>
           addedDomainHosts.some((d) => {
@@ -585,7 +613,7 @@ export default function PortalWebPage() {
         } else {
           setCrawlMessage(
             addedCount > 0
-              ? `Sinkronisasi selesai: ${addedCount} berita baru dipetakan & sentimen diperbarui.${switchedToAllMonths ? " Filter bulan otomatis dialihkan ke Semua Bulan." : ""}`
+              ? `Sinkronisasi selesai: ${addedCount} berita baru dipetakan & tersimpan ke database.${switchedToAllMonths ? " Filter bulan otomatis dialihkan ke Semua Bulan." : ""}`
               : "Radar termutakhir: Sentimen & seluruh portal terpantau telah tersinkronisasi."
           );
         }
@@ -608,7 +636,7 @@ export default function PortalWebPage() {
     }
   };
 
-  const handleAddDomain = (e: React.FormEvent) => {
+  const handleAddDomain = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canMutate) {
       alert("Anda harus login sebagai Admin atau Operator untuk mengelola sumber portal.");
@@ -624,37 +652,58 @@ export default function PortalWebPage() {
       alert("Format domain tidak valid (contoh: tangselpos.id atau pelitanews.id).");
       return;
     }
-    if (customLocalDomains.includes(cleaned)) {
-      alert("Domain portal berita ini sudah terdaftar! Memindai ulang radar...");
-      void handleFetchLiveNews(customLocalDomains, true);
-      return;
+
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add_domain", domain: cleaned })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        status?: "added" | "duplicate" | "invalid" | "limit";
+        domains?: string[];
+        error?: string;
+      };
+      if (!res.ok || !json.success || !Array.isArray(json.domains)) {
+        alert(json.error || "Gagal menyimpan domain portal.");
+        return;
+      }
+      setCustomLocalDomains(json.domains);
+      if (json.status === "duplicate") {
+        alert("Domain portal berita ini sudah terdaftar! Memindai ulang radar...");
+        void handleFetchLiveNews(json.domains, true);
+        return;
+      }
+      setNewDomainInput("");
+      setCrawlMessage(`Portal "${cleaned}" ditambahkan — otomatis memindai berita terbaru...`);
+      void handleFetchLiveNews(json.domains, true);
+    } catch {
+      alert("Gagal menghubungi server untuk menambah portal.");
     }
-    if (customLocalDomains.length >= 100) {
-      alert("Batas maksimal 100 portal radar tercapai. Hapus salah satu portal lama jika ingin menambah yang baru.");
-      return;
-    }
-    const updated = [...customLocalDomains, cleaned];
-    setCustomLocalDomains(updated);
-    localStorage.setItem("kantah_tangsel_local_sources", JSON.stringify(updated));
-    localStorage.setItem("kantah_tangsel_local_sources_v2", JSON.stringify(updated));
-    localStorage.setItem("kantah_tangsel_local_sources_v3", JSON.stringify(updated));
-    localStorage.setItem("kantah_tangsel_local_sources_v4", JSON.stringify(updated));
-    setNewDomainInput("");
-    setCrawlMessage(`Portal "${cleaned}" ditambahkan — otomatis memindai berita terbaru...`);
-    void handleFetchLiveNews(updated, true);
   };
 
-  const handleRemoveDomain = (domain: string) => {
+  const handleRemoveDomain = async (domain: string) => {
     if (!canMutate) return;
-    const updated = customLocalDomains.filter((d) => d !== domain);
-    setCustomLocalDomains(updated);
-    localStorage.setItem("kantah_tangsel_local_sources", JSON.stringify(updated));
-    localStorage.setItem("kantah_tangsel_local_sources_v2", JSON.stringify(updated));
-    localStorage.setItem("kantah_tangsel_local_sources_v3", JSON.stringify(updated));
-    localStorage.setItem("kantah_tangsel_local_sources_v4", JSON.stringify(updated));
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remove_domain", domain })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        domains?: string[];
+      };
+      if (res.ok && json.success && Array.isArray(json.domains)) {
+        setCustomLocalDomains(json.domains);
+      }
+    } catch {
+      setCrawlMessage("Gagal menghapus domain portal.");
+    }
   };
 
-  const handleAddNews = (e: React.FormEvent) => {
+  const handleAddNews = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canMutate) {
       alert("Anda harus login sebagai Admin atau Operator untuk menambahkan berita.");
@@ -677,64 +726,77 @@ export default function PortalWebPage() {
       return;
     }
 
-    const pubDateStr = formData.publishedDate
-      ? `${formData.publishedDate} ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":")}`
-      : new Date().toISOString().replace("T", " ").substring(0, 16);
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_manual",
+          title: formData.title.trim(),
+          summary: formData.summary.trim() || formData.title.trim(),
+          sourceName: formData.sourceName.trim(),
+          sourceUrl: safeSourceUrl,
+          platform: formData.platform,
+          mediaScope: formData.mediaScope,
+          sentiment: formData.sentiment,
+          severity: formData.sentiment === "negatif" ? formData.severity : "none",
+          publishedDate: formData.publishedDate,
+          likes: Number(formData.likes) || 0,
+          shares: Number(formData.shares) || 0,
+          comments: Number(formData.comments) || 0,
+          followUpNote: formData.followUpNote.trim()
+        })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        error?: string;
+        item?: NewsItem;
+        items?: NewsItem[];
+      };
+      if (!res.ok || !json.success || !Array.isArray(json.items)) {
+        alert(json.error || "Gagal menyimpan berita manual ke database.");
+        return;
+      }
 
-    const newItem: NewsItem = {
-      id: `manual-${Date.now()}`,
-      title: formData.title.trim(),
-      summary: formData.summary.trim() || formData.title.trim(),
-      sourceName: formData.sourceName.trim(),
-      sourceUrl: safeSourceUrl,
-      platform: formData.platform,
-      mediaScope: formData.mediaScope,
-      sentiment: formData.sentiment,
-      severity: formData.sentiment === "negatif" ? formData.severity : "none",
-      publishedAt: pubDateStr,
-      detectedAt: new Date().toISOString().replace("T", " ").substring(0, 16),
-      metrics: {
-        likes: Number(formData.likes) || 0,
-        shares: Number(formData.shares) || 0,
-        comments: Number(formData.comments) || 0
-      },
-      status: "active",
-      followUpNote: formData.followUpNote.trim()
-    };
+      const cleaned = json.items
+        .map((item) => sanitizeNewsFeedItem(item))
+        .filter((item): item is NewsItem => item !== null);
+      setNewsList(cleaned);
+      setIsAddModalOpen(false);
 
-    setNewsList((prev) => [newItem, ...prev]);
-    setIsAddModalOpen(false);
+      const addedYm = json.item ? extractMonthKey(json.item.publishedAt) : "";
+      if (addedYm) {
+        setMonthFilter(addedYm === currentMonthKey ? "current" : addedYm);
+      }
+      setStatusView("active");
+      setSelectedBentoCategory("all");
+      setSentimentFilter("all");
+      setSeverityFilter("all");
+      setScopeFilter("all");
+      setSearchTerm("");
+      setSortMode("latest");
 
-    // Otomatis buka feed dan set urutan terbaru + arahkan filter bulan agar berita yang baru diinput langsung terlihat
-    const addedYm = extractMonthKey(newItem.publishedAt);
-    if (addedYm) {
-      setMonthFilter(addedYm === currentMonthKey ? "current" : addedYm);
+      setCrawlMessage(`Berita manual berhasil disimpan ke database: "${json.item?.title || formData.title}"`);
+      setTimeout(() => setCrawlMessage(""), 5000);
+
+      setFormData({
+        title: "",
+        summary: "",
+        sourceName: "",
+        sourceUrl: "",
+        platform: "Portal Berita",
+        mediaScope: "lokal",
+        sentiment: "negatif",
+        severity: "tinggi",
+        publishedDate: formatWibDateKey(),
+        likes: 0,
+        shares: 0,
+        comments: 0,
+        followUpNote: ""
+      });
+    } catch {
+      alert("Gagal terhubung ke server saat menyimpan berita manual.");
     }
-    setSelectedBentoCategory("all");
-    setSentimentFilter("all");
-    setSeverityFilter("all");
-    setScopeFilter("all");
-    setSearchTerm("");
-    setSortMode("latest");
-
-    setCrawlMessage(`Berita manual berhasil ditambahkan dan tampil di feed: "${newItem.title}"`);
-    setTimeout(() => setCrawlMessage(""), 5000);
-
-    setFormData({
-      title: "",
-      summary: "",
-      sourceName: "",
-      sourceUrl: "",
-      platform: "Portal Berita",
-      mediaScope: "lokal",
-      sentiment: "negatif",
-      severity: "tinggi",
-      publishedDate: new Date().toISOString().slice(0, 10),
-      likes: 0,
-      shares: 0,
-      comments: 0,
-      followUpNote: ""
-    });
   };
 
   const activePeriodLabel =
@@ -803,7 +865,7 @@ export default function PortalWebPage() {
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", objectUrl);
-    link.setAttribute("download", `Rekap_Media_Kantah_Tangsel_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `Rekap_Media_Kantah_Tangsel_${formatWibDateKey()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -876,10 +938,7 @@ export default function PortalWebPage() {
               <div className="flex items-center flex-wrap gap-2 text-xs">
                 <CommandCenterTabSwitch activeTab="portal" />
 
-                <div className="hidden xl:flex items-center gap-1.5 text-[#a6a6b0] px-2.5 py-1 rounded-full font-mono text-[11px] bg-white/5 border border-white/10">
-                  <Clock className="w-3.5 h-3.5 text-[#8b8f8c]" />
-                  <span>{currentTime || "Sinkronisasi..."}</span>
-                </div>
+                <WibLiveClock />
 
                 {canMutate && (
                   <button
@@ -907,7 +966,7 @@ export default function PortalWebPage() {
                     onClick={() => {
                       setFormData((prev) => ({
                         ...prev,
-                        publishedDate: prev.publishedDate || new Date().toISOString().slice(0, 10)
+                        publishedDate: prev.publishedDate || formatWibDateKey()
                       }));
                       setIsAddModalOpen(true);
                     }}
@@ -1188,7 +1247,10 @@ export default function PortalWebPage() {
                     </p>
                   </div>
                   <button
-                    onClick={() => setSelectedBentoCategory("neg-high")}
+                    onClick={() => {
+                      setStatusView("active");
+                      setSelectedBentoCategory("neg-high");
+                    }}
                     className="shrink-0 text-xs font-medium px-3.5 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500 hover:text-white text-rose-200 transition-colors cursor-pointer"
                   >
                     Tinjau Berita
@@ -1315,13 +1377,55 @@ export default function PortalWebPage() {
 
             {/* 4. NEWS FEED LIST / GOOGLE REVIEW INLINE PANEL */}
             <section className="space-y-3.5">
-              <div className="flex items-center justify-between text-xs text-[#8b8f8c] px-1">
-                <span className="font-medium text-[#d4d4dc] flex items-center gap-1.5">
-                  <Radio className="w-3 h-3 text-[#379777]" />
-                  {selectedBentoCategory === "google-reviews"
-                    ? `Audit Ulasan Bintang 1 Google Maps (${filteredGoogleReviews.length} ulasan)`
-                    : `Daftar Pantauan ${activePeriodLabel} ${selectedBentoCategory === "closed" ? "(Tertutup)" : `(${sortedAndFilteredNews.length} artikel)`}`}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8b8f8c] px-1">
+                <div className="flex items-center flex-wrap gap-2.5">
+                  <div className="inline-flex items-center gap-1 bg-[#222124] p-0.5 rounded-lg border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusView("active");
+                        if (selectedBentoCategory === "closed" || selectedBentoCategory === "google-reviews") {
+                          setSelectedBentoCategory("all");
+                        }
+                      }}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                        statusView === "active"
+                          ? "bg-[#f0f2f0] text-[#222124] font-medium"
+                          : "text-[#8b8f8c] hover:text-white"
+                      }`}
+                    >
+                      <Radio className="w-3 h-3 text-[#379777]" />
+                      <span>Pantauan Aktif ({activeNews.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusView("resolved");
+                        setSelectedBentoCategory("all");
+                        const hasResolvedInCurrent =
+                          monthFilter !== "current" ||
+                          !currentMonthKey ||
+                          resolvedNews.some((item) => extractMonthKey(item.publishedAt) === currentMonthKey);
+                        if (!hasResolvedInCurrent && resolvedNews.length > 0) {
+                          setMonthFilter("all");
+                        }
+                      }}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
+                        statusView === "resolved"
+                          ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 font-medium"
+                          : "text-[#8b8f8c] hover:text-white"
+                      }`}
+                    >
+                      <Archive className="w-3 h-3" />
+                      <span>Arsip Selesai ({resolvedNews.length})</span>
+                    </button>
+                  </div>
+                  <span className="font-medium text-[#d4d4dc]">
+                    {selectedBentoCategory === "google-reviews"
+                      ? `Audit Ulasan Bintang 1 Google Maps (${filteredGoogleReviews.length} ulasan)`
+                      : `${statusView === "resolved" ? "Arsip Selesai" : "Daftar Pantauan"} ${activePeriodLabel} ${selectedBentoCategory === "closed" ? "(Tertutup)" : `(${sortedAndFilteredNews.length} artikel)`}`}
+                  </span>
+                </div>
                 <span className="text-[11px] font-mono">
                   {selectedBentoCategory === "closed"
                     ? "Pilih kategori di atas untuk menampilkan feed"
@@ -1503,16 +1607,27 @@ export default function PortalWebPage() {
                     ))}
                   </div>
                 </div>
+              ) : isLoadingNews ? (
+                <div className="p-12 text-center rounded-xl border border-white/10 bg-[#29282c]/70">
+                  <RefreshCw className="w-6 h-6 text-[#379777] mx-auto mb-2 animate-spin" />
+                  <h3 className="text-sm font-medium text-[#f0f2f0]">Memuat data dari database...</h3>
+                </div>
               ) : sortedAndFilteredNews.length === 0 ? (
                 <div className="p-12 text-center rounded-xl border border-white/10 bg-[#29282c]/70">
                   <CheckCircle2 className="w-8 h-8 text-[#8b8f8c] mx-auto mb-2" />
-                  <h3 className="text-sm font-medium text-[#f0f2f0]">Tidak ada artikel yang cocok</h3>
+                  <h3 className="text-sm font-medium text-[#f0f2f0]">
+                    {statusView === "resolved" && resolvedNews.length === 0
+                      ? "Belum ada isu di Arsip Selesai"
+                      : "Tidak ada artikel yang cocok"}
+                  </h3>
                   <p className="text-xs text-[#8b8f8c] mt-1">
-                    {monthFilter !== "all"
+                    {statusView === "resolved" && resolvedNews.length === 0
+                      ? "Isu yang ditandai Selesai pada Pantauan Aktif akan tampil di sini agar bisa ditinjau atau dibuka kembali."
+                      : monthFilter !== "all"
                       ? `Belum ada berita yang cocok untuk periode ${activePeriodLabel} dengan filter saat ini.`
                       : "Coba sesuaikan kata kunci pencarian atau saringan sentimen."}
                   </p>
-                  {monthFilter !== "all" && (
+                  {monthFilter !== "all" && (statusView === "active" || resolvedNews.length > 0) && (
                     <button
                       type="button"
                       onClick={() => setMonthFilter("all")}
@@ -1584,6 +1699,12 @@ export default function PortalWebPage() {
                               </span>
                             )}
 
+                            {item.status === "resolved" && (
+                              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                                SELESAI
+                              </span>
+                            )}
+
                             <span className="text-white/20">•</span>
                             <span className="text-[#8b8f8c] font-mono text-[10px]">{item.publishedAt}</span>
                           </div>
@@ -1633,14 +1754,25 @@ export default function PortalWebPage() {
 
                             {canMutate && (
                               <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => handleMarkResolved(item.id)}
-                                  className="text-xs bg-white/8 hover:bg-emerald-500/20 text-[#f0f2f0] border border-white/15 hover:border-emerald-400/40 px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
-                                  title="Tandai Sudah Ditangani"
-                                >
-                                  <Check className="w-3 h-3 text-emerald-400" />
-                                  <span>Selesai</span>
-                                </button>
+                                {item.status === "resolved" ? (
+                                  <button
+                                    onClick={() => handleSetItemStatus(item.id, "active")}
+                                    className="text-xs bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
+                                    title="Buka kembali ke Pantauan Aktif"
+                                  >
+                                    <RotateCcw className="w-3 h-3 text-amber-300" />
+                                    <span>Buka Kembali</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => handleSetItemStatus(item.id, "resolved")}
+                                    className="text-xs bg-white/8 hover:bg-emerald-500/20 text-[#f0f2f0] border border-white/15 hover:border-emerald-400/40 px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
+                                    title="Tandai Sudah Ditangani"
+                                  >
+                                    <Check className="w-3 h-3 text-emerald-400" />
+                                    <span>Selesai</span>
+                                  </button>
+                                )}
 
                                 <button
                                   onClick={() => handleDeleteItem(item.id)}

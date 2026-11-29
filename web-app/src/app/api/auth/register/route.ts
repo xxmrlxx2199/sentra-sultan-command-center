@@ -9,7 +9,7 @@ import {
   AccountValidationError,
   createAccount,
 } from "@/lib/accounts-store";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   if (!verifySameOrigin(req)) {
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   }
 
   const clientIp = getClientIp(req);
-  const rl = checkRateLimit("auth-register", clientIp, 10, 15 * 60 * 1000);
+  const rl = await checkRateLimitAsync("auth-register", clientIp, 10, 15 * 60 * 1000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }

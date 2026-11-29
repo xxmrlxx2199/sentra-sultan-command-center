@@ -1,7 +1,6 @@
-import fs from "fs";
-import path from "path";
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "crypto";
 import type { UserRole } from "@/lib/auth";
+import { queryDb, withDbTransaction } from "@/lib/db";
 
 const MAX_STORED_ACCOUNTS = 200;
 
@@ -20,10 +19,6 @@ export interface StoredAccountRecord {
 
 export type PublicAccountRecord = Omit<StoredAccountRecord, "passwordHash" | "sessionVersion">;
 
-interface AccountsDatabase {
-  accounts: StoredAccountRecord[];
-}
-
 export class AccountValidationError extends Error {
   status: number;
   constructor(message: string, status = 400) {
@@ -33,84 +28,36 @@ export class AccountValidationError extends Error {
   }
 }
 
+interface AccountRow {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  password_hash: string;
+  session_version: string;
+  created_by: "self-register" | "admin";
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
 const VALID_ROLES: ReadonlySet<UserRole> = new Set(["admin", "operator", "viewer"]);
-let writeQueue: Promise<void> = Promise.resolve();
 
-function getStoragePaths() {
-  const baseRoot =
-    process.env.VERCEL === "1"
-      ? "/tmp"
-      : /*turbopackIgnore: true*/ process.cwd();
-  const storageDir = path.join(/*turbopackIgnore: true*/ baseRoot, ".storage_accounts");
-  const dbFile = path.join(/*turbopackIgnore: true*/ storageDir, "accounts_db.json");
-  return { storageDir, dbFile };
-}
-
-function ensureStorageDir() {
-  const { storageDir } = getStoragePaths();
-  try {
-    if (!fs.existsSync(/*turbopackIgnore: true*/ storageDir)) {
-      fs.mkdirSync(/*turbopackIgnore: true*/ storageDir, { recursive: true, mode: 0o700 });
-    }
-  } catch {
-    // Ignore concurrent mkdir races
-  }
-}
-
-function loadAccountsDb(): AccountsDatabase {
-  const { dbFile } = getStoragePaths();
-  try {
-    if (fs.existsSync(/*turbopackIgnore: true*/ dbFile)) {
-      const parsed = JSON.parse(
-        fs.readFileSync(/*turbopackIgnore: true*/ dbFile, "utf-8")
-      ) as Partial<AccountsDatabase>;
-      if (parsed && Array.isArray(parsed.accounts)) {
-        return { accounts: parsed.accounts };
-      }
-    }
-  } catch (err) {
-    console.warn("[AccountStore] Gagal membaca accounts_db.json:", err);
-  }
-  return { accounts: [] };
-}
-
-function writeAccountsDbAtomic(db: AccountsDatabase): void {
-  ensureStorageDir();
-  const { storageDir, dbFile } = getStoragePaths();
-  const tmpFile = path.join(
-    /*turbopackIgnore: true*/ storageDir,
-    `accounts_db.${process.pid}.${Date.now()}.tmp`
-  );
-  try {
-    fs.writeFileSync(/*turbopackIgnore: true*/ tmpFile, JSON.stringify(db, null, 2), {
-      encoding: "utf-8",
-      mode: 0o600,
-    });
-    fs.renameSync(/*turbopackIgnore: true*/ tmpFile, /*turbopackIgnore: true*/ dbFile);
-  } catch (err) {
-    try {
-      if (fs.existsSync(/*turbopackIgnore: true*/ tmpFile)) {
-        fs.unlinkSync(/*turbopackIgnore: true*/ tmpFile);
-      }
-    } catch {
-      // Ignore temp cleanup failure
-    }
-    throw err;
-  }
-}
-
-async function runSerialized<T>(fn: () => T): Promise<T> {
-  const prev = writeQueue;
-  let resolveNext!: () => void;
-  writeQueue = new Promise<void>((res) => {
-    resolveNext = res;
-  });
-  await prev;
-  try {
-    return fn();
-  } finally {
-    resolveNext();
-  }
+function rowToStoredAccount(row: AccountRow): StoredAccountRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    role: row.role,
+    passwordHash: row.password_hash,
+    sessionVersion: row.session_version,
+    createdBy: row.created_by,
+    createdAt:
+      row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    updatedAt:
+      row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+  };
 }
 
 function deriveScryptAsync(password: string, salt: string): Promise<Buffer> {
@@ -206,21 +153,26 @@ export function toPublicAccount(record: StoredAccountRecord): PublicAccountRecor
   return publicPart;
 }
 
-export function listPublicAccounts(): PublicAccountRecord[] {
-  const db = loadAccountsDb();
-  return [...db.accounts]
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-    .map(toPublicAccount);
+export async function listPublicAccounts(): Promise<PublicAccountRecord[]> {
+  const res = await queryDb<AccountRow>(
+    `SELECT id, name, email, phone, role, password_hash, session_version, created_by, created_at, updated_at
+     FROM accounts
+     ORDER BY created_at DESC`
+  );
+  return res.rows.map((row) => toPublicAccount(rowToStoredAccount(row)));
 }
 
-export function getAccountSessionState(
+export async function getAccountSessionState(
   id: string
-): { role: UserRole; sessionVersion?: string } | null {
+): Promise<{ role: UserRole; sessionVersion?: string } | null> {
   if (!id) return null;
-  const db = loadAccountsDb();
-  const found = db.accounts.find((acc) => acc.id === id);
+  const res = await queryDb<{ role: UserRole; session_version: string }>(
+    "SELECT role, session_version FROM accounts WHERE id = $1",
+    [id]
+  );
+  const found = res.rows[0];
   if (!found) return null;
-  return { role: found.role, sessionVersion: found.sessionVersion };
+  return { role: found.role, sessionVersion: found.session_version };
 }
 
 export async function createAccount(params: {
@@ -237,37 +189,33 @@ export async function createAccount(params: {
   const password = validatePasswordInput(params.password);
   const role = params.role ?? "operator";
   const passwordHash = await hashPasswordScrypt(password);
+  const id = randomUUID();
+  const sessionVersion = randomBytes(16).toString("hex");
 
-  return runSerialized(() => {
-    const db = loadAccountsDb();
-    if (db.accounts.length >= MAX_STORED_ACCOUNTS) {
+  return withDbTransaction(async (client) => {
+    const countRes = await client.query<{ cnt: string }>("SELECT COUNT(*)::text AS cnt FROM accounts");
+    if (Number(countRes.rows[0]?.cnt || 0) >= MAX_STORED_ACCOUNTS) {
       throw new AccountValidationError(
         `Batas kapasitas maksimum (${MAX_STORED_ACCOUNTS} akun) telah tercapai. Hubungi Admin.`,
         400
       );
     }
-    const duplicate = db.accounts.some((acc) => acc.email === email);
-    if (duplicate) {
-      throw new AccountValidationError("Email sudah terdaftar. Gunakan email lain.", 409);
+
+    try {
+      const insertRes = await client.query<AccountRow>(
+        `INSERT INTO accounts (id, name, email, phone, role, password_hash, session_version, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, name, email, phone, role, password_hash, session_version, created_by, created_at, updated_at`,
+        [id, name, email, phone, role, passwordHash, sessionVersion, params.createdBy]
+      );
+      return toPublicAccount(rowToStoredAccount(insertRes.rows[0]));
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === "23505") {
+        throw new AccountValidationError("Email sudah terdaftar. Gunakan email lain.", 409);
+      }
+      throw err;
     }
-
-    const now = new Date().toISOString();
-    const record: StoredAccountRecord = {
-      id: randomUUID(),
-      name,
-      email,
-      phone,
-      role,
-      passwordHash,
-      sessionVersion: randomBytes(16).toString("hex"),
-      createdBy: params.createdBy,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    db.accounts.push(record);
-    writeAccountsDbAtomic(db);
-    return toPublicAccount(record);
   });
 }
 
@@ -287,24 +235,23 @@ export async function updateAccountById(
     ? await hashPasswordScrypt(validatePasswordInput(patch.password))
     : undefined;
 
-  return runSerialized(() => {
-    const db = loadAccountsDb();
-    const idx = db.accounts.findIndex((acc) => acc.id === id);
-    if (idx === -1) return null;
+  return withDbTransaction(async (client) => {
+    const existingRes = await client.query<AccountRow>(
+      `SELECT id, name, email, phone, role, password_hash, session_version, created_by, created_at, updated_at
+       FROM accounts
+       WHERE id = $1
+       FOR UPDATE`,
+      [id]
+    );
+    const currentRow = existingRes.rows[0];
+    if (!currentRow) return null;
 
-    const current = db.accounts[idx];
+    const current = rowToStoredAccount(currentRow);
     const nextName = patch.name !== undefined ? normalizeName(patch.name) : current.name;
     const nextEmail = patch.email !== undefined ? normalizeEmail(patch.email) : current.email;
     const nextPhone = patch.phone !== undefined ? normalizePhone(patch.phone) : current.phone;
     const nextRole =
       patch.role !== undefined ? normalizeRole(patch.role, current.role) : current.role;
-
-    if (
-      nextEmail !== current.email &&
-      db.accounts.some((acc) => acc.id !== id && acc.email === nextEmail)
-    ) {
-      throw new AccountValidationError("Email sudah digunakan oleh akun lain.", 409);
-    }
 
     const roleOrPasswordChanged = hasPasswordReset || nextRole !== current.role;
     const nextHash = preparedPasswordHash ?? current.passwordHash;
@@ -312,32 +259,34 @@ export async function updateAccountById(
       ? randomBytes(16).toString("hex")
       : current.sessionVersion || randomBytes(16).toString("hex");
 
-    const updated: StoredAccountRecord = {
-      ...current,
-      name: nextName,
-      email: nextEmail,
-      phone: nextPhone,
-      role: nextRole,
-      passwordHash: nextHash,
-      sessionVersion: nextSessionVersion,
-      updatedAt: new Date().toISOString(),
-    };
-
-    db.accounts[idx] = updated;
-    writeAccountsDbAtomic(db);
-    return toPublicAccount(updated);
+    try {
+      const updateRes = await client.query<AccountRow>(
+        `UPDATE accounts
+         SET name = $2,
+             email = $3,
+             phone = $4,
+             role = $5,
+             password_hash = $6,
+             session_version = $7,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, name, email, phone, role, password_hash, session_version, created_by, created_at, updated_at`,
+        [id, nextName, nextEmail, nextPhone, nextRole, nextHash, nextSessionVersion]
+      );
+      return toPublicAccount(rowToStoredAccount(updateRes.rows[0]));
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === "23505") {
+        throw new AccountValidationError("Email sudah digunakan oleh akun lain.", 409);
+      }
+      throw err;
+    }
   });
 }
 
 export async function deleteAccountById(id: string): Promise<boolean> {
-  return runSerialized(() => {
-    const db = loadAccountsDb();
-    const before = db.accounts.length;
-    db.accounts = db.accounts.filter((acc) => acc.id !== id);
-    if (db.accounts.length === before) return false;
-    writeAccountsDbAtomic(db);
-    return true;
-  });
+  const res = await queryDb("DELETE FROM accounts WHERE id = $1", [id]);
+  return (res.rowCount ?? 0) > 0;
 }
 
 const DUMMY_SCRYPT_SALT = "0123456789abcdef0123456789abcdef";
@@ -351,13 +300,19 @@ export async function authenticateStoredAccount(params: {
   // Akun DB selalu mewajibkan email agar tidak terjadi tabrakan password atau scan linear.
   if (!cleanEmail) return null;
 
-  const db = loadAccountsDb();
-  const found = db.accounts.find((acc) => acc.email === cleanEmail);
-  if (!found) {
+  const res = await queryDb<AccountRow>(
+    `SELECT id, name, email, phone, role, password_hash, session_version, created_by, created_at, updated_at
+     FROM accounts
+     WHERE email = $1`,
+    [cleanEmail]
+  );
+  const foundRow = res.rows[0];
+  if (!foundRow) {
     await deriveScryptAsync(params.password, DUMMY_SCRYPT_SALT).catch(() => null);
     return null;
   }
 
+  const found = rowToStoredAccount(foundRow);
   const valid = await verifyPasswordScrypt(params.password, found.passwordHash);
   if (!valid) return null;
 

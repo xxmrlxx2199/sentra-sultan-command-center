@@ -6,10 +6,10 @@ import {
   listPublicAccounts,
   normalizeRole,
 } from "@/lib/accounts-store";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
-  const rl = checkRateLimit("auth-accounts-read", getClientIp(req), 60, 60_000);
+  const rl = await checkRateLimitAsync("auth-accounts-read", getClientIp(req), 60, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
@@ -22,8 +22,8 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       success: true,
-      accounts: listPublicAccounts(),
-      cloudEphemeralWarning: process.env.VERCEL === "1",
+      accounts: await listPublicAccounts(),
+      cloudEphemeralWarning: false,
     },
     {
       headers: {
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit("auth-accounts-write", getClientIp(req), 30, 60_000);
+  const rl = await checkRateLimitAsync("auth-accounts-write", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }

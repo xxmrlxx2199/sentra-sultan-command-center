@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+build
+.env*
+.storage_repost
+.storage_accounts
+.storage_social
+*.tsbuildinfo
+next-env.d.ts

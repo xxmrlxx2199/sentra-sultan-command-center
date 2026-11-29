@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
   recordPlatformActivityDeltas,
   type SocialActivityEvent,
 } from "@/lib/social-storage";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatWibDateTime as formatWibIso } from "@/lib/wib-time";
 
 const CHANNEL_ID = "UCMGM-L4ajPea9A8q6uw6bCw"; // Kantah Tangerang Selatan
 const UPLOADS_PLAYLIST_ID = "UUMGM-L4ajPea9A8q6uw6bCw";
@@ -53,13 +54,6 @@ async function fetchJson(url: string) {
     throw new Error(`YouTube API mengembalikan status ${res.status}`);
   }
   return res.json();
-}
-
-function formatWibIso(isoStr: string): string {
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return isoStr;
-  const wib = new Date(d.getTime() + 7 * 60 * 60 * 1000);
-  return wib.toISOString().slice(0, 16).replace("T", " ");
 }
 
 const PUBLIC_SEARCH_TTL_MS = 15 * 60 * 1000;
@@ -118,7 +112,7 @@ async function getPublicBpnTangselVideoIds(apiKey: string): Promise<string[]> {
 }
 
 export async function GET(req: NextRequest) {
-  const rl = checkRateLimit("youtube-get", getClientIp(req), 30, 60_000);
+  const rl = await checkRateLimitAsync("youtube-get", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }

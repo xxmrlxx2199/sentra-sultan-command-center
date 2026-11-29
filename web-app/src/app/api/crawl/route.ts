@@ -5,39 +5,22 @@ import { GoogleDecoder } from "google-news-url-decoder";
 import { search as ddgSearch, searchNews as ddgSearchNews, SafeSearchType } from "duck-duck-scrape";
 import { NewsItem, SentimentType, SeverityType, MediaScopeType, PlatformType } from "@/types/news";
 import { authorizeApiRequest } from "@/lib/auth";
+import { hasDatabaseConfig } from "@/lib/db";
+import {
+  DEFAULT_LOCAL_DOMAINS,
+  DOMAIN_REGEX,
+  listPortalDomains,
+  MAX_CUSTOM_DOMAINS,
+  upsertCrawledNewsItems,
+} from "@/lib/news-store";
 import { readBoundedText, safeFetchExternalHttp } from "@/lib/net-security";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatWibDateTime as formatWibDate } from "@/lib/wib-time";
 
 export const maxDuration = 60;
 
 const CRAWL_CACHE_TTL_MS = 60 * 1000;
-const DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
-const DEFAULT_LOCAL_DOMAINS = [
-  "ratastv.co",
-  "kabarmetro.co",
-  "teropongpost.id",
-  "suaraharian.net",
-  "bantenkini.net",
-  "tangselpos.id",
-  "tangerangnews.com",
-  "palapanews.com",
-  "kabar6.com",
-  "detakbanten.com",
-  "satelitnews.com",
-  "tangseloke.com",
-  "ekbisbanten.com",
-  "pelitanews.id",
-  "merdekanusantara.com",
-  "radarbanten.co.id",
-  "bantennews.co.id",
-  "tangerangonline.id",
-  "tangselxpress.com",
-  "bantenraya.co.id",
-  "serpongupdate.com",
-  "kabartangsel.com",
-  "bidiktangsel.com",
-];
 
 interface CrawlCacheEntry {
   cachedAt: number;
@@ -64,11 +47,9 @@ const rssXmlParser = new XMLParser({
 });
 const googleNewsDecoder = new GoogleDecoder();
 
-const MAX_CUSTOM_DOMAINS = 100;
-
-function sanitizeCustomDomains(input: unknown): string[] {
+function sanitizeCustomDomains(input: unknown, fallbackDomains: string[]): string[] {
   if (!Array.isArray(input) || input.length === 0) {
-    return DEFAULT_LOCAL_DOMAINS;
+    return fallbackDomains;
   }
   const cleaned = input
     .filter((d): d is string => typeof d === "string")
@@ -82,7 +63,7 @@ function sanitizeCustomDomains(input: unknown): string[] {
     )
     .filter((d) => d.length >= 3 && d.length <= 120 && DOMAIN_REGEX.test(d));
   const unique = Array.from(new Set(cleaned)).slice(0, MAX_CUSTOM_DOMAINS);
-  return unique.length > 0 ? unique : DEFAULT_LOCAL_DOMAINS;
+  return unique.length > 0 ? unique : fallbackDomains;
 }
 
 interface RSSItem {
@@ -259,11 +240,6 @@ async function runWithConcurrency<T>(
       }
     })
   );
-}
-
-function formatWibDate(date: Date): string {
-  const wibMs = date.getTime() + 7 * 60 * 60 * 1000;
-  return new Date(wibMs).toISOString().slice(0, 16).replace("T", " ");
 }
 
 function isValidArticleUrl(urlStr: string): boolean {
@@ -464,7 +440,7 @@ function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): N
 }
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit("crawl-post", getClientIp(req), 12, 60_000);
+  const rl = await checkRateLimitAsync("crawl-post", getClientIp(req), 12, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
@@ -478,12 +454,15 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const bodyObj = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-    // Hanya admin/operator yang boleh menyuplai customLocalDomains; viewer memakai daftar baku terverifikasi.
+    // Hanya admin/operator yang boleh menyuplai customLocalDomains; viewer memakai daftar portal di DB.
+    const storedDomains = hasDatabaseConfig()
+      ? await listPortalDomains().catch(() => DEFAULT_LOCAL_DOMAINS)
+      : DEFAULT_LOCAL_DOMAINS;
     const rawCustomDomains =
       auth.role === "admin" || auth.role === "operator"
         ? bodyObj.customLocalDomains
         : undefined;
-    const customLocalDomains = sanitizeCustomDomains(rawCustomDomains);
+    const customLocalDomains = sanitizeCustomDomains(rawCustomDomains, storedDomains);
     const forceRefresh = bodyObj.forceRefresh === true;
     const crawlDnsCache = new Map<string, Promise<void>>();
     const safeCrawlFetch = (
@@ -1381,6 +1360,10 @@ export async function POST(req: NextRequest) {
     const uniqueArticles = Array.from(
       new Map(allArticles.map((item) => [item.sourceUrl.trim().toLowerCase().replace(/\/+$/, ""), item])).values()
     );
+
+    if (hasDatabaseConfig() && uniqueArticles.length > 0) {
+      await upsertCrawledNewsItems(uniqueArticles);
+    }
 
     const payload = {
       success: true as const,

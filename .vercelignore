@@ -18,5 +18,10 @@ web-app/.env*
 web-app/.storage_repost
 web-app/.storage_accounts
 web-app/.storage_social
+data
+docker-compose.yml
+web-app/Dockerfile
+web-app/.dockerignore
+web-app/tests
 test_*.js
 web-app/test_*.js

@@ -1,0 +1,185 @@
+# SENTRA SULTAN Command Center
+
+Dashboard monitoring media lokal/nasional, analisis sentimen publik, pemantauan kanal media sosial, antrean repost konten, serta audit ulasan Google Maps untuk **Humas Kantor Pertanahan Kota Tangerang Selatan**.
+
+---
+
+## Fitur Utama
+
+- **Portal Pantauan Isu & Sentimen Media (`/portal`):**
+  - Agregasi berita dari Google News RSS, DuckDuckGo News, dan daftar portal lokal Tangerang Selatan.
+  - Klasifikasi sentimen (`negatif`, `netral`, `positif`) & tingkat keparahan (`tinggi`, `sedang`, `rendah`).
+  - Input berita manual, pengelolaan daftar portal lokal (`MAX_CUSTOM_DOMAINS = 100`), tab **Pantauan Aktif** & **Arsip Selesai** dengan aksi **Buka Kembali**, ekspor CSV aman (proteksi formula injection), serta ringkasan briefing WhatsApp pimpinan.
+- **Monitoring Media Sosial (`/socmed`):**
+  - Pemantauan akun Instagram (`Meta Graph API` / `Instagram Login`), snapshot histori, dan deteksi komentar/sinyal lonjakan aktivitas.
+  - Pemantauan YouTube Data API & pencarian video publik.
+  - Pemantauan kanal Threads, Facebook Page, TikTok, dan X (oEmbed + pelacakan manual).
+  - Antrean & manajemen draf Repost (`/api/repost`) dengan penyimpanan media/thumbnail pada disk persisten (`REPOST_STORAGE_DIR`).
+- **Audit Google Review (`/google-review`):**
+  - Arsip ulasan bintang 1 terklasifikasi per tahun/kategori untuk tindak lanjut respons layanan.
+- **Autentikasi & Manajemen Akun (`/login`, `/akun`):**
+  - RBAC 3 peran (`admin`, `operator`, `viewer`), hashing password `scrypt`, cookie sesi bertanda tangan `HMAC-SHA256`, serta validasi sesi langsung ke PostgreSQL (`uid` + `sessionVersion`).
+
+---
+
+## Arsitektur & Penyimpanan
+
+| Komponen | Teknologi | Catatan |
+| --- | --- | --- |
+| Aplikasi Web & API | Next.js 16 (App Router, `output: "standalone"`) | Ringan untuk container Node.js 22 Alpine |
+| Database Persisten | PostgreSQL 16 (`postgres:16-alpine`) | Tabel `accounts`, `news_items`, `portal_domains`, `tracked_social_posts`, `repost_drafts`, `app_kv`, dan `rate_limits` (UNLOGGED) |
+| Storage Media Repost | Bind volume / `REPOST_STORAGE_DIR` | Menyimpan file foto/video/thumbnail di luar database |
+| Keamanan Runtime | AES-256-GCM + Rate Limiter DB | Token API terenkripsi at-rest (`enc:v1:`); rate limit lintas-instance dengan fallback memory |
+
+---
+
+## Menjalankan Secara Lokal (Development)
+
+1. Siapkan database PostgreSQL lokal atau jalankan service `db` dari Docker Compose.
+2. Masuk ke folder aplikasi dan instal dependensi:
+
+   ```bash
+   cd web-app
+   npm install
+   ```
+
+3. Buat file `web-app/.env.local` (file ini diabaikan Git) berisi minimal:
+
+   ```env
+   DATABASE_URL=postgresql://sentra:password_anda@localhost:5432/sentra_sultan
+   AUTH_SESSION_SECRET=ganti_dengan_random_secret_minimal_32_karakter
+   COMMAND_CENTER_ADMIN_PASSWORD=ganti_password_admin
+   ```
+
+4. Jalankan server pengembangan:
+
+   ```bash
+   npm run dev
+   ```
+
+   Buka [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Deploy Docker Compose (Intranet QNAP / Server On-Premise)
+
+File [docker-compose.yml](./docker-compose.yml) menjalankan dua container terpisah (`sentra-sultan-db` berbatas `256m` RAM dan `sentra-sultan-app` berbatas `512m` RAM) dengan volume host persisten `./data/postgres` dan `./data/repost`.
+
+> **Catatan untuk NAS / Server ber-RAM terbatas (mis. QNAP TS-XA73 4 GB RAM):**
+> Jangan melakukan `next build` di dalam NAS. Build image Docker dari mesin pengembangan (atau CI), kirim image ke NAS, lalu jalankan dengan Compose.
+
+### 1. Build Image (`linux/amd64`)
+
+```bash
+docker buildx build --platform linux/amd64 -t sentra-sultan-app:latest ./web-app --load
+docker save sentra-sultan-app:latest | gzip > sentra-sultan-app.tar.gz
+```
+
+Salin `sentra-sultan-app.tar.gz`, `docker-compose.yml`, dan `.env` ke folder project di NAS, lalu muat image di NAS:
+
+```bash
+docker load < sentra-sultan-app.tar.gz
+```
+
+### 2. Siapkan `.env` di Folder Compose
+
+Buat file `.env` sejajar dengan `docker-compose.yml` (jangan di-commit ke Git):
+
+```env
+POSTGRES_DB=sentra_sultan
+POSTGRES_USER=sentra
+POSTGRES_PASSWORD=isi_password_postgres_kuat
+APP_PORT=3000
+
+AUTH_SESSION_SECRET=isi_secret_minimal_32_karakter
+TOKEN_ENCRYPTION_KEY=isi_key_enkripsi_token_minimal_32_karakter
+COMMAND_CENTER_ADMIN_PASSWORD=isi_password_admin
+COMMAND_CENTER_OPERATOR_PASSWORD=
+COMMAND_CENTER_VIEWER_PASSWORD=
+REGISTRATION_INVITE_CODE=
+
+# Mode 1: Intranet HTTP langsung (default QNAP LAN)
+TRUST_PROXY_HEADERS=0
+ENABLE_HSTS=0
+
+# Integrasi Opsional
+YOUTUBE_API_KEY=
+META_ACCESS_TOKEN=
+IG_ACCOUNT_ID=17841401972636003
+THREADS_ACCESS_TOKEN=
+FB_PAGE_ACCESS_TOKEN=
+FB_PAGE_ID=
+GOOGLE_ALERTS_RSS_URLS=
+REPOST_API_TOKEN=
+REPOST_ALLOWED_ORIGINS=
+```
+
+### 3. Jalankan Stack
+
+```bash
+docker compose up -d
+```
+
+Aplikasi dapat diakses lewat `http://<IP-NAS-ANDA>:3000`. Skema tabel database akan dibuat otomatis secara idempoten pada koneksi pertama.
+
+---
+
+## Transisi Intranet HTTP -> Domain HTTPS (Reverse Proxy)
+
+Saat server nantinya dihubungkan ke domain publik dengan HTTPS di balik Nginx, Caddy, Traefik, atau Cloudflare Tunnel:
+
+1. Pastikan reverse proxy mengirim header berikut ke container port `3000`:
+   - `Host`
+   - `X-Real-IP` / `X-Forwarded-For`
+   - `X-Forwarded-Proto: https`
+2. Ubah konfigurasi di `.env` tanpa perlu build ulang image:
+
+   ```env
+   TRUST_PROXY_HEADERS=1
+   ENABLE_HSTS=1
+   ```
+
+3. Restart container aplikasi:
+
+   ```bash
+   docker compose up -d app
+   ```
+
+Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie `cc_session` otomatis memakai atribut `Secure`, header `Strict-Transport-Security` dikirim dinamis oleh `src/proxy.ts`, dan rate limiter memakai IP klien asli dari header proxy tepercaya. Selama masih memakai HTTP intranet (`ENABLE_HSTS=0`), browser tidak akan dipaksa redirect ke HTTPS.
+
+---
+
+## Variabel Lingkungan (Environment Variables)
+
+| Variabel | Wajib | Default | Fungsi |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Ya | — | Connection string PostgreSQL aplikasi |
+| `AUTH_SESSION_SECRET` | Ya | — | Secret penandatangan cookie sesi (`>= 16` karakter) |
+| `TOKEN_ENCRYPTION_KEY` | Disarankan | fallback `AUTH_SESSION_SECRET` | Key enkripsi AES-256-GCM token API at-rest (`>= 16` karakter) |
+| `COMMAND_CENTER_ADMIN_PASSWORD` | Ya | — | Sandi login fallback Administrator (`>= 6` karakter) |
+| `COMMAND_CENTER_OPERATOR_PASSWORD` | Tidak | `""` | Sandi login fallback Operator |
+| `COMMAND_CENTER_VIEWER_PASSWORD` | Tidak | `""` | Sandi login fallback Viewer |
+| `REGISTRATION_INVITE_CODE` | Tidak | `""` | Kode undangan registrasi mandiri (`>= 8` karakter untuk mengaktifkan) |
+| `TRUST_PROXY_HEADERS` | Tidak | `0` | Setel `1` hanya jika berada di balik reverse proxy tepercaya |
+| `ENABLE_HSTS` | Tidak | `0` | Setel `1` saat memakai HTTPS penuh agar header HSTS aktif |
+| `REPOST_STORAGE_DIR` | Tidak | `.storage_repost` | Direktori persisten file media & thumbnail `/api/repost` |
+| `YOUTUBE_API_KEY` | Tidak | `""` | API key YouTube Data v3 |
+| `META_ACCESS_TOKEN` | Tidak | `""` | Token Instagram Graph API / Instagram Login |
+| `IG_ACCOUNT_ID` | Tidak | `17841401972636003` | ID akun Instagram target |
+| `THREADS_ACCESS_TOKEN` | Tidak | `""` | Token Threads API |
+| `FB_PAGE_ACCESS_TOKEN` | Tidak | `""` | Token Facebook Page API |
+| `FB_PAGE_ID` | Tidak | `""` | ID Facebook Page |
+| `REPOST_API_TOKEN` | Tidak | `""` | Bearer token untuk integrasi/ekstensi repost |
+| `REPOST_ALLOWED_ORIGINS` | Tidak | `""` | Daftar origin CORS ekstensi repost (dipisah koma) |
+
+---
+
+## Pengujian & Verifikasi
+
+```bash
+cd web-app
+npm test
+npm run lint
+npx tsc --noEmit
+npm run build
+```

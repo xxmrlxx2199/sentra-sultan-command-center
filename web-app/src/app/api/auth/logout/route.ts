@@ -4,10 +4,10 @@ import {
   shouldUseSecureCookie,
   verifySameOrigin,
 } from "@/lib/auth";
-import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit("auth-logout", getClientIp(req), 30, 60_000);
+  const rl = await checkRateLimitAsync("auth-logout", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
     return rateLimitResponse(rl.retryAfterSeconds);
   }
