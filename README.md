@@ -43,19 +43,22 @@ Dashboard monitoring media lokal/nasional, analisis sentimen publik, pemantauan 
    npm install
    ```
 
-3. Buat file `web-app/.env.local` (file ini diabaikan Git) berisi minimal:
-
-   ```env
-   DATABASE_URL=postgresql://sentra:password_anda@localhost:5432/sentra_sultan
-   AUTH_SESSION_SECRET=ganti_dengan_random_secret_minimal_32_karakter
-   COMMAND_CENTER_ADMIN_PASSWORD=ganti_password_admin
-   ```
-
-4. Jalankan server pengembangan:
+3. Salin [`.env.example`](./.env.example) menjadi `web-app/.env.local` (file `.env*` selain `.env.example` diabaikan Git), lalu isi nilai minimal:
 
    ```bash
-   npm run dev
+   cp ../.env.example .env.local
    ```
+
+   Pastikan `DATABASE_URL`, `AUTH_SESSION_SECRET`, dan `COMMAND_CENTER_ADMIN_PASSWORD` sudah terisi.
+
+4. Jalankan server pengembangan (atau gunakan skrip launcher lintas OS di root repo):
+   - **macOS / Linux:** `./JALANKAN_COMMAND_CENTER.sh`
+   - **Windows:** klik ganda / jalankan `JALANKAN_COMMAND_CENTER.bat`
+   - **Manual:**
+
+     ```bash
+     npm run dev
+     ```
 
    Buka [http://localhost:3000](http://localhost:3000).
 
@@ -83,7 +86,7 @@ docker load < sentra-sultan-app.tar.gz
 
 ### 2. Siapkan `.env` di Folder Compose
 
-Buat file `.env` sejajar dengan `docker-compose.yml` (jangan di-commit ke Git):
+Salin `.env.example` menjadi `.env` sejajar dengan `docker-compose.yml` (`cp .env.example .env` — jangan di-commit ke Git) lalu lengkapi kredensialnya:
 
 ```env
 POSTGRES_DB=sentra_sultan

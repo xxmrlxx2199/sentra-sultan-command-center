@@ -8,12 +8,24 @@ import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
 import { sanitizeCsvCell, sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import {
+  DEFAULT_LOCAL_DOMAINS as DEFAULT_LOCAL_PORTALS,
+  sanitizeNewsFeedItem,
+} from "@/lib/news-classification";
+import {
   formatWibClockLabel,
   formatWibDateKey,
   formatWibLongDate,
   formatWibMonthKey,
   parseWibTimestampMs,
 } from "@/lib/wib-time";
+import GoogleReviewAuditPanel from "@/components/GoogleReviewAuditPanel";
+import NewsFeedCard from "@/components/portal/NewsFeedCard";
+import {
+  ManageSourcesModal,
+  ManualNewsModal,
+  PortalManualFormState,
+  WhatsAppBriefModal,
+} from "@/components/portal/PortalModals";
 import {
   AlertTriangle,
   Archive,
@@ -21,24 +33,16 @@ import {
   TrendingUp,
   MinusCircle,
   PlusCircle,
-  ExternalLink,
   CheckCircle2,
-  Trash2,
   Share2,
-  MessageCircle,
-  ThumbsUp,
   FileSpreadsheet,
-  Copy,
-  Printer,
   Search,
   Filter,
   ShieldAlert,
   Radio,
   Clock,
   Building2,
-  Check,
   RefreshCw,
-  RotateCcw,
   Sparkles,
   ArrowUpRight,
   ChevronRight,
@@ -47,8 +51,6 @@ import {
 } from "lucide-react";
 import {
   NewsItem,
-  SentimentType,
-  SeverityType,
   PlatformType,
   GOOGLE_REVIEWS_BINTANG_SATU,
   GOOGLE_MAPS_DIRECT_PLACE_URL
@@ -58,119 +60,6 @@ const AmbientParticleBackdrop = dynamic(
   () => import("@/components/AmbientParticleBackdrop"),
   { ssr: false }
 );
-
-const TANGSEL_SCOPE_REGEX = /(^|[^a-z0-9])(tangsel|tangerang selatan|ciputat|serpong|pamulang|pondok aren|pondok ranji|jurang mangu|cirendeu|cempaka putih|cipayung|jelupang|situ rompong|serua|bukit nusa indah|benda baru|pondok benda|rawa buntu)([^a-z0-9]|$)/i;
-const OUT_OF_SCOPE_CRAWLED_REGEX = /(hercules|grib jaya|kementerian atr\/bpn|sembilan kepala kantor|bpn kota depok|bpn depok|bpn batam|kabupaten tangerang|kota tangerang(?! selatan)|summarecon|lippo village|karawaci|banjarnegara|cilacap|buaran bambu|kuasai ilmu royalti|mayat pria di ciputat timur|sertifikat halal|sertifikasi halal|halal gratis|sertifikat vaksin|sertifikat laik|sertifikat kompetensi)/i;
-const POSITIVE_MITIGATION_REGEX = /(?:(?:bebas|anti|zero|tanpa|tak perlu|tidak perlu|tak lagi bergantung|tidak lagi bergantung|jauh dari|hindari|menghindari|cegah|mencegah|pencegahan|berantas|memberantas|pemberantasan|basmi|membasmi|sikat|menyikat|atasi|mengatasi|perangi|memerangi|lawan|melawan|hapus|menghapus|pangkas|memangkas|tuntas|tuntaskan|menuntaskan|selesaikan|menyelesaikan|tidak ada|tak ada|nihil)(?:[\s-]+(?:dari|praktik|adanya|lewat|melalui|pada))?[\s-]+(?:pungli|pungutan liar|calo|percaloan|perantara|mafia tanah|korupsi|suap|sengketa|konflik|antrean|berkas lama|masalah|tumpang tindih|lambat|hambatan)|(?:workshop|sosialisasi|edukasi|deklarasi|pembinaan|budaya|komitmen)[\s-]+(?:integritas[\s-]+(?:dan[\s-]+)?)?(?:anti[\s-]*korupsi|anti[\s-]*pungli|anti[\s-]*calo)(?:[\s-]+kpk)?)/gi;
-const POSITIVE_OVERRIDE_REGEX = /(antikorupsi|anti korupsi|anti-korupsi|anti calo|anti pungli|bebas pungli|zero pungli|tanpa perantara|tak perlu perantara|tak lagi bergantung perantara|tidak lagi bergantung perantara|layanan pertanahan mandiri|layanan mandiri|pemohon mandiri|urus tanah sendiri|atasi mafia tanah|berantas mafia tanah|cegah mafia tanah|sikat mafia tanah|basmi.*mafia tanah|raih penghargaan|penghargaan|best practice|rujukan nasional|berbagi pengalaman|dilirik|kepastian waktu|pengukuran terjadwal|wbbm|wbk|perkuat|perlindungan aset|isbat wakaf|keberhasilan|jadi inspirasi|apresiasi|diapresiasi|permudah|mempermudah|mudahkan|makin mudah|makin cepat|berjalan efektif|lebih pasti|semakin pasti|percepat|mempercepat|tingkatkan layanan|tingkatkan ekonomi|pelayanan prima|inovasi layanan|(?:serahkan|menyerahkan|bagikan|bagi-bagi|terima|menerima|terbitkan)\s+(?:(?:\d[\d.]*|puluhan|ratusan|ribuan)\s+)?(?:sertifikat|sertipikat)|siap dukung|dukungan penuh|sinergi|bersinergi|rampung|tuntas|sukses|berhasil|pemenang|juara|transparan|akuntabel|ptsl|wakaf|jemput bola|layanan prioritas|akhir pekan|pelataran|sertifikat elektronik)/i;
-const NEGATIVE_INCIDENT_REGEX = /(digugat|gugat|gugatan|didemo|demo|geruduk|digeruduk|calo|percaloan|pungli|pungutan liar|setoran|setor uang|pungutan|suap|korupsi|jual-beli|tersangka|diperiksa|sprindik|ditahan|tangkap|kecolongan|main mata|kejanggalan|cacat prosedur|maladministrasi|sengketa|penyerobotan|tumpang tindih|sertifikat ganda|sertipikat ganda|keluhan|dikeluhkan|mengeluh|berkas lama|mandek|buntu|terasa buntu|disoal|disorot|dipertanyakan|tunda eksekusi|eksekusi lelang|desak pn|ptun|ganti rugi|terhambat|lambat|kecewa|langka|antrean|mafia tanah|polemik|kriminalisasi)/i;
-
-function decodeHtmlText(raw: string): string {
-  return raw
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#160;|&nbsp;/gi, " ")
-    .replace(/&#(\d+);/g, (_, code) => {
-      const n = Number(code);
-      return Number.isFinite(n) && n >= 32 && n <= 126 ? String.fromCharCode(n) : n === 8230 ? "..." : n === 8211 || n === 8212 ? "-" : " ";
-    })
-    .replace(/<ol[\s\S]*?<\/ol>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
-  const safeUrl = sanitizeExternalHttpUrl(item?.sourceUrl);
-  if (!safeUrl) return null;
-  if (safeUrl.includes("google.com/search") || safeUrl.includes("youtube.com/results")) {
-    return null;
-  }
-
-  const cleanTitle = decodeHtmlText(item.title || "");
-  const decodedSummary = decodeHtmlText(item.summary || "");
-  const cleanSummary =
-    decodedSummary && !decodedSummary.startsWith("http")
-      ? decodedSummary
-      : cleanTitle;
-  const combined = `${cleanTitle} ${cleanSummary}`.toLowerCase();
-
-  if (item.id.startsWith("crawled-")) {
-    const mentionsTangselExplicitly = /(tangsel|tangerang selatan|situ rompong)/i.test(combined);
-    if (
-      OUT_OF_SCOPE_CRAWLED_REGEX.test(combined) &&
-      (!mentionsTangselExplicitly || /hercules|sembilan kepala kantor|mayat pria|ilmu royalti/i.test(combined))
-    ) {
-      return null;
-    }
-    if (!TANGSEL_SCOPE_REGEX.test(combined)) {
-      return null;
-    }
-  }
-
-  let sentiment = item.sentiment;
-  let severity = item.severity;
-  let followUpNote = item.followUpNote;
-
-  const cleanTitleLower = cleanTitle.toLowerCase().replace(POSITIVE_MITIGATION_REGEX, " ");
-  const hasRealNegativeInTitle = NEGATIVE_INCIDENT_REGEX.test(cleanTitleLower);
-  const hasRealPositiveInTitle = POSITIVE_OVERRIDE_REGEX.test(cleanTitle.toLowerCase());
-
-  if (item.id.startsWith("crawled-")) {
-    if (hasRealNegativeInTitle && sentiment === "positif") {
-      sentiment = "negatif";
-      severity = /(digugat|gugat|gugatan|didemo|demo|geruduk|digeruduk|calo|pungli|suap|korupsi|tersangka|sengketa|tunda eksekusi|eksekusi lelang|ptun|main mata|kecolongan)/i.test(cleanTitleLower)
-        ? "tinggi"
-        : "sedang";
-    } else if ((sentiment === "negatif" || sentiment === "netral") && hasRealPositiveInTitle && !hasRealNegativeInTitle) {
-      sentiment = "positif";
-      severity = "none";
-      followUpNote = undefined;
-    }
-  }
-
-  return {
-    ...item,
-    title: cleanTitle,
-    summary: cleanSummary.length > 240 ? cleanSummary.slice(0, 240) + "..." : cleanSummary,
-    sourceUrl: safeUrl,
-    sentiment,
-    severity,
-    followUpNote,
-    metrics: item.id.startsWith("crawled-")
-      ? { likes: 0, shares: 0, comments: 0 }
-      : item.metrics
-  };
-}
-
-const DEFAULT_LOCAL_PORTALS = [
-  "tangselpos.id",
-  "tangerangnews.com",
-  "palapanews.com",
-  "kabar6.com",
-  "detakbanten.com",
-  "satelitnews.com",
-  "tangseloke.com",
-  "ekbisbanten.com",
-  "pelitanews.id",
-  "merdekanusantara.com",
-  "radarbanten.co.id",
-  "bantennews.co.id",
-  "tangerangonline.id",
-  "tangselxpress.com",
-  "bantenraya.co.id",
-  "serpongupdate.com",
-  "kabartangsel.com",
-  "bidiktangsel.com",
-  "ratastv.co",
-  "kabarmetro.co",
-  "teropongpost.id",
-  "suaraharian.net",
-  "bantenkini.net"
-];
 
 function WibLiveClock() {
   const [timeLabel, setTimeLabel] = useState("");
@@ -208,10 +97,6 @@ export default function PortalWebPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isManageSourcesOpen, setIsManageSourcesOpen] = useState(false);
-  const [isGoogleReviewModalOpen, setIsGoogleReviewModalOpen] = useState(false);
-  const [reviewYearFilter, setReviewYearFilter] = useState<"all" | "2026" | "2025" | "2024" | "2023">("all");
-  const [reviewCategoryFilter, setReviewCategoryFilter] = useState<string>("all");
-  const [copiedReviewReplyId, setCopiedReviewReplyId] = useState<string | null>(null);
   const [customLocalDomains, setCustomLocalDomains] = useState<string[]>(DEFAULT_LOCAL_PORTALS);
   const [newDomainInput, setNewDomainInput] = useState("");
   const [copiedWA, setCopiedWA] = useState(false);
@@ -223,15 +108,15 @@ export default function PortalWebPage() {
   const canMutate = userRole === "admin" || userRole === "operator";
 
   // Form State for Manual Entry
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<PortalManualFormState>({
     title: "",
     summary: "",
     sourceName: "",
     sourceUrl: "",
     platform: "Portal Berita" as PlatformType,
     mediaScope: "lokal" as "lokal" | "nasional" | "sosmed",
-    sentiment: "negatif" as SentimentType,
-    severity: "tinggi" as SeverityType,
+    sentiment: "negatif",
+    severity: "tinggi",
     publishedDate: "",
     likes: 0,
     shares: 0,
@@ -872,29 +757,6 @@ export default function PortalWebPage() {
     URL.revokeObjectURL(objectUrl);
   };
 
-  const filteredGoogleReviews = useMemo(() => {
-    return GOOGLE_REVIEWS_BINTANG_SATU.filter((rev) => {
-      const matchYear = reviewYearFilter === "all" ? true : rev.year.toString() === reviewYearFilter;
-      const matchCategory = reviewCategoryFilter === "all" ? true : rev.category === reviewCategoryFilter;
-      return matchYear && matchCategory;
-    });
-  }, [reviewYearFilter, reviewCategoryFilter]);
-
-  const reviewStats = useMemo(() => {
-    const total = GOOGLE_REVIEWS_BINTANG_SATU.length;
-    const y2026 = GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => r.year === 2026).length;
-    const y2025 = GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => r.year === 2025).length;
-    const y2024 = GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => r.year === 2024).length;
-    const y2023 = GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => r.year === 2023).length;
-    return { total, y2026, y2025, y2024, y2023 };
-  }, []);
-
-  const handleCopyReviewReply = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedReviewReplyId(id);
-    setTimeout(() => setCopiedReviewReplyId(null), 2000);
-  };
-
   return (
     <div className="min-h-screen bg-[#222124] text-[#f0f2f0] font-sans antialiased selection:bg-[#f0f2f0] selection:text-[#222124]">
       <StardustCursor />
@@ -1422,7 +1284,7 @@ export default function PortalWebPage() {
                   </div>
                   <span className="font-medium text-[#d4d4dc]">
                     {selectedBentoCategory === "google-reviews"
-                      ? `Audit Ulasan Bintang 1 Google Maps (${filteredGoogleReviews.length} ulasan)`
+                      ? `Audit Ulasan Bintang 1 Google Maps (${GOOGLE_REVIEWS_BINTANG_SATU.length} ulasan)`
                       : `${statusView === "resolved" ? "Arsip Selesai" : "Daftar Pantauan"} ${activePeriodLabel} ${selectedBentoCategory === "closed" ? "(Tertutup)" : `(${sortedAndFilteredNews.length} artikel)`}`}
                   </span>
                 </div>
@@ -1483,130 +1345,7 @@ export default function PortalWebPage() {
                   </div>
                 </div>
               ) : selectedBentoCategory === "google-reviews" ? (
-                <div className="bg-[#29282c]/85 border border-white/10 rounded-2xl p-5 sm:p-6 space-y-5">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-white/10">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-[#f4ce15]/15 border border-[#f4ce15]/35 text-[#f4ce15] flex items-center gap-1">
-                          <Star className="w-3 h-3 fill-[#f4ce15]" /> Google Maps Review
-                        </span>
-                        <span className="text-xs text-[#8b8f8c] font-mono">Kantor Pertanahan Kota Tangsel</span>
-                      </div>
-                      <h3 className="text-base font-medium text-[#f0f2f0] mt-1">
-                        Daftar Ulasan Bintang 1 (⭐ 1.0) Per Tahun
-                      </h3>
-                    </div>
-
-                    <div className="flex items-center flex-wrap gap-2 text-xs">
-                      <select
-                        value={reviewCategoryFilter}
-                        onChange={(e) => setReviewCategoryFilter(e.target.value)}
-                        className="bg-[#222124] border border-white/15 rounded-full px-3 py-1.5 text-xs text-[#f0f2f0] focus:outline-none cursor-pointer"
-                        aria-label="Filter Kategori Ulasan"
-                      >
-                        <option value="all">Semua Kategori</option>
-                        <option value="Antrean & Loket">Antrean &amp; Loket</option>
-                        <option value="Waktu Berkas (Roya/Balik Nama)">Waktu Berkas</option>
-                        <option value="PTSL & Sengketa">PTSL &amp; Sengketa</option>
-                        <option value="Petugas & Komunikasi">Petugas &amp; Komunikasi</option>
-                        <option value="Oknum / Calo">Oknum / Calo</option>
-                      </select>
-                      <button
-                        onClick={() => setIsGoogleReviewModalOpen(true)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/8 hover:bg-white/15 border border-white/12 text-[#f0f2f0] cursor-pointer"
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        <span>Mode Layar Penuh</span>
-                      </button>
-                      <a
-                        href={sanitizeExternalHttpUrl(GOOGLE_MAPS_DIRECT_PLACE_URL) || "#"}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f4ce15] hover:bg-amber-300 text-[#222124] font-semibold"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Google Review Langsung</span>
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Ringkasan Tahun */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center text-xs">
-                    {(["all", "2026", "2025", "2024", "2023"] as const).map((yr) => {
-                      const countVal =
-                        yr === "all"
-                          ? reviewStats.total
-                          : yr === "2026"
-                          ? reviewStats.y2026
-                          : yr === "2025"
-                          ? reviewStats.y2025
-                          : yr === "2024"
-                          ? reviewStats.y2024
-                          : reviewStats.y2023;
-                      return (
-                        <button
-                          key={yr}
-                          onClick={() => setReviewYearFilter(yr)}
-                          className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                            reviewYearFilter === yr
-                              ? "bg-[#f0f2f0] text-[#222124] border-[#f0f2f0]"
-                              : "bg-[#222124] border-white/10 hover:border-white/25 text-[#f0f2f0]"
-                          }`}
-                        >
-                          <span className="text-[10px] font-mono block opacity-70">
-                            {yr === "all" ? "SEMUA TAHUN" : `TAHUN ${yr}`}
-                          </span>
-                          <span className="text-base font-medium font-mono">{countVal} Ulasan</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="space-y-3.5">
-                    {filteredGoogleReviews.map((rev) => (
-                      <div key={rev.id} className="border border-white/10 rounded-xl p-4 bg-[#222124]/80">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 flex items-center justify-center text-xs">
-                              {rev.author.charAt(0)}
-                            </div>
-                            <div>
-                              <span className="font-medium text-xs text-white">{rev.author}</span>
-                              <div className="text-[11px] text-[#8b8f8c] font-mono">⭐ 1.0 • {rev.dateStr}</div>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-white/10 text-white">TAHUN {rev.year}</span>
-                            <a
-                              href={sanitizeExternalHttpUrl(rev.reviewUrl) || "#"}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-white/5 hover:bg-white/15 border border-white/15 text-[#f0f2f0]"
-                            >
-                              <span>Popout</span>
-                              <ExternalLink className="w-2.5 h-2.5" />
-                            </a>
-                          </div>
-                        </div>
-                        <p className="mt-3 text-xs text-[#e4e4ec] italic">&ldquo;{rev.reviewText}&rdquo;</p>
-                        {rev.officialReply && (
-                          <div className="mt-3 p-3 rounded-lg bg-sky-500/10 border border-sky-400/25 flex flex-col gap-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-mono uppercase text-sky-300">💬 Draf Respons Resmi</span>
-                              <button
-                                onClick={() => handleCopyReviewReply(rev.id, rev.officialReply || "")}
-                                className="text-[10px] font-mono text-sky-300 hover:text-white flex items-center gap-1 cursor-pointer"
-                              >
-                                {copiedReviewReplyId === rev.id ? <><Check className="w-3 h-3 text-emerald-400" /> Tersalin</> : <><Copy className="w-3 h-3" /> Salin</>}
-                              </button>
-                            </div>
-                            <p className="text-[11px] text-sky-100/90">{rev.officialReply}</p>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <GoogleReviewAuditPanel variant="inline" />
               ) : isLoadingNews ? (
                 <div className="p-12 text-center rounded-xl border border-white/10 bg-[#29282c]/70">
                   <RefreshCw className="w-6 h-6 text-[#379777] mx-auto mb-2 animate-spin" />
@@ -1638,542 +1377,47 @@ export default function PortalWebPage() {
                   )}
                 </div>
               ) : (
-                sortedAndFilteredNews.map((item, idx) => {
-                  const isHigh = item.sentiment === "negatif" && item.severity === "tinggi";
-                  const isMed = item.sentiment === "negatif" && item.severity === "sedang";
-                  const isLow = item.sentiment === "negatif" && item.severity === "rendah";
-                  const isPos = item.sentiment === "positif";
-
-                  return (
-                    <article
-                      key={`${item.id}-${idx}`}
-                      className={`rounded-xl p-5 transition-all duration-200 border bg-[#29282c]/85 backdrop-blur-md hover:bg-[#2f2e34] ${
-                        isHigh
-                          ? "border-l-4 border-l-rose-400 border-white/10"
-                          : isMed
-                          ? "border-l-4 border-l-amber-400 border-white/10"
-                          : isLow
-                          ? "border-l-4 border-l-yellow-300 border-white/10"
-                          : isPos
-                          ? "border-l-4 border-l-[#379777] border-white/10"
-                          : "border-l-4 border-l-[#8b8f8c] border-white/10"
-                      }`}
-                    >
-                      <div className="flex flex-col md:flex-row items-start justify-between gap-4">
-                        <div className="flex-1 space-y-2">
-                          <div className="flex items-center flex-wrap gap-2 text-[11px]">
-                            <span className="font-medium text-[#f0f2f0]">{item.sourceName}</span>
-                            <span className="text-white/20">•</span>
-                            <span className="text-[#8b8f8c] font-mono">{item.platform}</span>
-
-                            {item.mediaScope === "lokal" && (
-                              <span className="px-2 py-0.5 rounded-full border border-white/15 text-[#d4d4dc] font-mono text-[10px]">
-                                Lokal Tangsel
-                              </span>
-                            )}
-                            {item.mediaScope === "nasional" && (
-                              <span className="px-2 py-0.5 rounded-full border border-white/15 text-[#d4d4dc] font-mono text-[10px]">
-                                Nasional
-                              </span>
-                            )}
-
-                            {item.sentiment === "negatif" && (
-                              <span className={`px-2 py-0.5 rounded-full font-mono text-[10px] ${
-                                isHigh
-                                  ? "bg-rose-500/15 text-rose-300 border border-rose-400/35"
-                                  : isMed
-                                  ? "bg-amber-500/15 text-amber-300 border border-amber-400/35"
-                                  : "bg-yellow-500/15 text-yellow-200 border border-yellow-400/35"
-                              }`}>
-                                {isHigh ? "Perhatian Tinggi" : isMed ? "Perhatian Sedang" : "Perhatian Rendah"}
-                              </span>
-                            )}
-                            {item.sentiment === "positif" && (
-                              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
-                                Positif
-                              </span>
-                            )}
-                            {item.sentiment === "netral" && (
-                              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-white/8 text-[#a6a6b0] border border-white/15">
-                                Netral
-                              </span>
-                            )}
-
-                            {item.status === "resolved" && (
-                              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
-                                SELESAI
-                              </span>
-                            )}
-
-                            <span className="text-white/20">•</span>
-                            <span className="text-[#8b8f8c] font-mono text-[10px]">{item.publishedAt}</span>
-                          </div>
-
-                          <h3 className="text-sm sm:text-base font-medium text-white tracking-tight leading-snug">
-                            <a
-                              href={sanitizeExternalHttpUrl(item.sourceUrl) || "#"}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:underline hover:text-[#f4ce15] inline-flex items-center gap-1.5 transition-colors"
-                            >
-                              {item.title}
-                              <ExternalLink className="w-3.5 h-3.5 text-[#8b8f8c] shrink-0" />
-                            </a>
-                          </h3>
-
-                          <p className="text-xs text-[#b8b8c2] leading-relaxed">
-                            {item.summary}
-                          </p>
-
-                          {item.followUpNote && (
-                            <div className="text-xs bg-[#222124]/80 border border-white/10 rounded-lg p-2.5 text-[#d4d4dc] flex items-start gap-2 mt-2">
-                              <span className="font-mono text-[#f4ce15] shrink-0 text-[11px]">Rekomendasi:</span>
-                              <span>{item.followUpNote}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {(item.metrics.likes + item.metrics.shares + item.metrics.comments > 0 || canMutate) && (
-                          <div className="flex md:flex-col items-center md:items-end justify-between w-full md:w-auto gap-3 pt-2 md:pt-0 border-t md:border-t-0 border-white/10">
-                            {item.metrics.likes + item.metrics.shares + item.metrics.comments > 0 && (
-                              <div className="flex items-center gap-3 text-xs font-mono text-[#8b8f8c]">
-                                <div className="flex items-center gap-1" title="Likes">
-                                  <ThumbsUp className="w-3 h-3" />
-                                  <span>{item.metrics.likes.toLocaleString()}</span>
-                                </div>
-                                <div className="flex items-center gap-1" title="Shares">
-                                  <Share2 className="w-3 h-3" />
-                                  <span>{item.metrics.shares.toLocaleString()}</span>
-                                </div>
-                                <div className="flex items-center gap-1 text-[#d4d4dc]" title="Komentar">
-                                  <MessageCircle className="w-3 h-3" />
-                                  <span>{item.metrics.comments.toLocaleString()}</span>
-                                </div>
-                              </div>
-                            )}
-
-                            {canMutate && (
-                              <div className="flex items-center gap-1.5">
-                                {item.status === "resolved" ? (
-                                  <button
-                                    onClick={() => handleSetItemStatus(item.id, "active")}
-                                    className="text-xs bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
-                                    title="Buka kembali ke Pantauan Aktif"
-                                  >
-                                    <RotateCcw className="w-3 h-3 text-amber-300" />
-                                    <span>Buka Kembali</span>
-                                  </button>
-                                ) : (
-                                  <button
-                                    onClick={() => handleSetItemStatus(item.id, "resolved")}
-                                    className="text-xs bg-white/8 hover:bg-emerald-500/20 text-[#f0f2f0] border border-white/15 hover:border-emerald-400/40 px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
-                                    title="Tandai Sudah Ditangani"
-                                  >
-                                    <Check className="w-3 h-3 text-emerald-400" />
-                                    <span>Selesai</span>
-                                  </button>
-                                )}
-
-                                <button
-                                  onClick={() => handleDeleteItem(item.id)}
-                                  className="p-1.5 bg-white/5 hover:bg-rose-500/20 text-[#8b8f8c] hover:text-rose-300 border border-white/12 hover:border-rose-400/40 rounded-full transition-colors cursor-pointer"
-                                  title="Hapus"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })
+                sortedAndFilteredNews.map((item, idx) => (
+                  <NewsFeedCard
+                    key={`${item.id}-${idx}`}
+                    item={item}
+                    canMutate={canMutate}
+                    onSetStatus={handleSetItemStatus}
+                    onDelete={handleDeleteItem}
+                  />
+                ))
               )}
             </section>
           </main>
       </section>
 
-      {/* MODAL 1: INPUT BERITA MANUAL */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
-          <div className="bg-[#29282c] border border-white/15 rounded-2xl w-full max-w-lg p-6 shadow-2xl text-[#f0f2f0]">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div>
-                <h3 className="text-sm font-medium flex items-center gap-2">
-                  <PlusCircle className="w-4 h-4 text-[#f4ce15]" /> Tambah Berita / Aduan Manual
-                </h3>
-                <p className="text-xs text-[#8b8f8c] mt-0.5">Input laporan terkait Kantah Tangsel</p>
-              </div>
-              <button onClick={() => setIsAddModalOpen(false)} className="text-[#8b8f8c] hover:text-white font-mono p-1 cursor-pointer">
-                ✕
-              </button>
-            </div>
+      <ManualNewsModal
+        open={isAddModalOpen}
+        formData={formData}
+        setFormData={setFormData}
+        onClose={() => setIsAddModalOpen(false)}
+        onSubmit={handleAddNews}
+      />
 
-            <form onSubmit={handleAddNews} className="space-y-3.5 mt-4">
-              <div>
-                <label className="block text-xs text-[#b8b8c2] mb-1">Judul Berita / Topik Aduan *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Contoh: Aduan Warga Cirendeu..."
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                />
-              </div>
+      <WhatsAppBriefModal
+        open={isReportModalOpen}
+        waBriefText={waBriefText}
+        copiedWA={copiedWA}
+        onCopy={handleCopyWA}
+        onClose={() => setIsReportModalOpen(false)}
+      />
 
-              <div>
-                <label className="block text-xs text-[#b8b8c2] mb-1">Ringkasan Masalah</label>
-                <textarea
-                  rows={3}
-                  placeholder="Uraikan ringkasan konteks..."
-                  value={formData.summary}
-                  onChange={(e) => setFormData({ ...formData, summary: e.target.value })}
-                  className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Sumber / Akun *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Tangsel Pos / Warganet"
-                    value={formData.sourceName}
-                    onChange={(e) => setFormData({ ...formData, sourceName: e.target.value })}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Kanal Platform</label>
-                  <select
-                    value={formData.platform}
-                    onChange={(e) => {
-                      const nextPlatform = e.target.value as PlatformType;
-                      const nextScope =
-                        nextPlatform === "Portal Berita"
-                          ? formData.mediaScope === "sosmed"
-                            ? "lokal"
-                            : formData.mediaScope
-                          : "sosmed";
-                      setFormData({ ...formData, platform: nextPlatform, mediaScope: nextScope });
-                    }}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
-                  >
-                    <option value="Portal Berita">Portal Berita Online</option>
-                    <option value="Instagram">Instagram</option>
-                    <option value="Threads">Threads</option>
-                    <option value="YouTube">YouTube</option>
-                    <option value="Twitter/X">Twitter/X</option>
-                    <option value="TikTok">TikTok</option>
-                    <option value="Facebook">Facebook</option>
-                    <option value="SP4N Lapor">SP4N LAPOR!</option>
-                    <option value="Google Review">Google Review</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Tautan URL Berita / Postingan</label>
-                  <input
-                    type="text"
-                    placeholder="https://... atau tangselpos.id/detail/..."
-                    value={formData.sourceUrl}
-                    onChange={(e) => {
-                      const nextUrl = e.target.value;
-                      let detectedSource = formData.sourceName;
-                      if (!detectedSource && nextUrl.trim()) {
-                        try {
-                          const host = nextUrl.trim().replace(/^https?:\/\//i, "").split("/")[0].replace(/^www\./i, "");
-                          if (host.includes(".")) {
-                            detectedSource = host;
-                          }
-                        } catch {}
-                      }
-                      setFormData({ ...formData, sourceUrl: nextUrl, sourceName: detectedSource });
-                    }}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Tanggal Terbit</label>
-                  <input
-                    type="date"
-                    value={formData.publishedDate}
-                    onChange={(e) => setFormData({ ...formData, publishedDate: e.target.value })}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[#b8b8c2] mb-1">Lingkup Media</label>
-                <select
-                  value={formData.mediaScope}
-                  onChange={(e) => setFormData({ ...formData, mediaScope: e.target.value as "lokal" | "nasional" | "sosmed" })}
-                  className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
-                >
-                  <option value="lokal">Media Lokal Tangsel / Banten</option>
-                  <option value="nasional">Media Nasional</option>
-                  <option value="sosmed">Media Sosial / Aduan Publik</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Sentimen</label>
-                  <select
-                    value={formData.sentiment}
-                    onChange={(e) => setFormData({ ...formData, sentiment: e.target.value as SentimentType })}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
-                  >
-                    <option value="negatif">Negatif</option>
-                    <option value="netral">Netral</option>
-                    <option value="positif">Positif</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Keparahan</label>
-                  <select
-                    disabled={formData.sentiment !== "negatif"}
-                    value={formData.severity}
-                    onChange={(e) => setFormData({ ...formData, severity: e.target.value as SeverityType })}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none disabled:opacity-40"
-                  >
-                    <option value="tinggi">Tinggi (Atensi Utama)</option>
-                    <option value="sedang">Sedang</option>
-                    <option value="rendah">Rendah</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Jumlah Like</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={formData.likes}
-                    onChange={(e) => setFormData({ ...formData, likes: Math.max(0, Number(e.target.value) || 0) })}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Jumlah Share</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={formData.shares}
-                    onChange={(e) => setFormData({ ...formData, shares: Math.max(0, Number(e.target.value) || 0) })}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#b8b8c2] mb-1">Jumlah Komentar</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={formData.comments}
-                    onChange={(e) => setFormData({ ...formData, comments: Math.max(0, Number(e.target.value) || 0) })}
-                    className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[#b8b8c2] mb-1">Rekomendasi Tindak Lanjut Humas</label>
-                <input
-                  type="text"
-                  placeholder="Siapkan rilis pers kronologi..."
-                  value={formData.followUpNote}
-                  onChange={(e) => setFormData({ ...formData, followUpNote: e.target.value })}
-                  className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
-                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-3.5 py-1.5 text-xs text-[#8b8f8c] hover:text-white cursor-pointer">
-                  Batal
-                </button>
-                <button type="submit" className="bg-[#f0f2f0] hover:bg-[#f4ce15] text-[#222124] font-medium text-xs px-4 py-1.5 rounded-full transition-colors cursor-pointer">
-                  Simpan ke Feed
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: REKAPITULASI LAPORAN PIMPINAN */}
-      {isReportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
-          <div className="bg-[#29282c] border border-white/15 rounded-2xl w-full max-w-xl p-6 shadow-2xl text-[#f0f2f0]">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div>
-                <h3 className="text-sm font-medium flex items-center gap-2">
-                  <Share2 className="w-4 h-4 text-[#379777]" /> Ringkasan Laporan Pimpinan
-                </h3>
-                <p className="text-xs text-[#8b8f8c] mt-0.5">Format teks laporan cepat WhatsApp Kepala Kantor</p>
-              </div>
-              <button onClick={() => setIsReportModalOpen(false)} className="text-[#8b8f8c] hover:text-white font-mono p-1 cursor-pointer">
-                ✕
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[#b8b8c2]">Format WhatsApp:</span>
-                <button onClick={handleCopyWA} className="flex items-center gap-1 text-[#f4ce15] hover:text-white cursor-pointer font-mono">
-                  {copiedWA ? <><Check className="w-3.5 h-3.5 text-emerald-400" /> Tersalin!</> : <><Copy className="w-3.5 h-3.5" /> Salin Teks</>}
-                </button>
-              </div>
-              <textarea
-                readOnly
-                rows={9}
-                value={waBriefText}
-                className="w-full bg-[#222124] border border-white/12 rounded-xl p-3.5 text-xs text-[#e4e4ec] font-mono leading-relaxed select-all focus:outline-none"
-              />
-              <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="flex items-center gap-1.5 text-xs text-[#d4d4dc] hover:text-white border border-white/15 px-3 py-1.5 rounded-full cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Cetak PDF</span>
-                </button>
-                <button
-                  onClick={handleCopyWA}
-                  className="flex items-center gap-1.5 text-xs font-medium bg-[#f0f2f0] hover:bg-[#f4ce15] text-[#222124] px-4 py-1.5 rounded-full cursor-pointer"
-                >
-                  {copiedWA ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedWA ? "Tersalin!" : "Salin ke WhatsApp"}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3: KELOLA PORTAL MEDIA LOKAL TANGSEL */}
-      {isManageSourcesOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
-          <div className="bg-[#29282c] border border-white/15 rounded-2xl w-full max-w-md p-6 shadow-2xl text-[#f0f2f0]">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div>
-                <h3 className="text-sm font-medium flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-[#f4ce15]" /> Portal Berita Lokal Tangsel
-                </h3>
-                <p className="text-xs text-[#8b8f8c] mt-0.5">Daftar portal wilayah Tangsel yang dipantau radar</p>
-              </div>
-              <button onClick={() => setIsManageSourcesOpen(false)} className="text-[#8b8f8c] hover:text-white font-mono p-1 cursor-pointer">
-                ✕
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3.5">
-              <form onSubmit={handleAddDomain} className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="pelitanews.id atau https://..."
-                  value={newDomainInput}
-                  onChange={(e) => setNewDomainInput(e.target.value)}
-                  className="flex-1 bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-                />
-                <button
-                  type="submit"
-                  disabled={isCrawling}
-                  className="bg-[#f0f2f0] hover:bg-[#f4ce15] text-[#222124] font-medium text-xs px-3.5 py-1.5 rounded-full cursor-pointer disabled:opacity-50"
-                >
-                  {isCrawling ? "Memindai..." : "Tambah & Pindai"}
-                </button>
-              </form>
-              {crawlMessage && (
-                <p className="text-[11px] text-[#379777] font-mono bg-[#379777]/10 border border-[#379777]/30 rounded-lg px-3 py-1.5">
-                  {crawlMessage}
-                </p>
-              )}
-
-              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] block">
-                  Portal Terdaftar ({customLocalDomains.length} / maks. 100):
-                </span>
-                {customLocalDomains.map((dom) => (
-                  <div key={dom} className="flex items-center justify-between bg-[#222124] border border-white/10 px-3 py-1.5 rounded-lg text-xs">
-                    <span className="font-mono text-[#f0f2f0]">{dom}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveDomain(dom)}
-                      className="text-[#8b8f8c] hover:text-rose-400 p-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="pt-3 border-t border-white/10 flex items-center justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsManageSourcesOpen(false)}
-                  className="bg-white/10 hover:bg-white/20 text-white text-xs px-4 py-1.5 rounded-full cursor-pointer"
-                >
-                  Tutup
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 4: GOOGLE REVIEW FULLSCREEN AUDIT MODAL */}
-      {isGoogleReviewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md">
-          <div className="bg-[#29282c] border border-white/15 rounded-2xl w-full max-w-4xl max-h-[90vh] shadow-2xl flex flex-col overflow-hidden text-[#f0f2f0]">
-            <div className="p-5 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#f4ce15]/15 border border-[#f4ce15]/35 text-[#f4ce15]">
-                  GOOGLE MAPS REVIEW • RATING ⭐ 1.0
-                </span>
-                <h3 className="text-base font-medium mt-1">Audit Ulasan Bintang 1 (2023–2026)</h3>
-              </div>
-              <button
-                onClick={() => setIsGoogleReviewModalOpen(false)}
-                className="px-3 py-1 rounded-full border border-white/15 hover:bg-white/10 text-xs font-mono cursor-pointer self-start sm:self-auto"
-              >
-                ✕ Tutup
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-3.5">
-              {filteredGoogleReviews.map((rev) => (
-                <div key={rev.id} className="bg-[#222124] border border-white/10 rounded-xl p-4">
-                  <div className="flex items-center justify-between pb-2.5 border-b border-white/10 text-xs">
-                    <span className="font-medium text-white">{rev.author} • {rev.dateStr}</span>
-                    <span className="font-mono text-[#f4ce15]">TAHUN {rev.year}</span>
-                  </div>
-                  <p className="mt-2.5 text-xs text-[#e4e4ec] italic">&ldquo;{rev.reviewText}&rdquo;</p>
-                </div>
-              ))}
-            </div>
-
-            <div className="p-4 bg-[#222124] border-t border-white/10 flex items-center justify-between text-xs">
-              <span className="text-[#8b8f8c] font-mono">{filteredGoogleReviews.length} ulasan</span>
-              <a
-                href={sanitizeExternalHttpUrl(GOOGLE_MAPS_DIRECT_PLACE_URL) || "#"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="bg-[#f4ce15] text-[#222124] font-semibold px-4 py-1.5 rounded-full"
-              >
-                Buka Maps Kantah Tangsel
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+      <ManageSourcesModal
+        open={isManageSourcesOpen}
+        domains={customLocalDomains}
+        newDomainInput={newDomainInput}
+        setNewDomainInput={setNewDomainInput}
+        isCrawling={isCrawling}
+        crawlMessage={crawlMessage}
+        onAddDomain={handleAddDomain}
+        onRemoveDomain={handleRemoveDomain}
+        onClose={() => setIsManageSourcesOpen(false)}
+      />
     </div>
   );
 }

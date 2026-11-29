@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@types/three": "^0.187.0",
-    "canvas-confetti": "^1.9.4",
     "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
     "duck-duck-scrape": "^2.2.7",

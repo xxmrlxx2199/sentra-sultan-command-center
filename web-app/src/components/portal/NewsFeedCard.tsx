@@ -1,0 +1,178 @@
+"use client";
+
+import React from "react";
+import {
+  Check,
+  ExternalLink,
+  MessageCircle,
+  RotateCcw,
+  Share2,
+  ThumbsUp,
+  Trash2,
+} from "lucide-react";
+import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import type { NewsItem } from "@/types/news";
+
+interface NewsFeedCardProps {
+  item: NewsItem;
+  canMutate: boolean;
+  onSetStatus: (id: string, status: "active" | "resolved") => void;
+  onDelete: (id: string) => void;
+}
+
+export default function NewsFeedCard({
+  item,
+  canMutate,
+  onSetStatus,
+  onDelete,
+}: NewsFeedCardProps) {
+  const isHigh = item.sentiment === "negatif" && item.severity === "tinggi";
+  const isMed = item.sentiment === "negatif" && item.severity === "sedang";
+  const isLow = item.sentiment === "negatif" && item.severity === "rendah";
+  const isPos = item.sentiment === "positif";
+  const hasMetrics = item.metrics.likes + item.metrics.shares + item.metrics.comments > 0;
+
+  return (
+    <article
+      className={`rounded-xl p-5 transition-all duration-200 border bg-[#29282c]/85 backdrop-blur-md hover:bg-[#2f2e34] ${
+        isHigh
+          ? "border-l-4 border-l-rose-400 border-white/10"
+          : isMed
+            ? "border-l-4 border-l-amber-400 border-white/10"
+            : isLow
+              ? "border-l-4 border-l-yellow-300 border-white/10"
+              : isPos
+                ? "border-l-4 border-l-[#379777] border-white/10"
+                : "border-l-4 border-l-[#8b8f8c] border-white/10"
+      }`}
+    >
+      <div className="flex flex-col md:flex-row items-start justify-between gap-4">
+        <div className="flex-1 space-y-2">
+          <div className="flex items-center flex-wrap gap-2 text-[11px]">
+            <span className="font-medium text-[#f0f2f0]">{item.sourceName}</span>
+            <span className="text-white/20">•</span>
+            <span className="text-[#8b8f8c] font-mono">{item.platform}</span>
+
+            {item.mediaScope === "lokal" && (
+              <span className="px-2 py-0.5 rounded-full border border-white/15 text-[#d4d4dc] font-mono text-[10px]">
+                Lokal Tangsel
+              </span>
+            )}
+            {item.mediaScope === "nasional" && (
+              <span className="px-2 py-0.5 rounded-full border border-white/15 text-[#d4d4dc] font-mono text-[10px]">
+                Nasional
+              </span>
+            )}
+
+            {item.sentiment === "negatif" && (
+              <span
+                className={`px-2 py-0.5 rounded-full font-mono text-[10px] ${
+                  isHigh
+                    ? "bg-rose-500/15 text-rose-300 border border-rose-400/35"
+                    : isMed
+                      ? "bg-amber-500/15 text-amber-300 border border-amber-400/35"
+                      : "bg-yellow-500/15 text-yellow-200 border border-yellow-400/35"
+                }`}
+              >
+                {isHigh ? "Perhatian Tinggi" : isMed ? "Perhatian Sedang" : "Perhatian Rendah"}
+              </span>
+            )}
+            {item.sentiment === "positif" && (
+              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                Positif
+              </span>
+            )}
+            {item.sentiment === "netral" && (
+              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-white/8 text-[#a6a6b0] border border-white/15">
+                Netral
+              </span>
+            )}
+
+            {item.status === "resolved" && (
+              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                SELESAI
+              </span>
+            )}
+
+            <span className="text-white/20">•</span>
+            <span className="text-[#8b8f8c] font-mono text-[10px]">{item.publishedAt}</span>
+          </div>
+
+          <h3 className="text-sm sm:text-base font-medium text-white tracking-tight leading-snug">
+            <a
+              href={sanitizeExternalHttpUrl(item.sourceUrl) || "#"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:underline hover:text-[#f4ce15] inline-flex items-center gap-1.5 transition-colors"
+            >
+              {item.title}
+              <ExternalLink className="w-3.5 h-3.5 text-[#8b8f8c] shrink-0" />
+            </a>
+          </h3>
+
+          <p className="text-xs text-[#b8b8c2] leading-relaxed">{item.summary}</p>
+
+          {item.followUpNote && (
+            <div className="text-xs bg-[#222124]/80 border border-white/10 rounded-lg p-2.5 text-[#d4d4dc] flex items-start gap-2 mt-2">
+              <span className="font-mono text-[#f4ce15] shrink-0 text-[11px]">Rekomendasi:</span>
+              <span>{item.followUpNote}</span>
+            </div>
+          )}
+        </div>
+
+        {(hasMetrics || canMutate) && (
+          <div className="flex md:flex-col items-center md:items-end justify-between w-full md:w-auto gap-3 pt-2 md:pt-0 border-t md:border-t-0 border-white/10">
+            {hasMetrics && (
+              <div className="flex items-center gap-3 text-xs font-mono text-[#8b8f8c]">
+                <div className="flex items-center gap-1" title="Likes">
+                  <ThumbsUp className="w-3 h-3" />
+                  <span>{item.metrics.likes.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center gap-1" title="Shares">
+                  <Share2 className="w-3 h-3" />
+                  <span>{item.metrics.shares.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center gap-1 text-[#d4d4dc]" title="Komentar">
+                  <MessageCircle className="w-3 h-3" />
+                  <span>{item.metrics.comments.toLocaleString()}</span>
+                </div>
+              </div>
+            )}
+
+            {canMutate && (
+              <div className="flex items-center gap-1.5">
+                {item.status === "resolved" ? (
+                  <button
+                    onClick={() => onSetStatus(item.id, "active")}
+                    className="text-xs bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
+                    title="Buka kembali ke Pantauan Aktif"
+                  >
+                    <RotateCcw className="w-3 h-3 text-amber-300" />
+                    <span>Buka Kembali</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => onSetStatus(item.id, "resolved")}
+                    className="text-xs bg-white/8 hover:bg-emerald-500/20 text-[#f0f2f0] border border-white/15 hover:border-emerald-400/40 px-2.5 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1"
+                    title="Tandai Sudah Ditangani"
+                  >
+                    <Check className="w-3 h-3 text-emerald-400" />
+                    <span>Selesai</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => onDelete(item.id)}
+                  className="p-1.5 bg-white/5 hover:bg-rose-500/20 text-[#8b8f8c] hover:text-rose-300 border border-white/12 hover:border-rose-400/40 rounded-full transition-colors cursor-pointer"
+                  title="Hapus"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}

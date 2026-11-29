@@ -1,0 +1,350 @@
+import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import type { NewsItem, SentimentType, SeverityType } from "@/types/news";
+
+export const DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+export const MAX_CUSTOM_DOMAINS = 100;
+
+export const DEFAULT_LOCAL_DOMAINS = [
+  "ratastv.co",
+  "kabarmetro.co",
+  "teropongpost.id",
+  "suaraharian.net",
+  "bantenkini.net",
+  "tangselpos.id",
+  "tangerangnews.com",
+  "palapanews.com",
+  "kabar6.com",
+  "detakbanten.com",
+  "satelitnews.com",
+  "tangseloke.com",
+  "ekbisbanten.com",
+  "pelitanews.id",
+  "merdekanusantara.com",
+  "radarbanten.co.id",
+  "bantennews.co.id",
+  "tangerangonline.id",
+  "tangselxpress.com",
+  "bantenraya.co.id",
+  "serpongupdate.com",
+  "kabartangsel.com",
+  "bidiktangsel.com",
+];
+
+export const LAND_KEYWORDS = [
+  "bpn", "kantah", "kantor pertanahan", "atr/bpn", "atr bpn",
+  "sertifikat", "sertipikat", "shgb", "shm", "ptsl", "warkah", "roya",
+  "mafia tanah", "sengketa tanah", "sengketa lahan", "sengketa rumah", "eksekusi rumah",
+  "tanah wakaf", "wakaf tanah", "seto apriyadi", "pelataran", "perintis", "sisgita",
+  "balik nama", "peralihan hak", "pertanahan", "agraria", "pengukuran tanah",
+  "buku tanah", "arsip tanah", "sertifikat ganda", "sertipikat ganda",
+];
+
+export const TANGSEL_KEYWORDS = [
+  "tangsel", "tangerang selatan", "ciputat", "serpong", "pamulang",
+  "pondok aren", "pondok ranji", "jurang mangu", "cirendeu",
+  "cempaka putih", "cipayung", "jelupang", "situ rompong",
+  "serua", "bukit nusa indah", "benda baru", "pondok benda", "rawa buntu",
+];
+
+export const OUT_OF_SCOPE_MARKERS = [
+  "kementerian atr/bpn", "kementerian atr", "sembilan kepala kantor",
+  "bpn kota depok", "bpn depok", "bpn batam", "kabupaten tangerang",
+  "kota tangerang", "hercules", "grib jaya", "summarecon",
+  "lippo village", "karawaci", "banjarnegara", "cilacap", "buaran bambu",
+];
+
+export const NEGATIVE_KEYWORDS = [
+  "sengketa", "berkas lama", "mandek", "keluhan", "mengeluh", "dikeluhkan",
+  "masalah", "dugaan", "diduga", "tumpang tindih", "mafia tanah", "terhambat",
+  "gugat", "digugat", "gugatan", "menggugat", "demo", "didemo", "geruduk", "digeruduk",
+  "tersangka", "kriminalisasi", "penyerobotan", "maladministrasi", "kejanggalan", "cacat prosedur",
+  "pungli", "calo", "percaloan", "setoran", "setor uang", "pungutan", "suap",
+  "disorot", "dipertanyakan", "berkedok", "main mata", "kecolongan", "sertifikat ganda", "sertipikat ganda",
+  "kecewa", "lambat", "antrean", "belum terima sertifikat", "belum selesai",
+  "belum dimanfaatkan", "tak dimanfaatkan", "pembatalan",
+  "korupsi", "kpk", "pungutan liar", "sengkarut", "tertunda", "disoal",
+  "sidang", "polemik", "ganti rugi", "diperiksa", "sprindik", "tangkap", "ditahan",
+  "buntu", "terasa buntu", "tunda eksekusi", "eksekusi lelang", "desak pn", "ptun", "ulah mafia",
+];
+
+export const NEGATIVE_INCIDENT_TITLE_KEYWORDS = [
+  "digugat", "gugatan", "gugat", "didemo", "demo", "geruduk", "digeruduk",
+  "calo", "percaloan", "pungli", "pungutan liar", "setoran", "setor uang", "pungutan", "suap",
+  "korupsi", "tersangka", "diperiksa", "sprindik", "ditahan", "tangkap", "kecolongan", "main mata",
+  "kejanggalan", "cacat prosedur", "maladministrasi", "keluhan", "mengeluh", "dikeluhkan", "kecewa",
+  "berkas lama", "mandek", "lambat", "buntu", "terasa buntu", "terhambat", "langka",
+  "sengketa", "penyerobotan", "tumpang tindih", "sertifikat ganda", "sertipikat ganda",
+  "disoal", "disorot", "dipertanyakan", "sengkarut", "polemik", "mafia tanah",
+  "dugaan", "diduga", "pembatalan", "ganti rugi", "tunda eksekusi", "eksekusi lelang",
+  "desak pn", "ptun", "ulah mafia", "kriminalisasi",
+];
+
+export const POSITIVE_KEYWORDS = [
+  "percontohan", "best practice", "rujukan nasional", "berbagi pengalaman", "dilirik", "mulai dilirik",
+  "apresiasi", "diapresiasi", "elektronik", "kemudahan", "pelataran",
+  "inovasi", "sukses", "tercapai", "antikorupsi", "anti korupsi", "anti-korupsi",
+  "anti pungli", "anti-pungli", "antipungli", "bebas pungli", "bebas calo", "bebas korupsi",
+  "zero pungli", "zero calo", "tanpa calo", "tanpa perantara", "tak perlu perantara", "tak lagi bergantung perantara", "tidak lagi bergantung perantara",
+  "layanan pertanahan mandiri", "layanan mandiri", "pemohon mandiri", "urus tanah sendiri",
+  "berantas pungli", "berantas calo", "sikat mafia tanah", "basmi mafia tanah",
+  "cegah pungli", "cegah calo", "cegah sengketa", "tuntaskan sengketa", "selesaikan sengketa",
+  "berintegritas", "wbbm", "wbk", "perintis", "sisgita", "cepat", "makin cepat", "berjalan efektif",
+  "kepastian waktu", "pengukuran terjadwal", "sistem fifo", "pangkas", "layanan prioritas",
+  "perkuat", "perkuat komitmen", "perlindungan aset", "isbat wakaf", "budaya antikorupsi",
+  "raih penghargaan", "penghargaan", "anugerah", "juara", "pemenang",
+  "keberhasilan", "berhasil", "jadi inspirasi", "percepat sertifikasi", "percepat", "mempercepat", "percepatan",
+  "atasi mafia tanah", "berantas mafia tanah", "cegah mafia tanah", "ungkap mafia tanah", "pionir",
+  "transparan", "zero tunggakan", "layanan digital", "permudah", "mempermudah", "mudahkan", "memudahkan",
+  "makin mudah", "lebih pasti", "semakin pasti",
+  "tingkatkan layanan", "tingkatkan kualitas", "tingkatkan ekonomi", "peningkatan layanan", "pelayanan prima", "pelayanan terbaik",
+  "lampaui target", "capaian positif", "rampung", "serahkan sertifikat", "serahkan sertipikat",
+  "bagikan sertifikat", "bagikan sertipikat", "bagi-bagi sertifikat", "bagi-bagi sertipikat",
+  "jemput bola", "siap dukung", "dukung penataan", "tak ada biaya",
+  "buka ruang dialog", "sinergi", "bersinergi", "kolaborasi", "luncurkan", "resmikan",
+  "sosialisasi", "edukasi", "komitmen",
+];
+
+export const POSITIVE_PHRASE_REGEX =
+  /\b(?:serahkan|menyerahkan|bagikan|membagikan|bagi-bagi|terima|menerima|terbitkan|menerbitkan|rampungkan|tuntaskan)\s+(?:(?:\d[\d.]*|puluhan|ratusan|ribuan)\s+)?(?:sertifikat|sertipikat|ptsl|wakaf|bmn)\b/i;
+
+export const POSITIVE_MITIGATION_REGEX =
+  /\b(?:(?:bebas|anti|zero|tanpa|tak perlu|tidak perlu|tak lagi bergantung|tidak lagi bergantung|jauh dari|hindari|menghindari|cegah|mencegah|pencegahan|berantas|memberantas|pemberantasan|basmi|membasmi|sikat|menyikat|atasi|mengatasi|perangi|memerangi|lawan|melawan|hapus|menghapus|pangkas|memangkas|tuntas|tuntaskan|menuntaskan|selesaikan|menyelesaikan|tidak ada|tak ada|nihil)(?:[\s-]+(?:dari|praktik|adanya|lewat|melalui|pada))?[\s-]+(?:pungli|pungutan liar|calo|percaloan|perantara|mafia tanah|korupsi|suap|sengketa|antrean|berkas lama|masalah|hambatan)|(?:workshop|sosialisasi|edukasi|deklarasi|pembinaan|budaya|komitmen)[\s-]+(?:integritas[\s-]+(?:dan[\s-]+)?)?(?:anti[\s-]*korupsi|anti[\s-]*pungli|anti[\s-]*calo)(?:[\s-]+kpk)?)/gi;
+
+export const TANGSEL_SCOPE_REGEX =
+  /(^|[^a-z0-9])(tangsel|tangerang selatan|ciputat|serpong|pamulang|pondok aren|pondok ranji|jurang mangu|cirendeu|cempaka putih|cipayung|jelupang|situ rompong|serua|bukit nusa indah|benda baru|pondok benda|rawa buntu)([^a-z0-9]|$)/i;
+
+export const OUT_OF_SCOPE_CRAWLED_REGEX =
+  /(hercules|grib jaya|kementerian atr\/bpn|sembilan kepala kantor|bpn kota depok|bpn depok|bpn batam|kabupaten tangerang|kota tangerang(?! selatan)|summarecon|lippo village|karawaci|banjarnegara|cilacap|buaran bambu|kuasai ilmu royalti|mayat pria di ciputat timur|sertifikat halal|sertifikasi halal|halal gratis|sertifikat vaksin|sertifikat laik|sertifikat kompetensi)/i;
+
+export const POSITIVE_OVERRIDE_REGEX =
+  /(antikorupsi|anti korupsi|anti-korupsi|anti calo|anti pungli|bebas pungli|zero pungli|tanpa perantara|tak perlu perantara|tak lagi bergantung perantara|tidak lagi bergantung perantara|layanan pertanahan mandiri|layanan mandiri|pemohon mandiri|urus tanah sendiri|atasi mafia tanah|berantas mafia tanah|cegah mafia tanah|sikat mafia tanah|basmi.*mafia tanah|raih penghargaan|penghargaan|best practice|rujukan nasional|berbagi pengalaman|dilirik|kepastian waktu|pengukuran terjadwal|wbbm|wbk|perkuat|perlindungan aset|isbat wakaf|keberhasilan|jadi inspirasi|apresiasi|diapresiasi|permudah|mempermudah|mudahkan|makin mudah|makin cepat|berjalan efektif|lebih pasti|semakin pasti|percepat|mempercepat|tingkatkan layanan|tingkatkan ekonomi|pelayanan prima|inovasi layanan|(?:serahkan|menyerahkan|bagikan|bagi-bagi|terima|menerima|terbitkan)\s+(?:(?:\d[\d.]*|puluhan|ratusan|ribuan)\s+)?(?:sertifikat|sertipikat)|siap dukung|dukungan penuh|sinergi|bersinergi|rampung|tuntas|sukses|berhasil|pemenang|juara|transparan|akuntabel|ptsl|wakaf|jemput bola|layanan prioritas|akhir pekan|pelataran|sertifikat elektronik)/i;
+
+export const NEGATIVE_INCIDENT_REGEX =
+  /(digugat|gugat|gugatan|didemo|demo|geruduk|digeruduk|calo|percaloan|pungli|pungutan liar|setoran|setor uang|pungutan|suap|korupsi|jual-beli|tersangka|diperiksa|sprindik|ditahan|tangkap|kecolongan|main mata|kejanggalan|cacat prosedur|maladministrasi|sengketa|penyerobotan|tumpang tindih|sertifikat ganda|sertipikat ganda|keluhan|dikeluhkan|mengeluh|berkas lama|mandek|buntu|terasa buntu|disoal|disorot|dipertanyakan|tunda eksekusi|eksekusi lelang|desak pn|ptun|ganti rugi|terhambat|lambat|kecewa|langka|antrean|mafia tanah|polemik|kriminalisasi)/i;
+
+export function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#160;|&nbsp;/gi, " ")
+    .replace(/&#8211;|&ndash;/gi, "-")
+    .replace(/&#8212;|&mdash;/gi, "—")
+    .replace(/&#8216;|&#8217;/gi, "'")
+    .replace(/&#8220;|&#8221;/gi, '"')
+    .replace(/&#8230;|&hellip;/gi, "...")
+    .replace(/&#(\d+);/g, (_, code) => {
+      const n = Number(code);
+      return Number.isFinite(n) && n >= 32 && n <= 126
+        ? String.fromCharCode(n)
+        : n === 8230
+          ? "..."
+          : n === 8211 || n === 8212
+            ? "-"
+            : " ";
+    });
+}
+
+export function decodeHtmlText(raw: string): string {
+  return decodeHtmlEntities(raw)
+    .replace(/<ol[\s\S]*?<\/ol>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function hasWordMatch(text: string, keywords: string[]): boolean {
+  return keywords.some((kw) => {
+    const pattern = new RegExp(
+      `(^|[^a-z0-9])${escapeRegex(kw.toLowerCase())}(?:kah|lah|nya|pun)?([^a-z0-9]|$)`,
+      "i"
+    );
+    return pattern.test(text);
+  });
+}
+
+export function stripPositiveMitigations(text: string): string {
+  return text.replace(POSITIVE_MITIGATION_REGEX, " ");
+}
+
+/** Klasifikasi sentimen judul-dulu serta tingkat keparahan dan rekomendasi tindak lanjut. */
+export function classifyArticleSentiment(
+  title: string,
+  description = ""
+): {
+  sentiment: SentimentType;
+  severity: SeverityType;
+  followUpNote?: string;
+} {
+  const titleLower = title.toLowerCase();
+  const fullText = `${titleLower} ${description.toLowerCase()}`;
+  const titleForNegCheck = stripPositiveMitigations(titleLower);
+  const fullTextForNegCheck = stripPositiveMitigations(fullText);
+
+  const isPositiveTitle =
+    hasWordMatch(titleLower, POSITIVE_KEYWORDS) || POSITIVE_PHRASE_REGEX.test(titleLower);
+  const isPositiveFull =
+    hasWordMatch(fullText, POSITIVE_KEYWORDS) || POSITIVE_PHRASE_REGEX.test(fullText);
+  const hasNegativeIncidentInTitle = hasWordMatch(
+    titleForNegCheck,
+    NEGATIVE_INCIDENT_TITLE_KEYWORDS
+  );
+  const isNegativeTitle = hasWordMatch(titleForNegCheck, NEGATIVE_KEYWORDS);
+  const isNegativeFull = hasWordMatch(fullTextForNegCheck, NEGATIVE_KEYWORDS);
+
+  if ((isPositiveTitle && !hasNegativeIncidentInTitle) || (isPositiveFull && !isNegativeFull)) {
+    return { sentiment: "positif", severity: "none" };
+  }
+
+  if (isNegativeTitle || (isNegativeFull && !isPositiveTitle)) {
+    if (
+      hasWordMatch(fullTextForNegCheck, [
+        "demo", "didemo", "geruduk", "digeruduk", "situ rompong",
+        "tersangka", "kriminalisasi", "kpk", "korupsi", "sprindik", "eksekusi rumah",
+      ])
+    ) {
+      return {
+        sentiment: "negatif",
+        severity: "tinggi",
+        followUpNote:
+          "🚨 ATENSI KRITIS PIMPINAN: Isu unjuk rasa / sengketa lahan / pemeriksaan penegak hukum terkait pertanahan. Siapkan tim mitigasi sengketa, telusuri kronologi warkat/SHGB, dan koordinasikan klarifikasi resmi bersama pimpinan.",
+      };
+    }
+    if (
+      hasWordMatch(fullTextForNegCheck, [
+        "pungli", "calo", "percaloan", "setoran", "setor uang",
+        "pungutan liar", "suap", "berkedok", "kecolongan", "main mata", "sertifikat ganda",
+      ])
+    ) {
+      return {
+        sentiment: "negatif",
+        severity: "tinggi",
+        followUpNote:
+          "🚨 ATENSI KRITIS PIMPINAN: Dugaan praktik percaloan / pungutan liar / setoran pengurusan sertifikat. Koordinasikan tim pengawasan internal (Kepatuhan Internal), telusuri keterlibatan oknum atau pihak eksternal, dan siapkan rilis klarifikasi resmi.",
+      };
+    }
+    if (
+      hasWordMatch(fullTextForNegCheck, [
+        "gugat", "digugat", "gugatan", "menggugat", "pn tangerang",
+        "ptun", "mafia tanah", "ulah mafia", "tunda eksekusi", "eksekusi lelang",
+        "tumpang tindih", "maladministrasi",
+      ])
+    ) {
+      return {
+        sentiment: "negatif",
+        severity: "tinggi",
+        followUpNote:
+          "Atensi Utama Pimpinan: Koordinasi Seksi Pengendalian & Penanganan Sengketa untuk telaah warkat berkas lama dan penyiapan berkas persidangan.",
+      };
+    }
+    if (
+      hasWordMatch(fullTextForNegCheck, [
+        "berkas lama", "mandek", "belum selesai", "belum terima sertifikat",
+        "buntu", "terasa buntu",
+      ])
+    ) {
+      return {
+        sentiment: "negatif",
+        severity: "tinggi",
+        followUpNote:
+          "Atensi Loket Pelayanan: Lacak nomor berkas pemohon di sistem KKP dan segera hubungi yang bersangkutan dengan update progres.",
+      };
+    }
+    if (
+      hasWordMatch(fullTextForNegCheck, [
+        "antrean", "ombudsman", "sengketa", "penyerobotan",
+        "kejanggalan", "cacat prosedur", "disorot", "dipertanyakan",
+      ])
+    ) {
+      return {
+        sentiment: "negatif",
+        severity: "sedang",
+        followUpNote:
+          "Atensi Ketertiban & Pelayanan: Evaluasi prosedur loket pendaftaran harian serta koordinasikan penelaahan aduan masyarakat.",
+      };
+    }
+    return {
+      sentiment: "negatif",
+      severity: "rendah",
+      followUpNote:
+        "Atensi Humas & Layanan Informasi: Berikan respons edukatif terkait persyaratan layanan dan pantau perkembangan diskusi warganet.",
+    };
+  }
+
+  return { sentiment: "netral", severity: "none" };
+}
+
+/** Sanitasi & validasi lingkup Tangsel untuk item feed berita (crawled vs manual). */
+export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
+  const safeUrl = sanitizeExternalHttpUrl(item?.sourceUrl);
+  if (!safeUrl) return null;
+  if (safeUrl.includes("google.com/search") || safeUrl.includes("youtube.com/results")) {
+    return null;
+  }
+
+  const cleanTitle = decodeHtmlText(item.title || "");
+  const decodedSummary = decodeHtmlText(item.summary || "");
+  const cleanSummary =
+    decodedSummary && !decodedSummary.startsWith("http") ? decodedSummary : cleanTitle;
+  const combined = `${cleanTitle} ${cleanSummary}`.toLowerCase();
+
+  if (item.id.startsWith("crawled-")) {
+    const mentionsTangselExplicitly = /(tangsel|tangerang selatan|situ rompong)/i.test(combined);
+    if (
+      OUT_OF_SCOPE_CRAWLED_REGEX.test(combined) &&
+      (!mentionsTangselExplicitly ||
+        /hercules|sembilan kepala kantor|mayat pria|ilmu royalti/i.test(combined))
+    ) {
+      return null;
+    }
+    if (!TANGSEL_SCOPE_REGEX.test(combined)) {
+      return null;
+    }
+  }
+
+  let sentiment = item.sentiment;
+  let severity = item.severity;
+  let followUpNote = item.followUpNote;
+
+  const cleanTitleLower = stripPositiveMitigations(cleanTitle.toLowerCase());
+  const hasRealNegativeInTitle = NEGATIVE_INCIDENT_REGEX.test(cleanTitleLower);
+  const hasRealPositiveInTitle = POSITIVE_OVERRIDE_REGEX.test(cleanTitle.toLowerCase());
+
+  if (item.id.startsWith("crawled-")) {
+    if (hasRealNegativeInTitle && sentiment === "positif") {
+      sentiment = "negatif";
+      severity = /(digugat|gugat|gugatan|didemo|demo|geruduk|digeruduk|calo|pungli|suap|korupsi|tersangka|sengketa|tunda eksekusi|eksekusi lelang|ptun|main mata|kecolongan)/i.test(
+        cleanTitleLower
+      )
+        ? "tinggi"
+        : "sedang";
+    } else if (
+      (sentiment === "negatif" || sentiment === "netral") &&
+      hasRealPositiveInTitle &&
+      !hasRealNegativeInTitle
+    ) {
+      sentiment = "positif";
+      severity = "none";
+      followUpNote = undefined;
+    }
+  }
+
+  return {
+    ...item,
+    title: cleanTitle,
+    summary: cleanSummary.length > 240 ? cleanSummary.slice(0, 240) + "..." : cleanSummary,
+    sourceUrl: safeUrl,
+    sentiment,
+    severity,
+    followUpNote,
+    metrics: item.id.startsWith("crawled-")
+      ? { likes: 0, shares: 0, comments: 0 }
+      : item.metrics,
+  };
+}

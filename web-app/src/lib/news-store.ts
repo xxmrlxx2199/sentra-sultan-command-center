@@ -1,4 +1,9 @@
 import { getKvJson, queryDb, setKvJson, withDbTransaction } from "@/lib/db";
+import {
+  DEFAULT_LOCAL_DOMAINS,
+  DOMAIN_REGEX,
+  MAX_CUSTOM_DOMAINS,
+} from "@/lib/news-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import {
   INITIAL_NEWS_DATA,
@@ -9,34 +14,7 @@ import {
   type SeverityType,
 } from "@/types/news";
 
-export const DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
-export const MAX_CUSTOM_DOMAINS = 100;
-
-export const DEFAULT_LOCAL_DOMAINS = [
-  "ratastv.co",
-  "kabarmetro.co",
-  "teropongpost.id",
-  "suaraharian.net",
-  "bantenkini.net",
-  "tangselpos.id",
-  "tangerangnews.com",
-  "palapanews.com",
-  "kabar6.com",
-  "detakbanten.com",
-  "satelitnews.com",
-  "tangseloke.com",
-  "ekbisbanten.com",
-  "pelitanews.id",
-  "merdekanusantara.com",
-  "radarbanten.co.id",
-  "bantennews.co.id",
-  "tangerangonline.id",
-  "tangselxpress.com",
-  "bantenraya.co.id",
-  "serpongupdate.com",
-  "kabartangsel.com",
-  "bidiktangsel.com",
-];
+export { DEFAULT_LOCAL_DOMAINS, DOMAIN_REGEX, MAX_CUSTOM_DOMAINS };
 
 interface NewsRow {
   id: string;
