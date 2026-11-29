@@ -19,6 +19,7 @@ web-app/.storage_repost
 web-app/.storage_accounts
 web-app/.storage_social
 data
+.github
 docker-compose.yml
 web-app/Dockerfile
 web-app/.dockerignore

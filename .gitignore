@@ -24,6 +24,10 @@ web-app/.storage_social/
 !.env.example
 web-app/.env*
 !web-app/.env.example
+*.pem
+*.key
+*.p12
+*.tar.gz
 
 # Logs
 *.log
