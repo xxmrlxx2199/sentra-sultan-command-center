@@ -908,6 +908,24 @@ async function fetchLiveFacebookState(
   }
 }
 
+const OTHER_CHANNELS_CACHE_TTL_MS = 60 * 1000;
+
+interface OtherChannelsResponsePayload {
+  success: true;
+  threads: LiveChannelState;
+  facebook: LiveChannelState;
+  trackedPosts: TrackedSocialPost[];
+  serverlessEnvironment: boolean;
+}
+
+let cachedOtherPayload: OtherChannelsResponsePayload | null = null;
+let cachedOtherAt = 0;
+
+function invalidateOtherChannelsCache() {
+  cachedOtherPayload = null;
+  cachedOtherAt = 0;
+}
+
 export async function GET(req: NextRequest) {
   const rl = await checkRateLimitAsync("social-other-get", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
@@ -918,6 +936,13 @@ export async function GET(req: NextRequest) {
     allowedRoles: ["admin", "operator", "viewer"],
   });
   if (!auth.ok) return auth.response;
+
+  const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
+  if (!forceRefresh && cachedOtherPayload && Date.now() - cachedOtherAt < OTHER_CHANNELS_CACHE_TTL_MS) {
+    return NextResponse.json(cachedOtherPayload, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
 
   const runtimeCfg = await loadOtherChannelsConfig();
   const rawThreadsToken =
@@ -930,8 +955,6 @@ export async function GET(req: NextRequest) {
     runtimeCfg?.fbPageToken || process.env.FB_PAGE_ACCESS_TOKEN?.trim() || "";
   const fbPageId =
     runtimeCfg?.fbPageId || process.env.FB_PAGE_ID?.trim() || "";
-
-  const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
 
   const [threadsState, facebookState] = await Promise.all([
     fetchLiveThreadsState(
@@ -951,17 +974,19 @@ export async function GET(req: NextRequest) {
   }
 
   const trackedPosts = await loadTrackedSocialPosts(getSeededTrackedPosts());
+  const payload: OtherChannelsResponsePayload = {
+    success: true,
+    threads: threadsState,
+    facebook: facebookState,
+    trackedPosts,
+    serverlessEnvironment: process.env.VERCEL === "1",
+  };
+  cachedOtherPayload = payload;
+  cachedOtherAt = Date.now();
 
-  return NextResponse.json(
-    {
-      success: true,
-      threads: threadsState,
-      facebook: facebookState,
-      trackedPosts,
-      serverlessEnvironment: process.env.VERCEL === "1",
-    },
-    { headers: { "Cache-Control": "private, no-store" } }
-  );
+  return NextResponse.json(payload, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -999,6 +1024,7 @@ export async function POST(req: NextRequest) {
         const rawUrl = typeof body.profileUrl === "string" ? body.profileUrl.trim() : "";
         if (!rawUrl) {
           await updateOtherChannelsConfig({ clearFbProfileUrl: true });
+          invalidateOtherChannelsCache();
           return NextResponse.json(
             {
               success: true,
@@ -1031,6 +1057,7 @@ export async function POST(req: NextRequest) {
           );
         }
         await updateOtherChannelsConfig({ fbProfileUrl: safeUrl });
+        invalidateOtherChannelsCache();
         return NextResponse.json(
           {
             success: true,
@@ -1042,6 +1069,7 @@ export async function POST(req: NextRequest) {
 
       if (action === "clear_threads_token") {
         cachedThreadsSearch = null;
+        invalidateOtherChannelsCache();
         await updateOtherChannelsConfig({ clearThreads: true });
         return NextResponse.json(
           { success: true, message: "Token Threads runtime dihapus." },
@@ -1075,6 +1103,7 @@ export async function POST(req: NextRequest) {
             { status: 400, headers: noStoreHeaders }
           );
         }
+        invalidateOtherChannelsCache();
         return NextResponse.json(
           {
             success: true,
@@ -1087,6 +1116,7 @@ export async function POST(req: NextRequest) {
       }
       if (action === "clear_fb_token") {
         await updateOtherChannelsConfig({ clearFb: true });
+        invalidateOtherChannelsCache();
         return NextResponse.json(
           { success: true, message: "Token Facebook Page runtime dihapus." },
           { headers: noStoreHeaders }
@@ -1112,6 +1142,7 @@ export async function POST(req: NextRequest) {
           threadsToken: token,
           threadsRefreshedAt: new Date().toISOString(),
         });
+        invalidateOtherChannelsCache();
         return NextResponse.json(
           {
             success: true,
@@ -1151,6 +1182,7 @@ export async function POST(req: NextRequest) {
           fbPageToken: token,
           fbPageId: resolvedPageId || undefined,
         });
+        invalidateOtherChannelsCache();
         return NextResponse.json(
           {
             success: true,
@@ -1316,6 +1348,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      invalidateOtherChannelsCache();
       return NextResponse.json({
         success: true,
         postId: createdPostId,
@@ -1405,6 +1438,7 @@ export async function POST(req: NextRequest) {
       };
 
       const items = await addTrackedSocialPost(entry, getSeededTrackedPosts());
+      invalidateOtherChannelsCache();
       return NextResponse.json({
         success: true,
         message: oembed
@@ -1424,6 +1458,7 @@ export async function POST(req: NextRequest) {
       if (!res.deleted) {
         return NextResponse.json({ success: false, error: "Item pantauan tidak ditemukan." }, { status: 404 });
       }
+      invalidateOtherChannelsCache();
       return NextResponse.json({
         success: true,
         message: "Item pantauan dihapus.",
