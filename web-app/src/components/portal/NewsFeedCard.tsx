@@ -11,12 +11,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
-import type { NewsItem } from "@/types/news";
+import { classifyNewsKaswil, KASWIL_DEFINITIONS } from "@/lib/kaswil-classification";
+import type { KaswilOverrideValue, NewsItem } from "@/types/news";
 
 interface NewsFeedCardProps {
   item: NewsItem;
   canMutate: boolean;
   onSetStatus: (id: string, status: "active" | "resolved") => void;
+  onSetKaswil?: (id: string, kaswilOverride: KaswilOverrideValue | "auto") => void;
   onDelete: (id: string) => void;
 }
 
@@ -24,6 +26,7 @@ export default function NewsFeedCard({
   item,
   canMutate,
   onSetStatus,
+  onSetKaswil,
   onDelete,
 }: NewsFeedCardProps) {
   const isHigh = item.sentiment === "negatif" && item.severity === "tinggi";
@@ -31,6 +34,16 @@ export default function NewsFeedCard({
   const isLow = item.sentiment === "negatif" && item.severity === "rendah";
   const isPos = item.sentiment === "positif";
   const hasMetrics = item.metrics.likes + item.metrics.shares + item.metrics.comments > 0;
+  const kaswilInfo = classifyNewsKaswil(item);
+  const kaswilTooltip =
+    kaswilInfo.matchedLocations.length > 0
+      ? [
+          `Wilayah terdeteksi: ${kaswilInfo.matchedLocations.map((m) => m.label).join(", ")}`,
+          kaswilInfo.ambiguousNote,
+        ]
+          .filter(Boolean)
+          .join(" • ")
+      : kaswilInfo.ambiguousNote || "Isu tingkat Kota Tangerang Selatan / Lintas Kaswil";
 
   return (
     <article
@@ -61,6 +74,45 @@ export default function NewsFeedCard({
             {item.mediaScope === "nasional" && (
               <span className="px-2 py-0.5 rounded-full border border-white/15 text-[#d4d4dc] font-mono text-[10px]">
                 Nasional
+              </span>
+            )}
+
+            {canMutate && onSetKaswil ? (
+              <select
+                value={item.kaswilOverride || "auto"}
+                onChange={(e) =>
+                  onSetKaswil(item.id, e.target.value as KaswilOverrideValue | "auto")
+                }
+                title={kaswilTooltip}
+                aria-label={`Ubah wilayah Kaswil untuk ${item.title}`}
+                className={`px-2 py-0.5 rounded-full font-mono text-[10px] border outline-none cursor-pointer transition-colors ${
+                  kaswilInfo.isGeneralCity
+                    ? "bg-[#222124] text-[#b8b8c2] border-white/15 hover:border-white/35"
+                    : "bg-sky-500/15 text-sky-200 border-sky-400/35 hover:border-sky-300"
+                }`}
+              >
+                <option value="auto" className="bg-[#222124] text-white">
+                  {item.kaswilOverride ? "Kembalikan ke Otomatis" : `${kaswilInfo.badgeLabel} (Otomatis)`}
+                </option>
+                {KASWIL_DEFINITIONS.map((def) => (
+                  <option key={def.id} value={String(def.id)} className="bg-[#222124] text-white">
+                    {def.code} — {def.shortLabel}
+                  </option>
+                ))}
+                <option value="umum" className="bg-[#222124] text-white">
+                  Umum / Kota Tangsel
+                </option>
+              </select>
+            ) : (
+              <span
+                title={kaswilTooltip}
+                className={`px-2 py-0.5 rounded-full font-mono text-[10px] border ${
+                  kaswilInfo.isGeneralCity
+                    ? "bg-white/5 text-[#b8b8c2] border-white/12"
+                    : "bg-sky-500/15 text-sky-200 border-sky-400/35"
+                }`}
+              >
+                {kaswilInfo.badgeLabel}
               </span>
             )}
 

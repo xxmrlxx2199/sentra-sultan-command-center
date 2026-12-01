@@ -27,6 +27,7 @@ import {
   TANGSEL_KEYWORDS,
 } from "@/lib/news-classification";
 import { readBoundedText, safeFetchExternalHttp } from "@/lib/net-security";
+import { enrichNewsItemsLocationFromBody } from "@/lib/article-location-enrichment";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatWibDateTime as formatWibDate } from "@/lib/wib-time";
@@ -97,7 +98,7 @@ interface RawCandidate {
   crawlerOrigin: "google_news" | "direct_rss" | "bing_news" | "html_probe" | "duckduckgo";
 }
 
-const MIN_DATE = new Date("2024-01-01T00:00:00Z");
+const MIN_DATE = new Date("2026-01-01T00:00:00+07:00");
 
 const BROWSER_HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -377,6 +378,7 @@ export async function POST(req: NextRequest) {
       { query: '"Kantah Tangsel" Ombudsman OR "SP4N LAPOR" OR maladministrasi', defaultScope: "lokal" },
       { query: '"BPN Tangsel" keluhan OR berkas OR lambat OR antrean OR calo', defaultScope: "lokal" },
       { query: '"BPN Tangerang Selatan" sengketa OR mafia OR demo OR "unjuk rasa"', defaultScope: "lokal" },
+      { query: '("BPN Tangsel" OR "Kantah Tangsel") (Serpong OR "Serpong Utara" OR "Pondok Aren" OR Pamulang OR Ciputat OR "Ciputat Timur" OR Setu)', defaultScope: "lokal" },
       { query: '(demo OR "unjuk rasa") ("BPN Tangsel" OR "Kantah Tangsel" OR "Kantor Pertanahan Kota Tangerang Selatan")', defaultScope: "lokal" },
       { query: 'site:satelitnews.com "BPN Tangsel" OR "Kantah Tangsel" OR "Situ Rompong"', defaultScope: "lokal" },
       { query: 'site:tangselpos.id "BPN Tangsel" OR "Kantah Tangsel" OR "Situ Rompong" OR ("Tangerang Selatan" (BPN OR Kantah OR sertifikat OR sengketa))', defaultScope: "lokal" },
@@ -424,7 +426,10 @@ export async function POST(req: NextRequest) {
         googleQueries,
         6,
         async (qObj) => {
-          const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(qObj.query)}&hl=id&gl=ID&ceid=ID:id`;
+          const scopedQuery = qObj.query.includes("when:")
+            ? qObj.query
+            : `${qObj.query} after:2025-12-31`;
+          const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(scopedQuery)}&hl=id&gl=ID&ceid=ID:id`;
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 5500);
           try {
@@ -1210,7 +1215,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const uniqueArticles = dedupeAndSortNewsItems(allArticles);
+    const uniqueArticles = await enrichNewsItemsLocationFromBody(
+      dedupeAndSortNewsItems(allArticles),
+      15
+    );
 
     if (hasDatabaseConfig() && uniqueArticles.length > 0) {
       await upsertCrawledNewsItems(uniqueArticles);

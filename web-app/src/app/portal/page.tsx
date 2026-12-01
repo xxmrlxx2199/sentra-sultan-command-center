@@ -6,11 +6,22 @@ import dynamic from "next/dynamic";
 import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
-import { sanitizeCsvCell, sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import {
   DEFAULT_LOCAL_DOMAINS as DEFAULT_LOCAL_PORTALS,
   sanitizeNewsFeedItem,
 } from "@/lib/news-classification";
+import {
+  KASWIL_DEFINITIONS,
+  type KaswilFilterValue,
+  classifyNewsKaswil,
+  matchesKaswilFilter,
+} from "@/lib/kaswil-classification";
+import {
+  generatePortalExcelBytes,
+  type PortalReportMeta,
+} from "@/lib/portal-report-export";
+import PortalPrintReport from "@/components/portal/PortalPrintReport";
 import {
   formatWibClockLabel,
   formatWibDateKey,
@@ -48,10 +59,13 @@ import {
   ArrowUpRight,
   ChevronRight,
   SlidersHorizontal,
-  Star
+  Star,
+  MapPin,
+  Printer
 } from "lucide-react";
 import {
   NewsItem,
+  KaswilOverrideValue,
   PlatformType,
   GOOGLE_REVIEWS_BINTANG_SATU,
   GOOGLE_MAPS_DIRECT_PLACE_URL
@@ -103,6 +117,7 @@ export default function PortalWebPage() {
   const [sentimentFilter, setSentimentFilter] = useState<string>("all");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [scopeFilter, setScopeFilter] = useState<string>("all");
+  const [kaswilFilter, setKaswilFilter] = useState<KaswilFilterValue>("all");
   const [monthFilter, setMonthFilter] = useState<string>("current");
   const [currentMonthKey, setCurrentMonthKey] = useState<string>("");
   const [sortMode, setSortMode] = useState<"priority" | "latest">("priority");
@@ -137,7 +152,8 @@ export default function PortalWebPage() {
     likes: 0,
     shares: 0,
     comments: 0,
-    followUpNote: ""
+    followUpNote: "",
+    kaswilOverride: "auto"
   });
 
   // Clear any transient login handoff marker on mount
@@ -250,7 +266,7 @@ export default function PortalWebPage() {
     const source = statusView === "resolved" ? resolvedNews : activeNews;
     for (const item of source) {
       const ym = extractMonthKey(item.publishedAt);
-      if (ym) set.add(ym);
+      if (ym && ym >= "2026-01") set.add(ym);
     }
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [activeNews, resolvedNews, statusView, currentMonthKey]);
@@ -271,6 +287,30 @@ export default function PortalWebPage() {
     }
     return source.filter((item) => extractMonthKey(item.publishedAt) === effectiveMonthKey);
   }, [activeNews, resolvedNews, statusView, monthFilter, effectiveMonthKey]);
+
+  const kaswilCounts = useMemo(() => {
+    const counts: Record<KaswilFilterValue, number> = {
+      all: monthScopedNews.length,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0,
+      "6": 0,
+      umum: 0,
+    };
+    for (const item of monthScopedNews) {
+      const c = classifyNewsKaswil(item);
+      if (c.isGeneralCity) {
+        counts.umum += 1;
+      } else {
+        for (const k of c.kaswils) {
+          counts[String(k) as "1" | "2" | "3" | "4" | "5" | "6"] += 1;
+        }
+      }
+    }
+    return counts;
+  }, [monthScopedNews]);
 
   const sortedAndFilteredNews = useMemo(() => {
     return [...monthScopedNews]
@@ -295,7 +335,9 @@ export default function PortalWebPage() {
           severityFilter === "all" || item.severity === severityFilter;
         const matchesScope =
           scopeFilter === "all" || (item.mediaScope || (item.platform === "Portal Berita" ? "lokal" : "sosmed")) === scopeFilter;
-        return matchesSearch && matchesSentiment && matchesSeverity && matchesScope;
+        const matchesKaswil =
+          kaswilFilter === "all" || matchesKaswilFilter(classifyNewsKaswil(item), kaswilFilter);
+        return matchesSearch && matchesSentiment && matchesSeverity && matchesScope && matchesKaswil;
       })
       .sort((a, b) => {
         if (sortMode === "priority") {
@@ -322,7 +364,7 @@ export default function PortalWebPage() {
           (a.metrics.comments + a.metrics.shares + a.metrics.likes)
         );
       });
-  }, [monthScopedNews, searchTerm, sentimentFilter, severityFilter, scopeFilter, sortMode, selectedBentoCategory]);
+  }, [monthScopedNews, searchTerm, sentimentFilter, severityFilter, scopeFilter, kaswilFilter, sortMode, selectedBentoCategory]);
 
   const highPriorityItems = useMemo(() => {
     return activeMonthScopedNews.filter(
@@ -377,6 +419,41 @@ export default function PortalWebPage() {
       }
     } catch {
       setCrawlMessage("Gagal memperbarui status isu di server.");
+    }
+  };
+
+  const handleSetItemKaswil = async (
+    id: string,
+    kaswilOverride: KaswilOverrideValue | "auto"
+  ) => {
+    if (!canMutate) return;
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_kaswil", id, kaswilOverride })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        items?: NewsItem[];
+      };
+      if (res.ok && json.success && Array.isArray(json.items)) {
+        setNewsList(
+          json.items
+            .map((item) => sanitizeNewsFeedItem(item))
+            .filter((item): item is NewsItem => item !== null)
+        );
+        setCrawlMessage(
+          kaswilOverride === "auto"
+            ? "Wilayah Kaswil dikembalikan ke deteksi otomatis."
+            : kaswilOverride === "umum"
+            ? "Berita dipindahkan ke Umum / Kota Tangsel."
+            : `Berita dipindahkan ke Kaswil ${kaswilOverride}.`
+        );
+        setTimeout(() => setCrawlMessage(""), 3500);
+      }
+    } catch {
+      setCrawlMessage("Gagal memperbarui wilayah Kaswil di server.");
     }
   };
 
@@ -652,7 +729,11 @@ export default function PortalWebPage() {
           likes: Number(formData.likes) || 0,
           shares: Number(formData.shares) || 0,
           comments: Number(formData.comments) || 0,
-          followUpNote: formData.followUpNote.trim()
+          followUpNote: formData.followUpNote.trim(),
+          kaswilOverride:
+            formData.kaswilOverride && formData.kaswilOverride !== "auto"
+              ? formData.kaswilOverride
+              : undefined
         })
       });
       const json = (await res.json().catch(() => ({}))) as {
@@ -681,6 +762,7 @@ export default function PortalWebPage() {
       setSentimentFilter("all");
       setSeverityFilter("all");
       setScopeFilter("all");
+      setKaswilFilter("all");
       setSearchTerm("");
       setSortMode("latest");
 
@@ -700,7 +782,8 @@ export default function PortalWebPage() {
         likes: 0,
         shares: 0,
         comments: 0,
-        followUpNote: ""
+        followUpNote: "",
+        kaswilOverride: "auto"
       });
     } catch {
       alert("Gagal terhubung ke server saat menyimpan berita manual.");
@@ -728,7 +811,8 @@ export default function PortalWebPage() {
     if (highPriorityItems.length > 0) {
       text += `🚨 *ATENSI KHUSUS / TINDAK LANJUT SEGERA:*\n`;
       highPriorityItems.forEach((item, idx) => {
-        text += `${idx + 1}. *${item.title}*\n`;
+        const kw = classifyNewsKaswil(item);
+        text += `${idx + 1}. [${kw.badgeLabel}] *${item.title}*\n`;
         text += `   - Sumber: ${item.sourceName} (${item.platform})\n`;
         if (item.metrics.likes + item.metrics.shares + item.metrics.comments > 0) {
           text += `   - Interaksi: ${item.metrics.likes.toLocaleString()} Like | ${item.metrics.comments.toLocaleString()} Komentar\n`;
@@ -752,36 +836,100 @@ export default function PortalWebPage() {
     setTimeout(() => setCopiedWA(false), 2500);
   };
 
-  const handleExportCSV = () => {
-    const headers = ["ID", "Judul", "Sumber", "Platform", "Lingkup", "Sentimen", "Tingkat Keparahan", "Likes", "Shares", "Comments", "Waktu Publikasi", "Rekomendasi"];
-    const rows = newsList.map((n) => [
-      sanitizeCsvCell(n.id),
-      sanitizeCsvCell(n.title),
-      sanitizeCsvCell(n.sourceName),
-      sanitizeCsvCell(n.platform),
-      sanitizeCsvCell(n.mediaScope || "lokal"),
-      sanitizeCsvCell(n.sentiment),
-      sanitizeCsvCell(n.severity),
-      n.metrics.likes,
-      n.metrics.shares,
-      n.metrics.comments,
-      sanitizeCsvCell(n.publishedAt),
-      sanitizeCsvCell(n.followUpNote || "")
-    ]);
-    const csvString = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const blob = new Blob(["\ufeff" + csvString], { type: "text/csv;charset=utf-8;" });
+  const reportMeta = useMemo<PortalReportMeta>(() => {
+    const kaswilLabel =
+      kaswilFilter === "all"
+        ? "Semua Wilayah (Kaswil 1–6 & Kota)"
+        : kaswilFilter === "umum"
+          ? "Kota Tangsel / Umum (Lintas Kaswil)"
+          : `Kaswil ${kaswilFilter} — ${KASWIL_DEFINITIONS.find((d) => String(d.id) === kaswilFilter)?.shortLabel || ""}`;
+    const scopeLabel =
+      scopeFilter === "all"
+        ? "Semua Kanal"
+        : scopeFilter === "lokal"
+          ? "Lokal Tangsel"
+          : scopeFilter === "nasional"
+            ? "Nasional"
+            : "Sosmed";
+    const statusLabel = statusView === "resolved" ? "Arsip Selesai" : "Pantauan Aktif";
+    return {
+      periodLabel: activePeriodLabel,
+      kaswilLabel,
+      scopeLabel,
+      statusLabel,
+      generatedAtLabel: todayString || "Hari Ini",
+    };
+  }, [kaswilFilter, scopeFilter, statusView, activePeriodLabel, todayString]);
+
+  const reportItems = useMemo(() => {
+    return [...monthScopedNews]
+      .filter((item) => {
+        if (selectedBentoCategory === "neg-high") {
+          if (!(item.sentiment === "negatif" && item.severity === "tinggi")) return false;
+        } else if (selectedBentoCategory === "neg-med-low") {
+          if (!(item.sentiment === "negatif" && (item.severity === "sedang" || item.severity === "rendah"))) return false;
+        } else if (selectedBentoCategory === "positif") {
+          if (item.sentiment !== "positif") return false;
+        } else if (selectedBentoCategory === "netral") {
+          if (item.sentiment !== "netral") return false;
+        }
+
+        const matchesSearch =
+          item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          item.summary.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          item.sourceName.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesSentiment =
+          sentimentFilter === "all" || item.sentiment === sentimentFilter;
+        const matchesSeverity =
+          severityFilter === "all" || item.severity === severityFilter;
+        const matchesScope =
+          scopeFilter === "all" ||
+          (item.mediaScope || (item.platform === "Portal Berita" ? "lokal" : "sosmed")) === scopeFilter;
+        const matchesKaswil =
+          kaswilFilter === "all" || matchesKaswilFilter(classifyNewsKaswil(item), kaswilFilter);
+        return matchesSearch && matchesSentiment && matchesSeverity && matchesScope && matchesKaswil;
+      })
+      .sort((a, b) => parseDateToMs(b.publishedAt) - parseDateToMs(a.publishedAt));
+  }, [
+    monthScopedNews,
+    selectedBentoCategory,
+    searchTerm,
+    sentimentFilter,
+    severityFilter,
+    scopeFilter,
+    kaswilFilter,
+  ]);
+
+  const handleExportExcel = () => {
+    const bytes = generatePortalExcelBytes(reportItems, {
+      ...reportMeta,
+      generatedAtLabel: todayString || formatWibLongDate(),
+    });
+    const copy = new Uint8Array(bytes.length);
+    copy.set(bytes);
+    const blob = new Blob([copy.buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", objectUrl);
-    link.setAttribute("download", `Rekap_Media_Kantah_Tangsel_${formatWibDateKey()}.csv`);
+    link.setAttribute("download", `Rekap_Media_Kantah_Tangsel_${formatWibDateKey()}.xlsx`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(objectUrl);
   };
 
+  const handlePrintPdfReport = () => {
+    setIsReportModalOpen(false);
+    window.setTimeout(() => {
+      window.print();
+    }, 60);
+  };
+
   return (
-    <div className="min-h-screen bg-[#222124] text-[#f0f2f0] font-sans antialiased selection:bg-[#f0f2f0] selection:text-[#222124]">
+    <div className="min-h-screen bg-[#222124] text-[#f0f2f0] font-sans antialiased selection:bg-[#f0f2f0] selection:text-[#222124] print:bg-white print:text-slate-900">
+      <div className="print:hidden">
       <StardustCursor />
 
       {/* =====================================================================
@@ -871,12 +1019,21 @@ export default function PortalWebPage() {
                 </button>
 
                 <button
-                  onClick={handleExportCSV}
-                  title="Unduh Rekap Excel / CSV"
+                  onClick={handleExportExcel}
+                  title="Unduh Rekap Excel (.xlsx) berisi jumlah total per sentimen, per Kaswil, & link berita"
                   className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white px-3 py-1.5 rounded-full transition-colors cursor-pointer"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#8b8f8c]" />
-                  <span>CSV</span>
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Excel</span>
+                </button>
+
+                <button
+                  onClick={handlePrintPdfReport}
+                  title="Cetak atau simpan Laporan PDF resmi untuk pimpinan (berisi total sentimen & link berita)"
+                  className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-sky-300" />
+                  <span>PDF</span>
                 </button>
 
                 {canMutate && (
@@ -1263,6 +1420,104 @@ export default function PortalWebPage() {
               </div>
             </section>
 
+            {/* 3B. SARINGAN WILAYAH PER KASI WILAYAH (KASWIL 1-6) */}
+            <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center flex-wrap gap-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[10px] text-sky-200 font-mono uppercase px-2 py-1">
+                  <MapPin className="w-3 h-3 text-sky-300" />
+                  Kasi Wilayah:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKaswilFilter("all");
+                    if (selectedBentoCategory === "closed") {
+                      setSelectedBentoCategory("all");
+                    }
+                  }}
+                  className={`text-xs px-2.5 py-1 rounded-full transition-all cursor-pointer border ${
+                    kaswilFilter === "all"
+                      ? "bg-[#f0f2f0] text-[#222124] border-[#f0f2f0] font-medium"
+                      : "bg-[#222124] text-[#b8b8c2] border-white/10 hover:text-white"
+                  }`}
+                >
+                  Semua Wilayah ({kaswilCounts.all})
+                </button>
+                {KASWIL_DEFINITIONS.map((def) => {
+                  const key = String(def.id) as KaswilFilterValue;
+                  const active = kaswilFilter === key;
+                  const count = kaswilCounts[key];
+                  return (
+                    <button
+                      key={def.id}
+                      type="button"
+                      title={`${def.code}: ${def.kecamatans.join(", ")} — Kel: ${def.kelurahans.join(", ")}`}
+                      onClick={() => {
+                        setKaswilFilter(key);
+                        if (selectedBentoCategory === "closed") {
+                          setSelectedBentoCategory("all");
+                        }
+                      }}
+                      className={`text-xs px-2.5 py-1 rounded-full transition-all cursor-pointer border ${
+                        active
+                          ? "bg-sky-500 text-white border-sky-400 font-medium"
+                          : "bg-[#222124] text-[#c4c8d0] border-white/10 hover:border-sky-400/40 hover:text-white"
+                      }`}
+                    >
+                      {def.code} ({count})
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  title="Berita umum tingkat Kota Tangsel / Lintas Kaswil tanpa penyebutan kelurahan/kecamatan spesifik"
+                  onClick={() => {
+                    setKaswilFilter("umum");
+                    if (selectedBentoCategory === "closed") {
+                      setSelectedBentoCategory("all");
+                    }
+                  }}
+                  className={`text-xs px-2.5 py-1 rounded-full transition-all cursor-pointer border ${
+                    kaswilFilter === "umum"
+                      ? "bg-[#f0f2f0] text-[#222124] border-[#f0f2f0] font-medium"
+                      : "bg-[#222124] text-[#b8b8c2] border-white/10 hover:text-white"
+                  }`}
+                >
+                  Kota / Umum ({kaswilCounts.umum})
+                </button>
+              </div>
+
+              {kaswilFilter !== "all" && (
+                <div className="text-[11px] text-[#b8bcc4] bg-[#222124]/80 border border-white/10 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {kaswilFilter === "umum" ? (
+                      <>
+                        <strong className="text-white">Umum / Kota Tangerang Selatan:</strong> Berita kebijakan kantor, program ATR/BPN, dan liputan lintas Kaswil tanpa menyebut kelurahan spesifik.
+                      </>
+                    ) : (
+                      (() => {
+                        const activeDef = KASWIL_DEFINITIONS.find((d) => String(d.id) === kaswilFilter);
+                        if (!activeDef) return null;
+                        return (
+                          <>
+                            <strong className="text-sky-200">{activeDef.code}</strong> ({activeDef.kecamatans.join(" • ")}):{" "}
+                            <span className="text-[#d4d4dc]">{activeDef.kelurahans.join(", ")}</span>
+                          </>
+                        );
+                      })()
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setKaswilFilter("all")}
+                    className="text-[11px] font-mono text-sky-300 hover:underline cursor-pointer shrink-0"
+                  >
+                    Reset Wilayah
+                  </button>
+                </div>
+              )}
+            </section>
+
             {/* 4. NEWS FEED LIST / GOOGLE REVIEW INLINE PANEL */}
             <section className="space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8b8f8c] px-1">
@@ -1409,6 +1664,7 @@ export default function PortalWebPage() {
                     item={item}
                     canMutate={canMutate}
                     onSetStatus={handleSetItemStatus}
+                    onSetKaswil={handleSetItemKaswil}
                     onDelete={handleDeleteItem}
                   />
                 ))
@@ -1430,6 +1686,7 @@ export default function PortalWebPage() {
         waBriefText={waBriefText}
         copiedWA={copiedWA}
         onCopy={handleCopyWA}
+        onPrintPdf={handlePrintPdfReport}
         onClose={() => setIsReportModalOpen(false)}
       />
 
@@ -1487,6 +1744,9 @@ export default function PortalWebPage() {
           </div>
         </div>
       )}
+      </div>
+
+      <PortalPrintReport items={reportItems} meta={reportMeta} />
     </div>
   );
 }

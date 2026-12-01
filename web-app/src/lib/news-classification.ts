@@ -1,8 +1,16 @@
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { normalizeKaswilOverride } from "@/lib/kaswil-classification";
 import type { NewsItem, SentimentType, SeverityType } from "@/types/news";
 
 export const DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 export const MAX_CUSTOM_DOMAINS = 100;
+export const MIN_NEWS_PUBLISHED_DATE_WIB = "2026-01-01";
+
+export function isNewsPublishedInAllowedRange(publishedAt: string): boolean {
+  const datePart = (publishedAt || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return false;
+  return datePart >= MIN_NEWS_PUBLISHED_DATE_WIB;
+}
 
 export const DEFAULT_LOCAL_DOMAINS = [
   "ratastv.co",
@@ -288,6 +296,9 @@ export function classifyArticleSentiment(
 
 /** Sanitasi & validasi lingkup Tangsel untuk item feed berita (crawled vs manual). */
 export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
+  if (!isNewsPublishedInAllowedRange(item?.publishedAt || "")) {
+    return null;
+  }
   const safeUrl = sanitizeExternalHttpUrl(item?.sourceUrl);
   if (!safeUrl) return null;
   if (safeUrl.includes("google.com/search") || safeUrl.includes("youtube.com/results")) {
@@ -341,6 +352,8 @@ export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
     }
   }
 
+  const validOverride = normalizeKaswilOverride(item.kaswilOverride) || undefined;
+
   return {
     ...item,
     title: cleanTitle,
@@ -349,6 +362,7 @@ export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
     sentiment,
     severity,
     followUpNote,
+    kaswilOverride: validOverride,
     metrics: item.id.startsWith("crawled-")
       ? { likes: 0, shares: 0, comments: 0 }
       : item.metrics,

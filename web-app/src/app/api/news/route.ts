@@ -9,8 +9,10 @@ import {
   listPortalDomains,
   removePortalDomain,
   resetNewsItemsToInitial,
+  updateNewsKaswilOverride,
   updateNewsStatus,
 } from "@/lib/news-store";
+import { normalizeKaswilOverride } from "@/lib/kaswil-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatWibDateTime } from "@/lib/wib-time";
 import type {
@@ -162,6 +164,7 @@ export async function POST(req: NextRequest) {
           typeof body.followUpNote === "string"
             ? body.followUpNote.trim().slice(0, 1000) || undefined
             : undefined,
+        kaswilOverride: normalizeKaswilOverride(body.kaswilOverride) || undefined,
       };
 
       const created = await addManualNewsItem(item);
@@ -185,6 +188,30 @@ export async function POST(req: NextRequest) {
         );
       }
       const updated = await updateNewsStatus(id, status);
+      if (!updated) {
+        return NextResponse.json(
+          { success: false, error: "Item berita tidak ditemukan." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json(
+        { success: true, items: await listNewsItems() },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+
+    if (action === "set_kaswil") {
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      const rawOverride = body.kaswilOverride;
+      const isAutoReset = rawOverride === null || rawOverride === "" || rawOverride === "auto";
+      const parsedOverride = isAutoReset ? null : normalizeKaswilOverride(rawOverride);
+      if (!id || (!isAutoReset && !parsedOverride)) {
+        return NextResponse.json(
+          { success: false, error: "ID atau pilihan Kaswil tidak valid." },
+          { status: 400 }
+        );
+      }
+      const updated = await updateNewsKaswilOverride(id, parsedOverride);
       if (!updated) {
         return NextResponse.json(
           { success: false, error: "Item berita tidak ditemukan." },

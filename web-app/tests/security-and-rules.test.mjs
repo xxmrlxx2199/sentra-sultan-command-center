@@ -32,6 +32,16 @@ import {
   dedupeAndSortNewsItems,
 } from "../src/lib/crawl-helpers.ts";
 import { getRepostCorsHeaders } from "../src/lib/repost-cors.ts";
+import {
+  classifyNewsKaswil,
+  KASWIL_DEFINITIONS,
+  matchesKaswilFilter,
+} from "../src/lib/kaswil-classification.ts";
+import { extractLeadArticleText } from "../src/lib/article-location-enrichment.ts";
+import {
+  buildPortalReportSummary,
+  generatePortalExcelBytes,
+} from "../src/lib/portal-report-export.ts";
 
 test("auth session signing, verification, and RBAC authorization", async () => {
   const secret = "test-session-secret-minimum-32-chars!!";
@@ -275,6 +285,41 @@ test("news classification handles Tangsel scope, positive mitigations, and title
   );
   assert.equal(realMafiaReport.sentiment, "negatif");
   assert.equal(realMafiaReport.severity, "tinggi");
+
+  // Minimum publishedAt date boundary (>= 2026-01-01)
+  const pre2026 = sanitizeNewsFeedItem({
+    id: "crawled-old-2025",
+    title: "Berita Lama Akhir 2025 BPN Tangsel",
+    summary: "Ringkasan berita 2025.",
+    sourceName: "tangselpos.id",
+    sourceUrl: "https://tangselpos.id/detail/old-2025",
+    platform: "Portal Berita",
+    mediaScope: "lokal",
+    sentiment: "positif",
+    severity: "none",
+    publishedAt: "2025-12-31 23:59",
+    detectedAt: "2025-12-31 23:59",
+    metrics: { likes: 0, shares: 0, comments: 0 },
+    status: "active",
+  });
+  assert.equal(pre2026, null);
+
+  const valid2026 = sanitizeNewsFeedItem({
+    id: "crawled-new-2026",
+    title: "Berita Awal Tahun 2026 Kantah Tangsel",
+    summary: "Ringkasan berita 2026.",
+    sourceName: "tangselpos.id",
+    sourceUrl: "https://tangselpos.id/detail/new-2026",
+    platform: "Portal Berita",
+    mediaScope: "lokal",
+    sentiment: "positif",
+    severity: "none",
+    publishedAt: "2026-01-01 00:00",
+    detectedAt: "2026-01-01 00:00",
+    metrics: { likes: 0, shares: 0, comments: 0 },
+    status: "active",
+  });
+  assert.ok(valid2026);
 });
 
 test("crawler helpers prevent same-domain ID collisions, unwrap Bing links, and sort after dedupe", () => {
@@ -431,4 +476,159 @@ test("repost CORS allows pinned extensions, token-gated unpinned extensions with
     if (prevToken === undefined) delete process.env.REPOST_API_TOKEN;
     else process.env.REPOST_API_TOKEN = prevToken;
   }
+});
+
+test("Kaswil 1-6 territory classification handles split kecamatans, landmarks, and false-positive guards", () => {
+  // All 6 Kaswil cover 54 total kelurahan
+  const totalKelurahan = KASWIL_DEFINITIONS.reduce((sum, d) => sum + d.kelurahans.length, 0);
+  assert.equal(totalKelurahan, 54);
+
+  // Split Setu: Bakti Jaya -> Kaswil 1 ONLY (not Setu ambiguous / not Kaswil 6)
+  const baktiJaya = classifyNewsKaswil({
+    title: "Dugaan Pungli PBT di Kelurahan Bakti Jaya, BPN Tangsel",
+    summary: "Kasus di kelurahan Bakti Jaya, Kecamatan Setu, Kota Tangerang Selatan.",
+  });
+  assert.deepEqual(baktiJaya.kaswils, [1]);
+
+  // Split Pondok Aren: Pondok Pucung -> Kaswil 6 ONLY (even if Kec. Pondok Aren is written)
+  const pondokPucung = classifyNewsKaswil({
+    title: "Penyerahan Sertifikat PTSL Kelurahan Pondok Pucung, Kecamatan Pondok Aren",
+    summary: "Warga Pondok Pucung menyambut baik pelayanan Kantah Tangsel.",
+  });
+  assert.deepEqual(pondokPucung.kaswils, [6]);
+
+  // Split Pamulang: Pondok Cabe Udik -> Kaswil 5 ONLY (even if Kec. Pamulang is written)
+  const pondokCabe = classifyNewsKaswil({
+    title: "Sosialisasi Sengketa Batas di Pondok Cabe Udik, Kec. Pamulang",
+    summary: "Warga Pondok Cabe Udik hadir di kantor kelurahan.",
+  });
+  assert.deepEqual(pondokCabe.kaswils, [5]);
+
+  // Serpong Utara != Serpong -> Kaswil 5 ONLY
+  const serpongUtara = classifyNewsKaswil({
+    title: "Kemenag Tangsel Terima Sertifikat Tanah Hibah Pemkot untuk Pembangunan KUA Serpong Utara",
+    summary: "Hibah lahan di wilayah Serpong Utara.",
+  });
+  assert.deepEqual(serpongUtara.kaswils, [5]);
+
+  // Situ Rompong + Jl. Letnan Sutopo Serpong + "di Ciputat" shorthand -> Kaswil 6 ONLY
+  const situRompongDemo = classifyNewsKaswil({
+    title: "Ratusan Warga Situ Rompong Geruduk Kejari dan BPN Tangsel di Ciputat",
+    summary: "Massa memadati Jalan Letnan Sutopo Serpong mendesak pembatalan SHGB Situ Rompong Ciputat Timur.",
+  });
+  assert.deepEqual(situRompongDemo.kaswils, [6]);
+
+  // Verb "muncul" and noun "sawah" must NOT false-match Muncul (Kaswil 2) or Sawah (Kaswil 4)
+  const falsePositiveGuard = classifyNewsKaswil({
+    title: "Baru Muncul Keluhan Sengketa Lahan Sawah di Tingkat Nasional",
+    summary: "Lahan sawah produktif terus dipantau oleh Kantah Tangsel.",
+  });
+  assert.deepEqual(falsePositiveGuard.kaswils, []);
+  assert.equal(falsePositiveGuard.isGeneralCity, true);
+  assert.equal(matchesKaswilFilter(falsePositiveGuard, "umum"), true);
+  assert.equal(matchesKaswilFilter(falsePositiveGuard, "2"), false);
+
+  // Manual Kaswil override takes precedence over auto detection
+  const overridden = classifyNewsKaswil({
+    title: "BPN Tangsel Digugat Terkait Sengketa Sertifikat Tanah",
+    summary: "Tanpa nama kelurahan di judul.",
+    kaswilOverride: "4",
+  });
+  assert.deepEqual(overridden.kaswils, [4]);
+  assert.equal(overridden.badgeLabel, "Kaswil 4");
+  assert.equal(overridden.isManualOverride, true);
+
+  // Lead paragraph extractor strips datelines, nav/footer, and "Baca Juga" noise
+  const sampleHtml = `
+    <html><body>
+      <nav><p>Menu Serpong Pamulang Ciputat Pondok Aren</p></nav>
+      <p>Ciputat &mdash; Ketua Forum UMKM melaporkan dugaan maladministrasi di Kantor Pertanahan Kota Tangerang Selatan atas berkas di kantor pusat.</p>
+      <p>Gugatan diajukan terkait lahan seluas 500 meter persegi di Kelurahan Cipayung, Kecamatan Ciputat, Kota Tangsel.</p>
+      <p>Baca Juga: Demo warga Pondok Betung di depan kantor BPN</p>
+      <footer><p>Redaksi berkantor di Serpong Tangerang Selatan</p></footer>
+    </body></html>
+  `;
+  const extracted = extractLeadArticleText(sampleHtml);
+  assert.equal(extracted.includes("Kelurahan Cipayung, Kecamatan Ciputat"), true);
+  assert.equal(extracted.includes("Pondok Betung"), false);
+  assert.equal(extracted.includes("Menu Serpong"), false);
+});
+
+test("portal report summary & OpenXML Excel builder aggregate sentiments, Kaswil, and clickable links safely", () => {
+  const sampleItems = [
+    {
+      id: "n-1",
+      title: "=HYPERLINK(\"http://evil\") Uji Cipayung",
+      summary: "Kelurahan Cipayung, Kecamatan Ciputat",
+      sourceName: "Bidik Tangsel",
+      sourceUrl: "https://bidiktangsel.com/berita-1",
+      platform: "Portal Berita",
+      mediaScope: "lokal",
+      sentiment: "negatif",
+      severity: "tinggi",
+      publishedAt: "2026-11-10 09:00",
+      detectedAt: "2026-11-10 09:05",
+      metrics: { likes: 0, shares: 0, comments: 0 },
+      status: "active",
+    },
+    {
+      id: "n-2",
+      title: "Penghargaan WBBM Kantah Tangsel",
+      summary: "Layanan bebas calo.",
+      sourceName: "Media Indonesia",
+      sourceUrl: "https://mediaindonesia.com/berita-2",
+      platform: "Portal Berita",
+      mediaScope: "nasional",
+      sentiment: "positif",
+      severity: "none",
+      publishedAt: "2026-11-05 14:00",
+      detectedAt: "2026-11-05 14:10",
+      metrics: { likes: 10, shares: 2, comments: 1 },
+      status: "active",
+    },
+    {
+      id: "n-3",
+      title: "Agenda Sosmed Pondok Aren",
+      summary: "Kegiatan di Jurangmangu Barat",
+      sourceName: "Instagram",
+      sourceUrl: "https://instagram.com/p/abc",
+      platform: "Instagram",
+      mediaScope: "sosmed",
+      sentiment: "netral",
+      severity: "none",
+      publishedAt: "2026-11-01 10:00",
+      detectedAt: "2026-11-01 10:05",
+      metrics: { likes: 5, shares: 0, comments: 0 },
+      status: "active",
+    },
+  ];
+
+  const summary = buildPortalReportSummary(sampleItems);
+  assert.equal(summary.total, 3);
+  assert.equal(summary.positif, 1);
+  assert.equal(summary.netral, 1);
+  assert.equal(summary.negatif, 1);
+  assert.equal(summary.negatifTinggi, 1);
+  assert.equal(summary.kaswilBreakdown.find((k) => k.key === "4")?.negatif, 1);
+  assert.equal(summary.kaswilBreakdown.find((k) => k.key === "2")?.netral, 1);
+  assert.equal(summary.kaswilBreakdown.find((k) => k.key === "umum")?.positif, 1);
+
+  const xlsxBytes = generatePortalExcelBytes(sampleItems, {
+    periodLabel: "November 2026",
+    kaswilLabel: "Semua Wilayah",
+    scopeLabel: "Semua Kanal",
+    statusLabel: "Pantauan Aktif",
+    generatedAtLabel: "1 Desember 2026",
+  });
+  // Standard ZIP PK\x03\x04 signature
+  assert.equal(xlsxBytes[0], 0x50);
+  assert.equal(xlsxBytes[1], 0x4b);
+  assert.equal(xlsxBytes[2], 0x03);
+  assert.equal(xlsxBytes[3], 0x04);
+
+  const decodedText = new TextDecoder().decode(xlsxBytes);
+  assert.equal(decodedText.includes("Rekap Sentimen"), true);
+  assert.equal(decodedText.includes("https://bidiktangsel.com/berita-1"), true);
+  // Leading formula neutralized with single quote (XML-escaped as &apos;)
+  assert.equal(decodedText.includes("&apos;=HYPERLINK("), true);
 });

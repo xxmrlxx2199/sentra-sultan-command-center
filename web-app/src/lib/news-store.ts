@@ -2,11 +2,14 @@ import { getKvJson, queryDb, setKvJson, withDbTransaction } from "@/lib/db";
 import {
   DEFAULT_LOCAL_DOMAINS,
   DOMAIN_REGEX,
+  isNewsPublishedInAllowedRange,
   MAX_CUSTOM_DOMAINS,
 } from "@/lib/news-classification";
+import { normalizeKaswilOverride } from "@/lib/kaswil-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import {
   INITIAL_NEWS_DATA,
+  type KaswilOverrideValue,
   type MediaScopeType,
   type NewsItem,
   type PlatformType,
@@ -33,9 +36,11 @@ interface NewsRow {
   comments: number;
   status: "active" | "resolved" | "dismissed";
   follow_up_note: string | null;
+  kaswil_override: string | null;
 }
 
 function rowToNewsItem(row: NewsRow): NewsItem {
+  const kaswilOverride = normalizeKaswilOverride(row.kaswil_override);
   return {
     id: row.id,
     title: row.title,
@@ -55,6 +60,7 @@ function rowToNewsItem(row: NewsRow): NewsItem {
     },
     status: row.status,
     ...(row.follow_up_note ? { followUpNote: row.follow_up_note } : {}),
+    ...(kaswilOverride ? { kaswilOverride } : {}),
   };
 }
 
@@ -158,8 +164,9 @@ export async function listNewsItems(): Promise<NewsItem[]> {
   const res = await queryDb<NewsRow>(
     `SELECT id, title, summary, source_name, source_url, platform, media_scope,
             sentiment, severity, published_at, detected_at, likes, shares, comments,
-            status, follow_up_note
+            status, follow_up_note, kaswil_override
      FROM news_items
+     WHERE published_at >= '2026-01-01'
      ORDER BY published_at DESC, created_at DESC`
   );
   return res.rows.map(rowToNewsItem);
@@ -180,11 +187,11 @@ export async function addManualNewsItem(item: NewsItem): Promise<NewsItem> {
     `INSERT INTO news_items (
       id, title, summary, source_name, source_url, platform, media_scope,
       sentiment, severity, published_at, detected_at, likes, shares, comments,
-      status, follow_up_note
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+      status, follow_up_note, kaswil_override
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
     RETURNING id, title, summary, source_name, source_url, platform, media_scope,
               sentiment, severity, published_at, detected_at, likes, shares, comments,
-              status, follow_up_note`,
+              status, follow_up_note, kaswil_override`,
     [
       item.id,
       item.title,
@@ -202,6 +209,7 @@ export async function addManualNewsItem(item: NewsItem): Promise<NewsItem> {
       item.metrics.comments,
       item.status,
       item.followUpNote || null,
+      normalizeKaswilOverride(item.kaswilOverride) || null,
     ]
   );
   return rowToNewsItem(res.rows[0]);
@@ -229,6 +237,9 @@ export async function upsertCrawledNewsItems(items: NewsItem[]): Promise<void> {
     }
 
     for (const item of items) {
+      if (!isNewsPublishedInAllowedRange(item.publishedAt)) {
+        continue;
+      }
       const normUrl = item.sourceUrl.trim().toLowerCase().replace(/\/+$/, "");
       const normTitle = item.title.trim().toLowerCase();
       const matchedId =
@@ -301,6 +312,19 @@ export async function updateNewsStatus(
   const res = await queryDb(
     "UPDATE news_items SET status = $2, updated_at = NOW() WHERE id = $1",
     [id, status]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+export async function updateNewsKaswilOverride(
+  id: string,
+  kaswilOverride: KaswilOverrideValue | null
+): Promise<boolean> {
+  await ensureNewsAndDomainsSeeded();
+  const normalized = kaswilOverride ? normalizeKaswilOverride(kaswilOverride) : null;
+  const res = await queryDb(
+    "UPDATE news_items SET kaswil_override = $2, updated_at = NOW() WHERE id = $1",
+    [id, normalized]
   );
   return (res.rowCount ?? 0) > 0;
 }

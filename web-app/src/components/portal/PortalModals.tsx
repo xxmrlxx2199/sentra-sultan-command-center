@@ -2,7 +2,8 @@
 
 import React from "react";
 import { Building2, Check, Copy, PlusCircle, Printer, Share2, Trash2 } from "lucide-react";
-import type { PlatformType, SentimentType, SeverityType } from "@/types/news";
+import type { KaswilOverrideValue, PlatformType, SentimentType, SeverityType } from "@/types/news";
+import { KASWIL_DEFINITIONS } from "@/lib/kaswil-classification";
 
 export interface PortalManualFormState {
   title: string;
@@ -18,6 +19,7 @@ export interface PortalManualFormState {
   shares: number;
   comments: number;
   followUpNote: string;
+  kaswilOverride?: KaswilOverrideValue | "auto";
 }
 
 export function ManualNewsModal({
@@ -155,22 +157,45 @@ export function ManualNewsModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs text-[#b8b8c2] mb-1">Lingkup Media</label>
-            <select
-              value={formData.mediaScope}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  mediaScope: e.target.value as "lokal" | "nasional" | "sosmed",
-                })
-              }
-              className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
-            >
-              <option value="lokal">Media Lokal Tangsel / Banten</option>
-              <option value="nasional">Media Nasional</option>
-              <option value="sosmed">Media Sosial / Aduan Publik</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-[#b8b8c2] mb-1">Lingkup Media</label>
+              <select
+                value={formData.mediaScope}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    mediaScope: e.target.value as "lokal" | "nasional" | "sosmed",
+                  })
+                }
+                className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
+              >
+                <option value="lokal">Media Lokal Tangsel / Banten</option>
+                <option value="nasional">Media Nasional</option>
+                <option value="sosmed">Media Sosial / Aduan Publik</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-[#b8b8c2] mb-1">Kasi Wilayah (Kaswil)</label>
+              <select
+                value={formData.kaswilOverride || "auto"}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    kaswilOverride: e.target.value as KaswilOverrideValue | "auto",
+                  })
+                }
+                className="w-full bg-[#222124] border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
+              >
+                <option value="auto">Otomatis dari Judul / Ringkasan</option>
+                {KASWIL_DEFINITIONS.map((def) => (
+                  <option key={def.id} value={String(def.id)}>
+                    {def.code} — {def.shortLabel}
+                  </option>
+                ))}
+                <option value="umum">Umum / Kota Tangsel</option>
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -281,12 +306,14 @@ export function WhatsAppBriefModal({
   waBriefText,
   copiedWA,
   onCopy,
+  onPrintPdf,
   onClose,
 }: {
   open: boolean;
   waBriefText: string;
   copiedWA: boolean;
   onCopy: () => void;
+  onPrintPdf?: () => void;
   onClose: () => void;
 }) {
   if (!open) return null;
@@ -340,11 +367,11 @@ export function WhatsAppBriefModal({
           <div className="flex items-center justify-between pt-2 border-t border-white/10">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={onPrintPdf ?? (() => window.print())}
               className="flex items-center gap-1.5 text-xs text-[#d4d4dc] hover:text-white border border-white/15 px-3 py-1.5 rounded-full cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Cetak PDF</span>
+              <span>Simpan / Cetak PDF Laporan</span>
             </button>
             <button
               type="button"

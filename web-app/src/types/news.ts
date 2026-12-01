@@ -2,6 +2,7 @@ export type SentimentType = "negatif" | "netral" | "positif";
 export type SeverityType = "tinggi" | "sedang" | "rendah" | "none";
 export type PlatformType = "Instagram" | "Twitter/X" | "Threads" | "YouTube" | "TikTok" | "Facebook" | "Portal Berita" | "SP4N Lapor" | "Google Review";
 export type MediaScopeType = "lokal" | "nasional" | "sosmed";
+export type KaswilOverrideValue = "1" | "2" | "3" | "4" | "5" | "6" | "umum";
 
 export interface GoogleReviewItem {
   id: string;
@@ -37,6 +38,7 @@ export interface NewsItem {
   };
   status: "active" | "resolved" | "dismissed";
   followUpNote?: string;
+  kaswilOverride?: KaswilOverrideValue;
 }
 
 // =========================================================================

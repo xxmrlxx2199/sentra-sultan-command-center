@@ -59,9 +59,12 @@ CREATE TABLE IF NOT EXISTS news_items (
   comments INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'resolved', 'dismissed')),
   follow_up_note TEXT,
+  kaswil_override TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE news_items ADD COLUMN IF NOT EXISTS kaswil_override TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_news_items_status_pub ON news_items (status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_news_items_source_url ON news_items (LOWER(source_url));
