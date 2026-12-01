@@ -192,7 +192,7 @@ export default function ChannelConfigBox({
       <p className="text-[11px] text-[#b8b8c0] leading-relaxed">
         {target === "threads"
           ? "Di Meta App Command Center Humas Tangsel, buka Use cases -> Access the Threads API -> Generate token untuk akun @kantahtangsel, lalu tempel di bawah. Token User Threads berlaku 60 hari dan diperpanjang +60 hari secara otomatis setiap 15 hari (Data Access tetap mengikuti aturan Meta 90 hari)."
-          : "Meta membatasi pembacaan otomatis feed profil Facebook pribadi lewat API, sehingga postingan profil aktif dicatat lewat Pantauan Manual. Tempel URL profil Facebook aktif Kantah Tangsel di bawah agar tombol Buka mengarah langsung ke profil tersebut (atau isi token opsional di bawahnya bila memakai Facebook Page)."}
+          : "Jika status Facebook menampilkan PERLU TOKEN (atau Data Access ~90 hari habis), buat token baru di Meta Business Suite (Users -> System Users -> Generate Token) atau Graph API Explorer untuk app Command Center Humas Tangsel dengan izin pages_show_list, pages_read_engagement, dan pages_manage_posts, lalu tempel di bawah."}
       </p>
 
       {target === "facebook" && (

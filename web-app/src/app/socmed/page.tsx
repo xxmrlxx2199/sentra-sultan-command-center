@@ -1,21 +1,21 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
   AlertTriangle,
-  Bell,
   Camera,
   CheckCircle2,
   Eye,
   EyeOff,
   Globe,
   KeyRound,
-  Layers,
+  MessageSquareText,
   Radio,
   RefreshCw,
   Settings2,
+  Share2,
   ShieldAlert,
   SlidersHorizontal,
   Video,
@@ -24,12 +24,12 @@ import AmbientParticleBackdrop from "@/components/AmbientParticleBackdrop";
 import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
 import LiveNotificationFeed from "@/components/LiveNotificationFeed";
 import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
-import RepostQueuePanel from "@/components/RepostQueuePanel";
+import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
+import { formatWibLongDate } from "@/lib/wib-time";
 import type { LiveChannelState } from "@/app/api/social-other/route";
 import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
-import type { RepostListItem } from "@/app/api/repost/route";
 import type { YouTubeVideoItem, YouTubeCommentItem } from "@/app/api/youtube/route";
 import type {
   InstagramApiDiagnostics,
@@ -38,7 +38,7 @@ import type {
   InstagramProfileData,
 } from "@/app/api/instagram/route";
 
-type SocmedTab = "notifications" | "channels" | "repost";
+type SocmedTab = "notifications" | "channels";
 
 export default function SocmedPage() {
   const [activeTab, setActiveTab] = useState<SocmedTab>("notifications");
@@ -84,12 +84,6 @@ export default function SocmedPage() {
     hint?: string;
   } | null>(null);
 
-  // Omni-Publisher Repost Queue State
-  const [repostItems, setRepostItems] = useState<RepostListItem[]>([]);
-  const [repostLoading, setRepostLoading] = useState(false);
-  const [repostError, setRepostError] = useState("");
-  const [repostCorsConfigured, setRepostCorsConfigured] = useState(false);
-
   // Other Social Channels State (Facebook, Threads, TikTok, X)
   const [otherFb, setOtherFb] = useState<LiveChannelState | null>(null);
   const [otherThreads, setOtherThreads] = useState<LiveChannelState | null>(null);
@@ -97,6 +91,9 @@ export default function SocmedPage() {
   const [otherLoading, setOtherLoading] = useState(false);
   const [otherError, setOtherError] = useState("");
   const [otherServerless, setOtherServerless] = useState(false);
+  const [isWaModalOpen, setIsWaModalOpen] = useState(false);
+  const [copiedWa, setCopiedWa] = useState(false);
+  const [todayString, setTodayString] = useState("Hari Ini");
 
   const fetchYouTube = useCallback(async (forceRefresh = false) => {
     setYtLoading(true);
@@ -186,35 +183,6 @@ export default function SocmedPage() {
     }
   }, []);
 
-  const fetchRepostQueue = useCallback(async () => {
-    setRepostLoading(true);
-    setRepostError("");
-    try {
-      const res = await fetch("/api/repost?action=list", { cache: "no-store" });
-      if (res.status === 401) {
-        window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
-        return;
-      }
-      const data = (await res.json().catch(() => ({}))) as {
-        success?: boolean;
-        items?: RepostListItem[];
-        corsConfigured?: boolean;
-        message?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.success) {
-        setRepostError(data.error || data.message || "Gagal memuat antrean repost.");
-      } else {
-        setRepostItems(data.items || []);
-        setRepostCorsConfigured(Boolean(data.corsConfigured));
-      }
-    } catch {
-      setRepostError("Koneksi ke endpoint /api/repost gagal.");
-    } finally {
-      setRepostLoading(false);
-    }
-  }, []);
-
   const handleSaveInstagramToken = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tokenInput.trim() || tokenBusy) return;
@@ -291,9 +259,8 @@ export default function SocmedPage() {
       void fetchInstagram(forceRefresh);
       void fetchYouTube(forceRefresh);
       void fetchOtherChannels(forceRefresh);
-      void fetchRepostQueue();
     },
-    [fetchInstagram, fetchYouTube, fetchOtherChannels, fetchRepostQueue]
+    [fetchInstagram, fetchYouTube, fetchOtherChannels]
   );
 
   useEffect(() => {
@@ -304,13 +271,12 @@ export default function SocmedPage() {
       void fetchInstagram(false);
       void fetchYouTube(false);
       void fetchOtherChannels();
-      void fetchRepostQueue();
     };
     void initFetch();
     return () => {
       active = false;
     };
-  }, [fetchInstagram, fetchYouTube, fetchOtherChannels, fetchRepostQueue]);
+  }, [fetchInstagram, fetchYouTube, fetchOtherChannels]);
 
   useEffect(() => {
     if (!autoLiveSync) return;
@@ -324,23 +290,69 @@ export default function SocmedPage() {
     return () => window.clearInterval(timer);
   }, [autoLiveSync, fetchInstagram, fetchYouTube, fetchOtherChannels]);
 
-  const isRefreshing = ytLoading || igLoading || repostLoading || otherLoading;
-  const threadsComments = otherThreads?.comments || [];
-  const threadsPublicMentions = otherThreads?.publicMentions || [];
+  const isRefreshing = ytLoading || igLoading || otherLoading;
+  const threadsComments = useMemo(() => otherThreads?.comments || [], [otherThreads?.comments]);
+  const threadsPublicMentions = useMemo(
+    () => otherThreads?.publicMentions || [],
+    [otherThreads?.publicMentions]
+  );
+  const fbComments = useMemo(() => otherFb?.comments || [], [otherFb?.comments]);
+  const fbAlertCount = fbComments.filter((c) => c.isAlert).length;
   const threadsAlertCount =
     threadsComments.filter((c) => c.isAlert).length +
     threadsPublicMentions.filter((m) => m.isAlert || m.sentiment === "Negatif").length;
   const otherAlerts = trackedPosts.filter((p) => p.isAlert).length;
-  const totalAlerts = ytAlertCount + igAlertCount + threadsAlertCount + otherAlerts;
-  const fbPosts = otherFb?.posts ?? [];
+  const totalAlerts = ytAlertCount + igAlertCount + fbAlertCount + threadsAlertCount + otherAlerts;
+  const fbPosts = useMemo(() => otherFb?.posts ?? [], [otherFb?.posts]);
   const fbEngagementCount = fbPosts.reduce(
     (sum, p) => sum + (p.likes || 0) + (p.comments || 0) + (p.shares || 0),
     0
   );
-  const totalLiveComments = igComments.length + ytComments.length + threadsComments.length;
+  const totalLiveComments =
+    igComments.length + fbComments.length + ytComments.length + threadsComments.length + threadsPublicMentions.length;
   const totalNewDeltas =
     igEvents.length + (otherThreads?.activityEvents?.length || 0) + ytEvents.length;
-  const canMutateRepost = userRole === "admin" || userRole === "operator";
+
+  const socmedWaBriefText = useMemo(() => {
+    const today = todayString || "Hari Ini";
+    let text = `*LAPORAN PANTAUAN MEDIA SOSIAL RESMI*\n`;
+    text += `*Kantor Pertanahan Kota Tangerang Selatan*\n`;
+    text += `Tanggal: ${today}\n\n`;
+    text += `*RINGKASAN KANAL RESMI:*\n`;
+    text += `• Instagram (@${igProfile?.username || "kantahtangsel"}): ${(igProfile?.followersCount ?? 0).toLocaleString("id-ID")} pengikut | ${igComments.length} komentar terbaru\n`;
+    text += `• YouTube (${ytChannel?.customUrl || "@kantahtangsel"}): ${(ytChannel?.subscriberCount ?? 0).toLocaleString("id-ID")} subscriber | ${ytComments.length} komentar terbaru\n`;
+    text += `• Facebook Page: ${otherFb?.status === "connected" ? `${(otherFb.followersCount ?? 0).toLocaleString("id-ID")} pengikut | ${fbPosts.length} unggahan | ${fbComments.length} komentar` : "Belum terhubung"}\n`;
+    text += `• Threads (${otherThreads?.handle || "@kantahtangsel"}): ${otherThreads?.status === "connected" ? `${otherThreads.posts.length} utas | ${threadsComments.length} balasan` : "Belum terhubung"}\n\n`;
+
+    const alertLines: string[] = [];
+    for (const c of igComments.filter((x) => x.isAlert)) {
+      alertLines.push(`- [IG] ${c.username}: "${c.text.slice(0, 120)}" (${c.postUrl})`);
+    }
+    for (const c of fbComments.filter((x) => x.isAlert)) {
+      alertLines.push(`- [FB] ${c.username}: "${c.text.slice(0, 120)}" (${c.postUrl})`);
+    }
+    for (const c of threadsComments.filter((x) => x.isAlert)) {
+      alertLines.push(`- [Threads] ${c.username}: "${c.text.slice(0, 120)}" (${c.postUrl})`);
+    }
+    for (const c of ytComments.filter((x) => x.isAlert)) {
+      alertLines.push(`- [YouTube] ${c.author}: "${c.text.slice(0, 120)}" (${c.videoUrl})`);
+    }
+
+    if (alertLines.length > 0) {
+      text += `🚨 *KOMENTAR PERLU PERHATIAN (${alertLines.length}):*\n`;
+      text += alertLines.slice(0, 8).join("\n") + "\n\n";
+    } else {
+      text += `✅ Tidak ada komentar berkategori peringatan pada pantauan terbaru (${totalLiveComments} komentar terpantau).\n\n`;
+    }
+    text += `_Disusun melalui Command Center Humas Kantah Tangsel_`;
+    return text;
+  }, [todayString, igProfile, igComments, ytChannel, ytComments, otherFb, fbPosts, fbComments, otherThreads, threadsComments, totalLiveComments]);
+
+  const handleCopySocmedWa = () => {
+    navigator.clipboard?.writeText(socmedWaBriefText).catch(() => {});
+    setCopiedWa(true);
+    window.setTimeout(() => setCopiedWa(false), 2500);
+  };
 
   return (
     <main className="relative min-h-screen overflow-x-hidden bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">
@@ -393,6 +405,18 @@ export default function SocmedPage() {
               <span>{autoLiveSync ? "Auto-Sync 60d" : "Auto-Sync Jeda"}</span>
             </button>
             <button
+              type="button"
+              onClick={() => {
+                setTodayString(formatWibLongDate());
+                setIsWaModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 text-[#f0f2f0] border border-white/12 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+              title="Salin rekap harian media sosial ke WhatsApp Pimpinan"
+            >
+              <Share2 className="w-3.5 h-3.5 text-[#379777]" />
+              <span>WA Pimpinan</span>
+            </button>
+            <button
               onClick={() => refreshAll(true)}
               disabled={isRefreshing}
               className="inline-flex items-center gap-1.5 font-medium bg-[#f4f4f6] hover:bg-white text-[#222124] px-3.5 py-1.5 rounded-full transition-all cursor-pointer disabled:opacity-50"
@@ -437,7 +461,7 @@ export default function SocmedPage() {
                     : "bg-amber-500/15 text-amber-300 border-amber-400/35"
                 }`}
               >
-                {igDiagnostics?.mode === "live" ? "LIVE GRAPH" : igDiagnostics?.mode?.toUpperCase() || "API"}
+                {igDiagnostics?.mode === "live" ? "TERHUBUNG" : igDiagnostics?.mode?.toUpperCase() || "API"}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
@@ -483,7 +507,7 @@ export default function SocmedPage() {
                 </div>
               </div>
               <span className="text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-400/30 whitespace-nowrap shrink-0">
-                DATA API v3
+                LIVE YOUTUBE
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
@@ -540,9 +564,9 @@ export default function SocmedPage() {
                 }`}
               >
                 {otherFb?.status === "connected"
-                  ? "LIVE GRAPH"
+                  ? "TERHUBUNG"
                   : otherFb?.status === "error"
-                    ? "ERROR"
+                    ? "PERLU TOKEN"
                     : "BELUM KONEK"}
               </span>
             </div>
@@ -596,14 +620,14 @@ export default function SocmedPage() {
                 <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Komentar Live</p>
                 <p className="text-base font-medium font-mono text-white">{totalLiveComments}</p>
               </div>
-              <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Delta (+Δ)</p>
+              <div title="Pertambahan like &amp; pengikut sejak sinkronisasi terakhir">
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Naik Baru</p>
                 <p className="text-base font-medium font-mono text-emerald-300">
                   {totalNewDeltas > 0 ? `+${totalNewDeltas}` : "0"}
                 </p>
               </div>
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Threads Rep</p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Balasan Threads</p>
                 <p className="text-base font-medium font-mono text-white">{threadsComments.length}</p>
               </div>
             </div>
@@ -616,19 +640,18 @@ export default function SocmedPage() {
             [
               {
                 key: "notifications",
-                label: `Live Notifikasi (${totalLiveComments + totalNewDeltas})`,
-                Icon: Bell,
+                label: `Komentar & Konten (${totalLiveComments})`,
+                Icon: MessageSquareText,
               },
-              {
-                key: "channels",
-                label: `Kanal, Token & Pantauan (${trackedPosts.length})`,
-                Icon: Settings2,
-              },
-              {
-                key: "repost",
-                label: `Antrean Repost (${repostItems.length})`,
-                Icon: Layers,
-              },
+              ...(userRole === "admin"
+                ? [
+                    {
+                      key: "channels" as SocmedTab,
+                      label: `Kanal, Token & Pantauan (${trackedPosts.length})`,
+                      Icon: Settings2,
+                    },
+                  ]
+                : []),
             ] as Array<{
               key: SocmedTab;
               label: string;
@@ -672,13 +695,14 @@ export default function SocmedPage() {
           </div>
         )}
 
-        {/* TAB 1 (DEFAULT): LIVE NOTIFIKASI KOMENTAR, LIKE & FOLLOW */}
+        {/* TAB 1 (DEFAULT): KOTAK MASUK KOMENTAR & PANTAUAN KONTEN SOSMED */}
         {activeTab === "notifications" && (
           <LiveNotificationFeed
             igProfile={igProfile}
             igPosts={igPosts}
             igComments={igComments}
             igEvents={igEvents}
+            facebook={otherFb}
             threads={otherThreads}
             ytChannel={ytChannel}
             ytVideos={ytVideos}
@@ -687,8 +711,8 @@ export default function SocmedPage() {
           />
         )}
 
-        {/* TAB 2: KANAL, TOKEN API & PANTAUAN MANUAL (IG TOKEN + THREADS/FB/TIKTOK/X) */}
-        {activeTab === "channels" && (
+        {/* TAB 2 (ADMIN ONLY): KANAL, TOKEN API & PANTAUAN MANUAL (IG TOKEN + THREADS/FB/TIKTOK/X) */}
+        {activeTab === "channels" && userRole === "admin" && (
           <div className="space-y-6">
             {/* Admin Instagram Diagnostics & Token Card */}
             <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
@@ -852,27 +876,15 @@ export default function SocmedPage() {
             />
           </div>
         )}
-
-        {/* TAB 3: OMNI-PUBLISHER / ANTREAN REPOST SECTION */}
-        {activeTab === "repost" && (
-          <RepostQueuePanel
-            items={repostItems}
-            loading={repostLoading}
-            error={repostError}
-            corsConfigured={repostCorsConfigured}
-            canMutate={canMutateRepost}
-            onRefresh={() => void fetchRepostQueue()}
-            onUpdateItem={(updated) =>
-              setRepostItems((prev) =>
-                prev.map((it) => (it.shortcode === updated.shortcode ? updated : it))
-              )
-            }
-            onDeleteItem={(shortcode) =>
-              setRepostItems((prev) => prev.filter((it) => it.shortcode !== shortcode))
-            }
-          />
-        )}
       </div>
+
+      <WhatsAppBriefModal
+        open={isWaModalOpen}
+        waBriefText={socmedWaBriefText}
+        copiedWA={copiedWa}
+        onCopy={handleCopySocmedWa}
+        onClose={() => setIsWaModalOpen(false)}
+      />
     </main>
   );
 }

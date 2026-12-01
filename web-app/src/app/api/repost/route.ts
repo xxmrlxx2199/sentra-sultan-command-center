@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { authorizeApiRequest } from "@/lib/auth";
+import { getRepostCorsHeaders } from "@/lib/repost-cors";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
   readBoundedText,
@@ -67,74 +68,8 @@ function toPublicRepostMeta(entry: RepostMetadataEntry): RepostMetadataEntry {
   };
 }
 
-function getAllowedCorsOrigins(req: NextRequest): string[] {
-  const envOrigins = (process.env.REPOST_ALLOWED_ORIGINS || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  const origins = new Set<string>([req.nextUrl.origin, ...envOrigins]);
-  const trustProxy =
-    process.env.VERCEL === "1" || process.env.TRUST_PROXY_HEADERS === "1";
-  const forwardedHost = (
-    (trustProxy ? req.headers.get("x-forwarded-host") : null) ||
-    req.headers.get("host") ||
-    ""
-  )
-    .split(",")[0]
-    .trim();
-  const forwardedProto = (
-    (trustProxy ? req.headers.get("x-forwarded-proto") : null) ||
-    req.nextUrl.protocol.replace(":", "") ||
-    "https"
-  )
-    .split(",")[0]
-    .trim()
-    .toLowerCase();
-
-  if (forwardedHost && (forwardedProto === "http" || forwardedProto === "https")) {
-    origins.add(`${forwardedProto}://${forwardedHost}`);
-  }
-
-  if (process.env.NODE_ENV !== "production") {
-    origins.add("http://localhost:3000");
-    origins.add("http://127.0.0.1:3000");
-  }
-  return Array.from(origins);
-}
-
 function getCorsHeaders(req: NextRequest): { headers: Record<string, string>; originAllowed: boolean } {
-  const baseHeaders: Record<string, string> = {
-    Vary: "Origin",
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "private, no-store",
-  };
-  const reqOrigin = req.headers.get("origin");
-  if (!reqOrigin) {
-    return {
-      headers: baseHeaders,
-      originAllowed: true,
-    };
-  }
-
-  const allowed = getAllowedCorsOrigins(req);
-  if (allowed.includes(reqOrigin)) {
-    return {
-      headers: {
-        ...baseHeaders,
-        "Access-Control-Allow-Origin": reqOrigin,
-        "Access-Control-Allow-Credentials": "true",
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Repost-Token",
-      },
-      originAllowed: true,
-    };
-  }
-
-  return {
-    headers: baseHeaders,
-    originAllowed: false,
-  };
+  return getRepostCorsHeaders(req);
 }
 
 function isValidMp4Buffer(buf: Buffer): boolean {

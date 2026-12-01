@@ -43,6 +43,7 @@ import {
   Clock,
   Building2,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   ArrowUpRight,
   ChevronRight,
@@ -82,6 +83,18 @@ function WibLiveClock() {
   );
 }
 
+function formatMonthLabel(ym: string): string {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym;
+  const [yearStr, monthStr] = ym.split("-");
+  const year = Number(yearStr);
+  const monthIndex = Number(monthStr) - 1;
+  if (!Number.isFinite(year) || monthIndex < 0 || monthIndex > 11) return ym;
+  return new Intl.DateTimeFormat("id-ID", {
+    month: "long",
+    year: "numeric"
+  }).format(new Date(Date.UTC(year, monthIndex, 1)));
+}
+
 export default function PortalWebPage() {
   // Data & Operational Workspace State
   const [newsList, setNewsList] = useState<NewsItem[]>([]);
@@ -104,7 +117,10 @@ export default function PortalWebPage() {
   const [isCrawling, setIsCrawling] = useState(false);
   const [isLoadingNews, setIsLoadingNews] = useState(true);
   const [crawlMessage, setCrawlMessage] = useState("");
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
   const [userRole, setUserRole] = useState<ClientRole>(null);
+  const didAutoMonthFallbackRef = React.useRef(false);
   const canMutate = userRole === "admin" || userRole === "operator";
 
   // Form State for Manual Entry
@@ -154,6 +170,22 @@ export default function PortalWebPage() {
             : DEFAULT_LOCAL_PORTALS;
         setNewsList(sanitized);
         setCustomLocalDomains(domains);
+        if (!didAutoMonthFallbackRef.current) {
+          const activeItems = sanitized.filter((item) => item.status === "active");
+          const curYm = formatWibMonthKey();
+          if (activeItems.length > 0) {
+            didAutoMonthFallbackRef.current = true;
+            const hasCurrentMonth = activeItems.some((item) =>
+              item.publishedAt.trim().startsWith(curYm)
+            );
+            if (!hasCurrentMonth) {
+              setMonthFilter("all");
+              setCrawlMessage(
+                `Belum ada berita bulan ${formatMonthLabel(curYm)} — menampilkan semua bulan agar pantauan langsung terlihat.`
+              );
+            }
+          }
+        }
         return { items: sanitized, domains };
       }
     } catch {
@@ -200,18 +232,6 @@ export default function PortalWebPage() {
     if (!dateStr) return "";
     const match = dateStr.trim().match(/^(\d{4}-\d{2})/);
     return match ? match[1] : "";
-  };
-
-  const formatMonthLabel = (ym: string): string => {
-    if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym;
-    const [yearStr, monthStr] = ym.split("-");
-    const year = Number(yearStr);
-    const monthIndex = Number(monthStr) - 1;
-    if (!Number.isFinite(year) || monthIndex < 0 || monthIndex > 11) return ym;
-    return new Intl.DateTimeFormat("id-ID", {
-      month: "long",
-      year: "numeric"
-    }).format(new Date(Date.UTC(year, monthIndex, 1)));
   };
 
   const activeNews = useMemo(
@@ -386,8 +406,8 @@ export default function PortalWebPage() {
   };
 
   const handleResetData = async () => {
-    if (!canMutate) return;
-    if (!confirm("Reset ulang data pantauan ke standar awal 2026?")) return;
+    if (!canMutate || resetBusy) return;
+    setResetBusy(true);
     try {
       const res = await fetch("/api/news", {
         method: "POST",
@@ -404,11 +424,14 @@ export default function PortalWebPage() {
             .map((item) => sanitizeNewsFeedItem(item))
             .filter((item): item is NewsItem => item !== null)
         );
+        setConfirmResetOpen(false);
         setCrawlMessage("Data pantauan berhasil direset ke standar awal.");
         setTimeout(() => setCrawlMessage(""), 3500);
       }
     } catch {
       setCrawlMessage("Gagal mereset data pantauan.");
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -849,19 +872,22 @@ export default function PortalWebPage() {
 
                 <button
                   onClick={handleExportCSV}
-                  title="Unduh Rekap CSV"
-                  className="p-1.5 bg-white/5 hover:bg-white/12 border border-white/12 text-[#a6a6b0] hover:text-white rounded-full transition-colors cursor-pointer"
+                  title="Unduh Rekap Excel / CSV"
+                  className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white px-3 py-1.5 rounded-full transition-colors cursor-pointer"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#8b8f8c]" />
+                  <span>CSV</span>
                 </button>
 
                 {canMutate && (
                   <button
-                    onClick={handleResetData}
-                    title="Reset Data ke Sampel 2026"
-                    className="p-1.5 bg-white/5 hover:bg-white/12 border border-white/12 text-[#a6a6b0] hover:text-white rounded-full transition-colors cursor-pointer"
+                    type="button"
+                    onClick={() => setConfirmResetOpen(true)}
+                    title="Kembalikan data ke sampel awal 2026 (butuh konfirmasi)"
+                    className="flex items-center gap-1.5 font-medium bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 text-rose-200 hover:text-white px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Reset</span>
                   </button>
                 )}
 
@@ -1418,6 +1444,49 @@ export default function PortalWebPage() {
         onRemoveDomain={handleRemoveDomain}
         onClose={() => setIsManageSourcesOpen(false)}
       />
+
+      {confirmResetOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+        >
+          <div className="bg-[#29282c] border border-rose-400/35 rounded-2xl w-full max-w-md p-6 shadow-2xl text-[#f0f2f0] space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-300 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="reset-confirm-title" className="text-sm font-semibold text-white">
+                  Reset Data Pantauan ke Sampel Awal?
+                </h3>
+                <p className="text-xs text-[#b8b8c2] leading-relaxed">
+                  Tindakan ini akan menghapus berita hasil crawler/input manual terbaru dan mengembalikan daftar berita ke data awal 2026. Jika hanya ingin memperbarui berita terbaru, gunakan tombol <strong>Update Radar</strong>.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => setConfirmResetOpen(false)}
+                className="px-4 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-white/12 text-xs text-[#e2e2ea] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => void handleResetData()}
+                className="px-4 py-1.5 rounded-full bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {resetBusy ? "Mereset..." : "Ya, Reset Data"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

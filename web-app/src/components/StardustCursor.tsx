@@ -9,6 +9,7 @@ export default function StardustCursor() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (window.matchMedia("(pointer: coarse)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     let mouseX = window.innerWidth * 0.5;
     let mouseY = window.innerHeight * 0.5;
@@ -44,7 +45,7 @@ export default function StardustCursor() {
         orbRef.current.style.transform = `translate3d(${curX}px, ${curY}px, 0) translate(-50%, -50%) scale(${hoverScale.toFixed(3)})`;
       }
       if (haloRef.current) {
-        haloRef.current.style.opacity = visible ? "0.45" : "0";
+        haloRef.current.style.opacity = visible ? "0.22" : "0";
         haloRef.current.style.transform = `translate3d(${curX}px, ${curY}px, 0) translate(-50%, -50%) scale(${(hoverScale * 1.15).toFixed(3)})`;
       }
       rafId = requestAnimationFrame(tick);

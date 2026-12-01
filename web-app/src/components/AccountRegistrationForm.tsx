@@ -135,7 +135,6 @@ export default function AccountRegistrationForm({
           ? "rounded-3xl border border-white/20 bg-[#222124]/86 backdrop-blur-2xl p-3.5 sm:p-4 shadow-[0_24px_80px_rgba(0,0,0,0.68)] space-y-2.5"
           : "space-y-4"
       }
-      style={isFloating ? { animation: "bubbleFloatA 6.8s ease-in-out infinite" } : undefined}
     >
       {errorMsg && (
         <div

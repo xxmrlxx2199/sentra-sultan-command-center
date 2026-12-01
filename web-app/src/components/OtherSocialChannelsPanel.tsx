@@ -125,9 +125,9 @@ export default function OtherSocialChannelsPanel({
               }`}
             >
               {facebook?.status === "connected"
-                ? "LIVE PAGE API"
+                ? "TERHUBUNG"
                 : facebook?.status === "error"
-                  ? "TOKEN ERROR"
+                  ? "PERLU TOKEN"
                   : "PROFIL AKTIF"}
             </span>
           </div>
@@ -194,9 +194,9 @@ export default function OtherSocialChannelsPanel({
               }`}
             >
               {threads?.status === "connected"
-                ? "LIVE THREADS"
+                ? "TERHUBUNG"
                 : threads?.status === "error"
-                  ? "TOKEN ERROR"
+                  ? "PERLU TOKEN"
                   : "SIAP TOKEN META"}
             </span>
           </div>
@@ -243,7 +243,7 @@ export default function OtherSocialChannelsPanel({
               <p className="text-[11px] font-mono text-[#9898a2] truncate">@kantahtangsel</p>
             </div>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border bg-cyan-500/15 border-cyan-400/35 text-cyan-300 whitespace-nowrap shrink-0">
-              AUTO OEMBED
+              TARIK OTOMATIS
             </span>
           </div>
 
@@ -268,7 +268,7 @@ export default function OtherSocialChannelsPanel({
               <p className="text-[11px] font-mono text-[#9898a2] truncate">@kantahtangsel</p>
             </div>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border bg-sky-500/15 border-sky-400/35 text-sky-300 whitespace-nowrap shrink-0">
-              AUTO OEMBED
+              TARIK OTOMATIS
             </span>
           </div>
 

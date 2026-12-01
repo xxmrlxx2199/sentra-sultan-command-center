@@ -44,6 +44,7 @@ export default function AkunManagementPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [resetId, setResetId] = useState<string | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState("");
   const [cloudEphemeralWarning, setCloudEphemeralWarning] = useState(false);
@@ -192,6 +193,7 @@ export default function AkunManagementPage() {
         return;
       }
       setAccounts((prev) => prev.filter((item) => item.id !== acc.id));
+      setConfirmDeleteId(null);
       showToast("ok", `Akun "${acc.name}" berhasil dihapus.`);
     } finally {
       setBusyId(null);
@@ -295,6 +297,22 @@ export default function AkunManagementPage() {
                 </div>
               </div>
             )}
+
+            {/* Panduan Singkat Role untuk Serah Terima Tim */}
+            <div className="rounded-2xl border border-white/10 bg-[#29282c]/70 px-4 py-3 text-xs text-[#c8cac8] flex flex-wrap items-center gap-x-5 gap-y-1.5">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#f4ce15]">
+                Panduan Role:
+              </span>
+              <span>
+                <strong className="text-amber-200">ADMIN</strong> = akses penuh (kelola akun &amp; token API)
+              </span>
+              <span>
+                <strong className="text-emerald-200">OPERATOR</strong> = pantau berita, input manual, mirror FB &amp; repost
+              </span>
+              <span>
+                <strong className="text-[#f0f2f0]">VIEWER</strong> = hanya baca dashboard &amp; unduh laporan pimpinan
+              </span>
+            </div>
 
             {/* Summary Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -479,15 +497,36 @@ export default function AkunManagementPage() {
                               <KeyRound className="w-3.5 h-3.5" />
                             </button>
 
-                            <button
-                              type="button"
-                              disabled={busyId === acc.id}
-                              onClick={() => handleDelete(acc)}
-                              title={`Hapus akun ${acc.name}`}
-                              className="p-1.5 rounded-full border border-rose-400/25 bg-rose-500/10 hover:bg-rose-500/25 text-rose-200 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {confirmDeleteId === acc.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busyId === acc.id}
+                                  onClick={() => handleDelete(acc)}
+                                  className="px-2.5 py-1 rounded-full bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-mono font-semibold uppercase cursor-pointer disabled:opacity-50"
+                                >
+                                  Hapus?
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === acc.id}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2 py-1 rounded-full border border-white/15 text-[10px] font-mono text-[#c8cac8] hover:text-white cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyId === acc.id}
+                                onClick={() => setConfirmDeleteId(acc.id)}
+                                title={`Hapus akun ${acc.name}`}
+                                className="p-1.5 rounded-full border border-rose-400/25 bg-rose-500/10 hover:bg-rose-500/25 text-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </div>
 

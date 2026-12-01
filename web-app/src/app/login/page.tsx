@@ -271,11 +271,11 @@ function LoginFormInner() {
               : "opacity-0 blur-[10px] translate-y-3"
           }`}
         >
-          <div className="text-center md:text-left shrink-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)]">
+          <div className="text-center md:text-left shrink-0 rounded-2xl bg-[#222124]/70 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none px-4 py-1.5 md:p-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)]">
             <h1 className="text-base sm:text-lg md:text-xl font-medium tracking-[0.04em] uppercase text-[#f0f2f0] md:whitespace-nowrap">
               Command Center
             </h1>
-            <p className="text-xs font-mono text-[#a4a8a5] mt-1 tracking-wider whitespace-nowrap">
+            <p className="text-xs font-mono text-[#b8bcc4] mt-1 tracking-wider whitespace-nowrap">
               HUMAS KANTAH TANGSEL
             </p>
           </div>
@@ -286,15 +286,15 @@ function LoginFormInner() {
             className={
               authMode === "register"
                 ? "hidden md:block w-52 h-32 lg:w-64 lg:h-40 shrink-0"
-                : "w-28 h-28 sm:w-44 sm:h-40 md:w-64 md:h-52 shrink-0"
+                : "w-24 h-24 sm:w-44 sm:h-40 md:w-64 md:h-52 shrink-0"
             }
           />
 
-          <div className="text-center md:text-right shrink-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)]">
+          <div className="text-center md:text-right shrink-0 rounded-2xl bg-[#222124]/70 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none px-4 py-1.5 md:p-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)]">
             <p className="text-base sm:text-lg md:text-xl font-normal tracking-tight text-[#f0f2f0] md:whitespace-nowrap">
               {authMode === "register" ? "Daftar Akun Baru" : "Portal Autentikasi"}
             </p>
-            <p className="text-xs font-mono text-[#a4a8a5] mt-1 tracking-wider whitespace-nowrap">
+            <p className="text-xs font-mono text-[#b8bcc4] mt-1 tracking-wider whitespace-nowrap">
               {authMode === "register"
                 ? "NAMA • EMAIL • NO HP • SANDI"
                 : "ADMIN / OPERATOR / PIMPINAN"}
@@ -309,25 +309,25 @@ function LoginFormInner() {
               introReady ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
             }`}
           >
-            {/* Segmented Mode Switcher (Masuk | Daftar Akun) */}
-            <div className="flex justify-center">
-              <div className="inline-flex items-center p-1 rounded-full border border-white/15 bg-[#222124]/82 backdrop-blur-xl shadow-lg">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("login");
-                    setErrorMsg("");
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-mono tracking-[0.14em] uppercase transition-all cursor-pointer ${
-                    authMode === "login"
-                      ? "bg-[#f0f2f0] text-[#222124] font-semibold shadow"
-                      : "text-[#a4a8a5] hover:text-[#f0f2f0]"
-                  }`}
-                >
-                  <LogIn className="w-3 h-3" />
-                  <span>Masuk</span>
-                </button>
-                {(selfRegisterEnabled || authMode === "register") && (
+            {/* Segmented Mode Switcher (tampil hanya bila Daftar Akun aktif agar tidak ada tombol Masuk ganda) */}
+            {(selfRegisterEnabled || authMode === "register") && (
+              <div className="flex justify-center">
+                <div className="inline-flex items-center p-1 rounded-full border border-white/15 bg-[#222124]/82 backdrop-blur-xl shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("login");
+                      setErrorMsg("");
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-mono tracking-[0.14em] uppercase transition-all cursor-pointer ${
+                      authMode === "login"
+                        ? "bg-[#f0f2f0] text-[#222124] font-semibold shadow"
+                        : "text-[#b8bcc4] hover:text-[#f0f2f0]"
+                    }`}
+                  >
+                    <LogIn className="w-3 h-3" />
+                    <span>Masuk</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -338,15 +338,15 @@ function LoginFormInner() {
                     className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-mono tracking-[0.14em] uppercase transition-all cursor-pointer ${
                       authMode === "register"
                         ? "bg-[#f0f2f0] text-[#222124] font-semibold shadow"
-                        : "text-[#a4a8a5] hover:text-[#f0f2f0]"
+                        : "text-[#b8bcc4] hover:text-[#f0f2f0]"
                     }`}
                   >
                     <UserPlus className="w-3 h-3" />
                     <span>Daftar Akun</span>
                   </button>
-                )}
+                </div>
               </div>
-            </div>
+            )}
 
             {serverConfigured === false && (
               <div className="px-4 py-2.5 rounded-2xl bg-[#29282d]/88 border border-amber-400/35 backdrop-blur-xl text-amber-200 text-xs flex items-start gap-2.5 shadow-lg">
@@ -383,12 +383,11 @@ function LoginFormInner() {
               <>
                 <form
                   onSubmit={handleSubmit}
-                  className="space-y-2"
-                  style={{ animation: "bubbleFloatA 6.4s ease-in-out infinite" }}
+                  className="space-y-2.5"
                 >
                   {useEmailField && (
-                    <div className="rounded-full border border-white/18 bg-[#222124]/82 focus-within:border-white/55 backdrop-blur-2xl px-3.5 py-2 flex items-center gap-2 shadow-lg transition-colors">
-                      <Mail className="w-4 h-4 text-[#8b8f8c] shrink-0" />
+                    <div className="rounded-full border border-white/18 bg-[#222124]/88 focus-within:border-white/55 backdrop-blur-2xl px-3.5 py-2 flex items-center gap-2 shadow-lg transition-colors">
+                      <Mail className="w-4 h-4 text-[#a4a8b0] shrink-0" />
                       <label htmlFor="login-email" className="sr-only">
                         Email Akun Tim Terdaftar
                       </label>
@@ -400,19 +399,21 @@ function LoginFormInner() {
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}
                         placeholder="Email akun tim terdaftar..."
-                        className="flex-1 min-w-0 bg-transparent text-sm text-[#f0f2f0] placeholder:text-[#8b8f8c] focus:outline-none select-text"
+                        className="flex-1 min-w-0 bg-transparent text-sm text-[#f0f2f0] placeholder:text-[#a4a8b0] focus:outline-none select-text"
                       />
                     </div>
                   )}
 
-                  <div className="group relative rounded-full border border-white/20 bg-[#222124]/82 hover:border-white/35 focus-within:border-white/60 focus-within:bg-[#29282d]/92 backdrop-blur-2xl p-1 sm:p-1.5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] transition-all duration-300">
+                  <div className="group relative rounded-full border border-white/20 bg-[#222124]/88 hover:border-white/35 focus-within:border-white/60 focus-within:bg-[#29282d]/95 backdrop-blur-2xl p-1 sm:p-1.5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] transition-all duration-300">
                     <div className="flex items-center gap-1 sm:gap-2">
                       <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/[0.06] border border-white/15 flex items-center justify-center shrink-0 text-[#b8b8c2] group-focus-within:text-[#f0f2f0] group-focus-within:border-white/35 transition-colors">
                         <Lock className="w-4 h-4" />
                       </div>
 
                       <label htmlFor="access-password" className="sr-only">
-                        Kata Sandi Akses (Admin / Operator / Pimpinan)
+                        {useEmailField
+                          ? "Kata Sandi Akun Tim"
+                          : "Kode Akses Instansi (Admin / Operator / Pimpinan)"}
                       </label>
                       <input
                         id="access-password"
@@ -421,8 +422,12 @@ function LoginFormInner() {
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Kata sandi akses..."
-                        className="flex-1 min-w-0 bg-transparent px-1.5 sm:px-2 py-2 text-sm text-[#f0f2f0] placeholder:text-[#8b8f8c] focus:outline-none select-text"
+                        placeholder={
+                          useEmailField
+                            ? "Kata sandi akun tim..."
+                            : "Masukkan kode akses instansi..."
+                        }
+                        className="flex-1 min-w-0 bg-transparent px-1.5 sm:px-2 py-2 text-sm text-[#f0f2f0] placeholder:text-[#a4a8b0] focus:outline-none select-text"
                       />
 
                       <button
@@ -431,7 +436,7 @@ function LoginFormInner() {
                         aria-label={
                           showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
                         }
-                        className="p-2 rounded-full text-[#8b8f8c] hover:text-[#f0f2f0] hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                        className="p-2 rounded-full text-[#a4a8b0] hover:text-[#f0f2f0] hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -443,7 +448,7 @@ function LoginFormInner() {
                       <button
                         type="submit"
                         disabled={loading || !password.trim()}
-                        className="inline-flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-3.5 sm:px-5 rounded-full bg-[#f0f2f0] hover:bg-white text-[#222124] text-[11px] font-mono font-semibold tracking-[0.12em] uppercase transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                        className="inline-flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-3.5 sm:px-5 rounded-full bg-[#f0f2f0] hover:bg-white text-[#222124] text-[11px] font-mono font-semibold tracking-[0.12em] uppercase transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                       >
                         <ShieldCheck className="hidden sm:inline w-3.5 h-3.5" />
                         <span>{loading ? "Verifikasi..." : "Masuk"}</span>
@@ -453,23 +458,28 @@ function LoginFormInner() {
                   </div>
                 </form>
 
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-mono tracking-[0.18em] uppercase text-[#8b8f8c]">
-                  <span>
-                    {useEmailField
-                      ? "AKUN TIM • EMAIL + KATA SANDI"
-                      : "KODE AKSES INSTANSI • ADMIN / OPERATOR / PIMPINAN"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUseEmailField((prev) => !prev);
-                      if (useEmailField) setLoginEmail("");
-                      setErrorMsg("");
-                    }}
-                    className="text-[#c8cac8] hover:text-white underline underline-offset-4 cursor-pointer"
-                  >
-                    {useEmailField ? "Pakai Kode Instansi" : "Masuk dengan Email Akun"}
-                  </button>
+                <div className="rounded-2xl bg-[#222124]/65 backdrop-blur-sm px-3 py-2 text-center space-y-1">
+                  <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-[#b8bcc4]">
+                    <span>
+                      {useEmailField
+                        ? "Mode Akun Tim (Email + Sandi pribadi)"
+                        : "Mode Kode Instansi (Sandi bersama Admin / Operator / Pimpinan)"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseEmailField((prev) => !prev);
+                        if (useEmailField) setLoginEmail("");
+                        setErrorMsg("");
+                      }}
+                      className="text-[#f4ce15] hover:text-amber-200 underline underline-offset-4 font-medium cursor-pointer"
+                    >
+                      {useEmailField ? "Pakai Kode Instansi" : "Masuk dengan Email Akun"}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-[#9ea3ad]">
+                    Anggota baru atau lupa sandi? Hubungi Admin Humas untuk dibuatkan/reset akun di menu Akun.
+                  </p>
                 </div>
               </>
             ) : selfRegisterEnabled ? (

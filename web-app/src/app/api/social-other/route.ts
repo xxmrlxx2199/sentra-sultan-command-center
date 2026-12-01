@@ -876,6 +876,55 @@ async function fetchLiveFacebookState(
       shares: Number(p.shares?.count || 0),
     }));
 
+    // Fetch recent comments on FB posts that have comments (fail-safe)
+    const fbComments: LiveChannelCommentItem[] = [];
+    const postsWithFbComments = posts.filter((p) => p.comments > 0).slice(0, 5);
+    if (postsWithFbComments.length > 0) {
+      const settledComments = await Promise.allSettled(
+        postsWithFbComments.map(async (post) => {
+          const cRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(post.id)}/comments?fields=id,message,created_time,from{name},permalink_url&limit=10`,
+            {
+              cache: "no-store",
+              headers: { Authorization: `Bearer ${effectiveToken}` },
+              signal: AbortSignal.timeout(6000),
+            }
+          );
+          if (!cRes.ok) return { post, items: [] };
+          const cJson = (await cRes.json().catch(() => ({ data: [] }))) as {
+            data?: Array<{
+              id: string;
+              message?: string;
+              created_time?: string;
+              from?: { name?: string };
+              permalink_url?: string;
+            }>;
+          };
+          return { post, items: cJson.data || [] };
+        })
+      );
+
+      for (const s of settledComments) {
+        if (s.status !== "fulfilled") continue;
+        const { post, items } = s.value;
+        for (const c of items) {
+          if (!c?.message) continue;
+          const lower = c.message.toLowerCase();
+          fbComments.push({
+            id: c.id,
+            postId: post.id,
+            postText: post.text.slice(0, 80),
+            postUrl: sanitizeExternalHttpUrl(c.permalink_url) || post.permalink,
+            username: c.from?.name || "Warga Facebook",
+            text: c.message,
+            publishedAt: formatWibIso(c.created_time || ""),
+            isAlert: ALERT_KEYWORDS.some((kw) => lower.includes(kw)),
+          });
+        }
+      }
+      fbComments.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    }
+
     return {
       status: "connected",
       accountName: pageData.name || "Kantor Pertanahan Kota Tangerang Selatan",
@@ -888,6 +937,7 @@ async function fetchLiveFacebookState(
             ? pageData.fan_count
             : null,
       posts,
+      comments: fbComments,
       lastSyncedAt: formatWibIso(new Date().toISOString()),
       profileUrl: sanitizeExternalHttpUrl(pageData.link) || customProfileUrl || "https://www.facebook.com/",
       runtimeOverrideActive,

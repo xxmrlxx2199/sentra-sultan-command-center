@@ -31,6 +31,7 @@ import {
   decodeFeedLink,
   dedupeAndSortNewsItems,
 } from "../src/lib/crawl-helpers.ts";
+import { getRepostCorsHeaders } from "../src/lib/repost-cors.ts";
 
 test("auth session signing, verification, and RBAC authorization", async () => {
   const secret = "test-session-secret-minimum-32-chars!!";
@@ -240,6 +241,40 @@ test("news classification handles Tangsel scope, positive mitigations, and title
     status: "active",
   });
   assert.ok(bxcInScope);
+
+  const mafiaAward = classifyArticleSentiment(
+    "Ungkap Kasus Mafia Tanah, Kapolres Tangsel Diganjar Penghargaan ATR/BPN - tangselpos.id",
+    "Ungkap Kasus Mafia Tanah, Kapolres Tangsel Diganjar Penghargaan ATR/BPN tangselpos.id"
+  );
+  assert.equal(mafiaAward.sentiment, "positif");
+  assert.equal(mafiaAward.severity, "none");
+
+  const sanitizedAward = sanitizeNewsFeedItem({
+    id: "crawled-T8kCFUiSo1qs81pIpjNiAgCX",
+    title: "Ungkap Kasus Mafia Tanah, Kapolres Tangsel Diganjar Penghargaan ATR/BPN - tangselpos.id",
+    summary: "Ungkap Kasus Mafia Tanah, Kapolres Tangsel Diganjar Penghargaan ATR/BPN tangselpos.id",
+    sourceName: "tangselpos.id",
+    sourceUrl: "https://tangselpos.id/detail/ungkap-mafia-tanah",
+    platform: "Portal Berita",
+    mediaScope: "lokal",
+    sentiment: "negatif",
+    severity: "tinggi",
+    publishedAt: "2026-12-01 07:33",
+    detectedAt: "2026-12-01 07:33",
+    metrics: { likes: 0, shares: 0, comments: 0 },
+    status: "active",
+    followUpNote: "Atensi Utama Pimpinan",
+  });
+  assert.ok(sanitizedAward);
+  assert.equal(sanitizedAward.sentiment, "positif");
+  assert.equal(sanitizedAward.severity, "none");
+  assert.equal(sanitizedAward.followUpNote, undefined);
+
+  const realMafiaReport = classifyArticleSentiment(
+    "Dugaan Maladministrasi BPN Tangerang Selatan Hingga Mafia Tanah Dilaporkan Ketua Forum UMKM"
+  );
+  assert.equal(realMafiaReport.sentiment, "negatif");
+  assert.equal(realMafiaReport.severity, "tinggi");
 });
 
 test("crawler helpers prevent same-domain ID collisions, unwrap Bing links, and sort after dedupe", () => {
@@ -309,4 +344,91 @@ test("crawler helpers prevent same-domain ID collisions, unwrap Bing links, and 
       ["old-1", "2026-11-26 17:16"],
     ]
   );
+});
+
+test("repost CORS allows pinned extensions, token-gated unpinned extensions without credentials, and rejects web origins", () => {
+  const prevOrigins = process.env.REPOST_ALLOWED_ORIGINS;
+  const prevToken = process.env.REPOST_API_TOKEN;
+  const extOrigin = "chrome-extension://fgfemfhplgjbenmfcpeolcmmkofpefhp";
+  const otherExtOrigin = "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+  try {
+    process.env.REPOST_API_TOKEN = "repost-bearer-secret-token-2026";
+    delete process.env.REPOST_ALLOWED_ORIGINS;
+
+    // 1. Unpinned valid extension WITH X-Repost-Token is allowed without credentials
+    const extWithToken = getRepostCorsHeaders(
+      new NextRequest("https://sscc.pantaukantahtangsel.web.id/api/repost", {
+        method: "POST",
+        headers: {
+          origin: extOrigin,
+          "x-repost-token": "repost-bearer-secret-token-2026",
+        },
+      })
+    );
+    assert.equal(extWithToken.originAllowed, true);
+    assert.equal(extWithToken.headers["Access-Control-Allow-Origin"], extOrigin);
+    assert.equal(extWithToken.headers["Access-Control-Allow-Credentials"], undefined);
+
+    // 2. Unpinned extension OPTIONS preflight requesting X-Repost-Token is allowed
+    const extPreflight = getRepostCorsHeaders(
+      new NextRequest("https://sscc.pantaukantahtangsel.web.id/api/repost", {
+        method: "OPTIONS",
+        headers: {
+          origin: extOrigin,
+          "access-control-request-headers": "content-type, x-repost-token",
+        },
+      })
+    );
+    assert.equal(extPreflight.originAllowed, true);
+    assert.equal(extPreflight.headers["Access-Control-Allow-Origin"], extOrigin);
+
+    // 3. Unpinned extension WITHOUT token headers is rejected
+    const extWithoutToken = getRepostCorsHeaders(
+      new NextRequest("https://sscc.pantaukantahtangsel.web.id/api/repost", {
+        method: "POST",
+        headers: { origin: extOrigin },
+      })
+    );
+    assert.equal(extWithoutToken.originAllowed, false);
+
+    // 4. Web origins are always rejected even with token headers
+    const evilWeb = getRepostCorsHeaders(
+      new NextRequest("https://sscc.pantaukantahtangsel.web.id/api/repost", {
+        method: "POST",
+        headers: {
+          origin: "https://evil.example",
+          "x-repost-token": "repost-bearer-secret-token-2026",
+        },
+      })
+    );
+    assert.equal(evilWeb.originAllowed, false);
+
+    // 5. When REPOST_ALLOWED_ORIGINS pins an extension ID, only that extension is allowed
+    process.env.REPOST_ALLOWED_ORIGINS = extOrigin;
+    const pinnedMatch = getRepostCorsHeaders(
+      new NextRequest("https://sscc.pantaukantahtangsel.web.id/api/repost", {
+        method: "POST",
+        headers: { origin: extOrigin },
+      })
+    );
+    assert.equal(pinnedMatch.originAllowed, true);
+    assert.equal(pinnedMatch.headers["Access-Control-Allow-Credentials"], "true");
+
+    const unpinnedOther = getRepostCorsHeaders(
+      new NextRequest("https://sscc.pantaukantahtangsel.web.id/api/repost", {
+        method: "POST",
+        headers: {
+          origin: otherExtOrigin,
+          "x-repost-token": "repost-bearer-secret-token-2026",
+        },
+      })
+    );
+    assert.equal(unpinnedOther.originAllowed, false);
+  } finally {
+    if (prevOrigins === undefined) delete process.env.REPOST_ALLOWED_ORIGINS;
+    else process.env.REPOST_ALLOWED_ORIGINS = prevOrigins;
+    if (prevToken === undefined) delete process.env.REPOST_API_TOKEN;
+    else process.env.REPOST_API_TOKEN = prevToken;
+  }
 });
