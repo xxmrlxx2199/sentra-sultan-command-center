@@ -652,7 +652,7 @@ async function fetchLiveThreadsState(
               }
             ).then(async (r) => (r.ok ? r.json() : null)),
             fetch(
-              `https://graph.threads.net/v1.0/${encodeURIComponent(post.id)}/replies?fields=id,text,username,timestamp,permalink&limit=15`,
+              `https://graph.threads.net/v1.0/${encodeURIComponent(post.id)}/replies?fields=id,text,username,timestamp,permalink&limit=25`,
               {
                 cache: "no-store",
                 headers: { Authorization: `Bearer ${token}` },
@@ -960,12 +960,12 @@ async function fetchLiveFacebookState(
 
     // Fetch recent comments on FB posts that have comments (fail-safe)
     const fbComments: LiveChannelCommentItem[] = [];
-    const postsWithFbComments = posts.filter((p) => p.comments > 0).slice(0, 5);
+    const postsWithFbComments = posts.filter((p) => p.comments > 0).slice(0, 9);
     if (postsWithFbComments.length > 0) {
       const settledComments = await Promise.allSettled(
         postsWithFbComments.map(async (post) => {
           const cRes = await fetch(
-            `https://graph.facebook.com/v21.0/${encodeURIComponent(post.id)}/comments?fields=id,message,created_time,from{name},permalink_url&limit=10`,
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(post.id)}/comments?fields=id,message,created_time,from{name},permalink_url&limit=25`,
             {
               cache: "no-store",
               headers: { Authorization: `Bearer ${effectiveToken}` },

@@ -53,11 +53,17 @@ export const LAND_KEYWORDS = [
 ];
 
 export const TANGSEL_KEYWORDS = [
-  "tangsel", "tangerang selatan", "ciputat", "serpong", "pamulang",
-  "pondok aren", "pondok ranji", "jurang mangu", "cirendeu",
-  "cempaka putih", "cipayung", "jelupang", "situ rompong",
-  "serua", "bukit nusa indah", "benda baru", "pondok benda", "rawa buntu",
-  "bxc", "bintaro jaya xchange",
+  "tangsel", "tangerang selatan", "ciputat", "ciputat timur", "serpong", "serpong utara",
+  "pamulang", "pondok aren", "pondok ranji", "jurang mangu", "cirendeu",
+  "cempaka putih", "cipayung", "jelupang", "jalupang", "situ rompong",
+  "serua", "sarua", "sarua indah", "bukit nusa indah", "benda baru", "pondok benda",
+  "rawa buntu", "bxc", "bintaro jaya xchange", "bintaro", "bsd", "bsd city",
+  "alam sutera", "graha raya", "pondok cabe", "pondok betung", "pondok kacang",
+  "pondok karya", "pondok pucung", "pondok jaya", "pondok jagung", "rempoa",
+  "sawah baru", "sawah lama", "ciater", "cilenggang", "lengkong gudang",
+  "lengkong wetan", "lengkong karya", "rawa mekar jaya", "pakulonan", "pakujaya",
+  "pakualam", "kademangan", "bakti jaya", "parigi baru", "parigi lama", "keranggan",
+  "setu tangsel", "muncul tangsel", "jombang tangsel", "pisangan tangsel",
 ];
 
 export const OUT_OF_SCOPE_MARKERS = [

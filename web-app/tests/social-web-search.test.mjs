@@ -7,6 +7,7 @@ import {
   extractSocialAuthorHandle,
   getEffectiveSocialSearchConfig,
   getSocialSearchStatus,
+  isRelevantPublicSocialHit,
   parseSearchProviderItems,
   parseSearchResultDateWib,
   sanitizeSearchProvider,
@@ -28,8 +29,30 @@ test("social-web-search parses Serper hits, detects social hosts safely, and fil
     "threads"
   );
   assert.equal(detectSocialSearchHostPlatform("https://x.com/warga/status/12345"), "twitter");
+  assert.equal(detectSocialSearchHostPlatform("https://www.tiktok.com/@warga/video/740000123"), "tiktok");
+  assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/p/D123abc/"), "instagram");
+  assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/reel/D999xyz/"), "instagram");
+
+  // Reject profile roots, utility pages, and directory pages
   assert.equal(detectSocialSearchHostPlatform("https://www.threads.com/explore"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.threads.com/@kantahtangsel"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://x.com/KantahTangsel"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/kantahtangsel/"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/popular/bpn-tangsel/"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.tiktok.com/discover/bpn-tangsel"), null);
   assert.equal(detectSocialSearchHostPlatform("https://kompas.com/berita/1"), null);
+
+  // Expanded Tangsel keywords capture citizen posts mentioning local areas without false positives
+  assert.equal(
+    isRelevantPublicSocialHit("Tanya proses sertifikat tanah di kawasan BSD lancar nggak ya?"),
+    true
+  );
+  assert.equal(
+    isRelevantPublicSocialHit("Pengukuran BPN di Pondok Cabe dan Alam Sutera pagi ini"),
+    true
+  );
+  assert.equal(isRelevantPublicSocialHit("Muncul sengketa tanah di Bandung Barat"), false);
+  assert.equal(isRelevantPublicSocialHit("Urus sertifikat tanah di Jombang Jawa Timur"), false);
 
   assert.equal(
     extractSocialAuthorHandle("threads", "https://www.threads.com/@citra_bsd/post/ABC"),
@@ -137,6 +160,16 @@ test("syncPublicSocialWebSearch encrypts API key at-rest and persists only relev
               link: "https://www.threads.com/@warga_ciputat/post/TH123",
               snippet: "Sudah lama antri sertipikat di Ciputat BPN Tangsel masih mandek",
               date: "1 day ago",
+            },
+            {
+              title: "Direktori populer Instagram",
+              link: "https://www.instagram.com/popular/bpn-tangsel/",
+              snippet: "BPN Tangsel terpopuler",
+            },
+            {
+              title: "Post resmi kantahtangsel",
+              link: "https://www.threads.com/@kantahtangsel/post/OFF123",
+              snippet: "Info layanan Kantah Tangsel hari ini",
             },
             {
               title: "Kuliner enak Jakarta (@foodie)",

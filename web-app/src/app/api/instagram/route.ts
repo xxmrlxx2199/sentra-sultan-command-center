@@ -237,7 +237,7 @@ async function fetchLiveInstagramData(token: string, igId: string) {
     })
   );
 
-  const postsWithComments = posts.filter((p) => p.commentCount > 0).slice(0, 8);
+  const postsWithComments = posts.filter((p) => p.commentCount > 0).slice(0, 12);
   const comments: InstagramCommentItem[] = [];
   const profileHandle = `@${safeUsername}`;
   const mentionInputs: SocialMentionInput[] = posts.map((p) => ({
@@ -258,7 +258,7 @@ async function fetchLiveInstagramData(token: string, igId: string) {
   await Promise.allSettled(
     postsWithComments.map(async (p) => {
       const cData = await fetchGraphWithBearer(
-        `${baseApi}/${encodeURIComponent(p.id)}/comments?fields=id,text,username,timestamp,like_count,replies{id,text,username,timestamp,like_count}&limit=10`,
+        `${baseApi}/${encodeURIComponent(p.id)}/comments?fields=id,text,username,timestamp,like_count,replies{id,text,username,timestamp,like_count}&limit=25`,
         token
       );
       for (const c of cData.data || []) {

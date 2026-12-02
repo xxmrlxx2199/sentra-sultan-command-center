@@ -23,8 +23,8 @@ const SOCIAL_SEARCH_STATE_KV_KEY = "social_web_search_state";
 const SEARCH_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 jam (override dengan force=true)
 
 export const SOCIAL_SEARCH_QUERIES = [
-  '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "kantahtangsel" OR "SULTANTARU")',
-  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan")',
+  '(site:threads.com OR site:threads.net) inurl:/post/ ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "kantahtangsel" OR "sertifikat tangsel" OR "atr bpn tangsel" OR "SULTANTARU") -site:threads.com/@kantahtangsel -site:threads.net/@kantahtangsel',
+  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com) (inurl:/status/ OR inurl:/video/ OR inurl:/photo/ OR inurl:/p/ OR inurl:/reel/) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "sertifikat tangsel" OR "atr bpn tangsel") -site:x.com/KantahTangsel -site:twitter.com/KantahTangsel -site:instagram.com/kantahtangsel -site:tiktok.com/@kantahtangsel',
 ] as const;
 
 const ALERT_KEYWORDS = [
@@ -65,7 +65,17 @@ const NON_POST_UTILITY_SEGMENTS = new Set([
   "share",
   "watch",
   "topics",
+  "popular",
+  "directory",
+  "tags",
+  "tag",
+  "discover",
+  "music",
+  "channel",
+  "categories",
 ]);
+
+const OFFICIAL_SOCIAL_HANDLES = new Set(["@kantahtangsel", "@bpntangsel", "@atrbpntangsel"]);
 
 interface StoredSocialSearchConfig {
   provider?: string;
@@ -204,14 +214,24 @@ export function detectSocialSearchHostPlatform(rawUrl: string): SocialMentionPla
   try {
     const parsed = new URL(safeUrl);
     const host = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname;
     const matches = (domain: string) => host === domain || host.endsWith(`.${domain}`);
-    const firstSegment = (parsed.pathname.split("/").filter(Boolean)[0] || "").toLowerCase();
-    if (NON_POST_UTILITY_SEGMENTS.has(firstSegment)) return null;
+    const firstSegment = (pathname.split("/").filter(Boolean)[0] || "").toLowerCase();
+    if (!firstSegment || NON_POST_UTILITY_SEGMENTS.has(firstSegment)) return null;
 
-    if (matches("threads.com") || matches("threads.net")) return "threads";
-    if (matches("x.com") || matches("twitter.com")) return "twitter";
-    if (matches("tiktok.com")) return "tiktok";
-    if (matches("instagram.com")) return "instagram";
+    // Require a concrete post/status/video/reel path so directory and root profile URLs do not crowd citizen mentions.
+    if (matches("threads.com") || matches("threads.net")) {
+      return /\/post\/[^/]+/i.test(pathname) ? "threads" : null;
+    }
+    if (matches("x.com") || matches("twitter.com")) {
+      return /\/status\/\d+/i.test(pathname) ? "twitter" : null;
+    }
+    if (matches("tiktok.com")) {
+      return /\/(?:video|photo)\/\d+/i.test(pathname) ? "tiktok" : null;
+    }
+    if (matches("instagram.com")) {
+      return /^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/[^/]+/i.test(pathname) ? "instagram" : null;
+    }
     return null;
   } catch {
     return null;
@@ -384,6 +404,8 @@ export async function syncPublicSocialWebSearch(options: {
         if (!combinedText || !isRelevantPublicSocialHit(combinedText)) continue;
 
         seenUrls.add(cleanUrl);
+        const authorHandle = extractSocialAuthorHandle(platform, cleanUrl, hit.title);
+        if (OFFICIAL_SOCIAL_HANDLES.has(authorHandle.toLowerCase())) continue;
         if (platform === "threads") threadsCount += 1;
 
         const cls = classifyArticleSentiment(hit.title, hit.snippet);
@@ -391,7 +413,6 @@ export async function syncPublicSocialWebSearch(options: {
         const isAlert =
           cls.sentiment === "negatif" &&
           (cls.severity === "tinggi" || ALERT_KEYWORDS.some((kw) => lower.includes(kw)));
-        const authorHandle = extractSocialAuthorHandle(platform, cleanUrl, hit.title);
         const externalId = `websearch:${createHash("sha1").update(cleanUrl).digest("hex").slice(0, 16)}`;
 
         mentionInputs.push({

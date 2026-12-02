@@ -11,6 +11,7 @@ import {
   type SocialActivityEvent,
 } from "@/lib/social-storage";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { isRelevantPublicSocialHit } from "@/lib/social-web-search";
 import { formatWibDateTime as formatWibIso } from "@/lib/wib-time";
 
 const CHANNEL_ID = "UCMGM-L4ajPea9A8q6uw6bCw"; // Kantah Tangerang Selatan
@@ -77,17 +78,12 @@ let cachedYoutubeAt = 0;
 
 function isRelevantBpnTangselVideo(title: string, description: string, channelId: string): boolean {
   if (channelId === CHANNEL_ID) return false; // sudah diambil di officialIds
-  const hay = `${title} ${description}`.toLowerCase();
-  const hasBpn =
-    /\b(bpn|kantah|atr\/bpn|atr bpn|pertanahan|sertipikat|sertifikat tanah|ptsl|redistribusi tanah)\b/.test(hay);
-  const hasTangsel =
-    /\b(tangsel|tangerang selatan|ciputat|pamulang|serpong|pondok aren|setu)\b/.test(hay);
-  return hasBpn && hasTangsel;
+  return isRelevantPublicSocialHit(`${title} ${description}`);
 }
 
 const PUBLIC_SEARCH_QUERIES = [
-  '"BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "ATR BPN Tangsel"',
-  '"BPN Tangsel" OR "pertanahan Tangerang Selatan" OR "Situ Rompong" OR "PTSL Tangsel"',
+  '"BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "ATR BPN Tangsel" OR "sertifikat Tangsel"',
+  '"BPN Tangsel" OR "pertanahan Tangerang Selatan" OR "Situ Rompong" OR "PTSL Tangsel" OR "sengketa tanah Tangsel"',
 ];
 
 async function getPublicBpnTangselVideoIds(apiKey: string): Promise<string[]> {
@@ -122,10 +118,10 @@ async function getPublicBpnTangselVideoIds(apiKey: string): Promise<string[]> {
         ) {
           seen.add(videoId);
           ids.push(videoId);
-          if (ids.length >= 8) break;
+          if (ids.length >= 12) break;
         }
       }
-      if (ids.length >= 8) break;
+      if (ids.length >= 12) break;
     }
 
     if (ids.length === 0) return cachedPublicIds;
@@ -239,8 +235,8 @@ export async function GET(req: NextRequest) {
     // Urutkan terbaru -> terlama
     videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
-    // 5. Tarik komentar + balasan terbaru dari video yang memiliki komentar (maks 10 video)
-    const videosWithComments = videos.filter((v) => v.commentCount > 0).slice(0, 10);
+    // 5. Tarik komentar + balasan terbaru dari video yang memiliki komentar (maks 14 video)
+    const videosWithComments = videos.filter((v) => v.commentCount > 0).slice(0, 14);
     const recentComments: YouTubeCommentItem[] = [];
     const mentionInputs: SocialMentionInput[] = videos.map((v) => ({
       platform: "youtube",
@@ -261,7 +257,7 @@ export async function GET(req: NextRequest) {
       videosWithComments.map(async (vid) => {
         try {
           const cData = await fetchJson(
-            `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet,replies&videoId=${encodeURIComponent(vid.id)}&order=time&maxResults=8&textFormat=plainText&key=${encodedKey}`
+            `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet,replies&videoId=${encodeURIComponent(vid.id)}&order=time&maxResults=20&textFormat=plainText&key=${encodedKey}`
           );
           const sourceType = vid.sourceType === "official" ? "official" : "public";
           const officialTarget = sourceType === "official" ? "@kantahtangsel" : "";
