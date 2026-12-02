@@ -193,6 +193,8 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 | `REPOST_API_TOKEN` | Tidak | `""` | Bearer token untuk integrasi/ekstensi repost |
 | `REPOST_ALLOWED_ORIGINS` | Tidak | `""` | Daftar origin CORS ekstensi repost (dipisah koma) |
 | `SCHEDULER_API_TOKEN` | Tidak | `""` | Bearer token untuk worker `sentra-sultan-scheduler` & endpoint `/api/scheduler/sync` (`>= 16` karakter) |
+| `GEMINI_API_KEY` | Tidak | `""` | API key Google AI Studio (`AIza...`) untuk antrean penilai sentimen AI |
+| `GEMINI_MODEL` | Tidak | `gemini-2.5-flash-lite` | Model Gemini yang dipakai `/api/ai/sentiment` |
 | `APP_BIND_HOST` | Tidak | `0.0.0.0` | IP bind host Docker untuk `APP_PORT` (setel `127.0.0.1` bila hanya lewat Tunnel) |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Tidak | `""` | Token Cloudflare Zero Trust untuk profil `tunnel` (`sentra-sultan-tunnel`) |
 | `PG_POOL_MAX` | Tidak | `10` | Jumlah koneksi maksimum pool PostgreSQL |

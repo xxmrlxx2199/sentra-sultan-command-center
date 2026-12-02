@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
 import { getKvJson, hasDatabaseConfig, setKvJson } from "@/lib/db";
+import { getAiQueueStatus, processAiSentimentQueue } from "@/lib/gemini-sentiment";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { getSocialMentionsStats } from "@/lib/social-mentions-store";
 
@@ -149,8 +150,20 @@ export async function POST(req: NextRequest) {
 
   const crawlDue = force || isCooldownElapsed(prevState.lastCrawlAt, CRAWL_COOLDOWN_MS, nowMs);
   const socialDue = force || isCooldownElapsed(prevState.lastSocialSyncAt, SOCIAL_COOLDOWN_MS, nowMs);
+  const aiStatusBefore = await getAiQueueStatus().catch(() => null);
+  const aiRateLimitUntilMs = aiStatusBefore?.state?.rateLimitedUntil
+    ? Date.parse(aiStatusBefore.state.rateLimitedUntil)
+    : 0;
+  const aiInBackoff =
+    !force && Number.isFinite(aiRateLimitUntilMs) && nowMs < aiRateLimitUntilMs;
+  const aiDue = Boolean(
+    aiStatusBefore?.configured &&
+      aiStatusBefore?.enabled &&
+      !aiInBackoff &&
+      (force || crawlDue || socialDue || (aiStatusBefore.pendingTotal ?? 0) > 0)
+  );
 
-  if (!crawlDue && !socialDue) {
+  if (!crawlDue && !socialDue && !aiDue) {
     const stats = await getSocialMentionsStats().catch(() => ({
       total: 0,
       byPlatform: {},
@@ -164,6 +177,7 @@ export async function POST(req: NextRequest) {
         reason: "cooldown",
         state: prevState,
         stats,
+        ai: aiStatusBefore,
       },
       { headers: { "Cache-Control": "private, no-store" } }
     );
@@ -212,6 +226,23 @@ export async function POST(req: NextRequest) {
       summary.youtube = skipped;
       summary.instagram = skipped;
       summary.socialOther = skipped;
+    }
+
+    if (aiDue) {
+      const aiStart = Date.now();
+      const aiRes = await processAiSentimentQueue({ batchSize: 10, force });
+      summary.ai = {
+        ran: aiRes.ran,
+        skippedReason: aiRes.skippedReason,
+        ok: aiRes.ok,
+        durationMs: Date.now() - aiStart,
+        summary: aiRes.error || `${aiRes.scoredCount} dinilai, ${aiRes.pendingRemaining} tersisa`,
+      };
+    } else {
+      summary.ai = {
+        ran: false,
+        skippedReason: aiStatusBefore?.configured ? "queue_empty_or_backoff" : "unconfigured",
+      };
     }
 
     const socialSucceeded = Boolean(

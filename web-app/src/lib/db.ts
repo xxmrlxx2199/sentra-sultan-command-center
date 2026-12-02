@@ -157,6 +157,17 @@ CREATE INDEX IF NOT EXISTS idx_social_mentions_author ON social_mentions (LOWER(
 CREATE INDEX IF NOT EXISTS idx_social_mentions_parent ON social_mentions (platform, parent_external_id) WHERE parent_external_id <> '';
 CREATE INDEX IF NOT EXISTS idx_social_mentions_fts ON social_mentions USING GIN (to_tsvector('indonesian', COALESCE(author_handle, '') || ' ' || text));
 CREATE INDEX IF NOT EXISTS idx_news_items_fts ON news_items USING GIN (to_tsvector('indonesian', title || ' ' || summary));
+
+ALTER TABLE news_items ADD COLUMN IF NOT EXISTS sentiment_source TEXT NOT NULL DEFAULT 'rule';
+ALTER TABLE news_items ADD COLUMN IF NOT EXISTS ai_reason TEXT;
+ALTER TABLE news_items ADD COLUMN IF NOT EXISTS ai_scored_at TIMESTAMPTZ;
+
+ALTER TABLE social_mentions ADD COLUMN IF NOT EXISTS sentiment_source TEXT NOT NULL DEFAULT 'rule';
+ALTER TABLE social_mentions ADD COLUMN IF NOT EXISTS ai_reason TEXT;
+ALTER TABLE social_mentions ADD COLUMN IF NOT EXISTS ai_scored_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_news_items_ai_queue ON news_items (published_at DESC) WHERE ai_scored_at IS NULL AND sentiment_source = 'rule';
+CREATE INDEX IF NOT EXISTS idx_social_mentions_ai_queue ON social_mentions (published_at DESC) WHERE ai_scored_at IS NULL AND sentiment_source = 'rule';
 `;
 
 export async function ensureDbSchema(): Promise<void> {

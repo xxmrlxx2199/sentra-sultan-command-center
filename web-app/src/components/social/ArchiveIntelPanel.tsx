@@ -707,15 +707,27 @@ export default function ArchiveIntelPanel() {
                       {item.platform} ({item.itemKind})
                     </td>
                     <td className="px-3.5 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono ${sent.badgeClass}`}
-                      >
-                        {item.isAlert && <AlertTriangle className="w-3 h-3" aria-hidden="true" />}
-                        <span>{sent.label}{item.isAlert ? " · ALERT" : ""}</span>
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono ${sent.badgeClass}`}
+                        >
+                          {item.isAlert && <AlertTriangle className="w-3 h-3" aria-hidden="true" />}
+                          <span>{sent.label}{item.isAlert ? " · ALERT" : ""}</span>
+                        </span>
+                        {item.sentimentSource === "ai" && (
+                          <span className="px-2 py-0.5 rounded-full border border-violet-400/35 bg-violet-500/15 text-violet-200 font-mono text-[10px]">
+                            AI Gemini
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3.5 py-3 text-[#e4e4ec] min-w-64 max-w-xl">
                       <p className="line-clamp-3 break-words">{item.text}</p>
+                      {item.aiReason && (
+                        <p className="text-[11px] font-mono text-violet-200/90 mt-1">
+                          Analisa AI: {item.aiReason}
+                        </p>
+                      )}
                       {safeHref && (
                         <a
                           href={safeHref}

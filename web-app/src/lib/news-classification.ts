@@ -353,7 +353,11 @@ export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
   const hasRealNegativeInTitle = NEGATIVE_INCIDENT_REGEX.test(cleanTitleLower);
   const hasRealPositiveInTitle = POSITIVE_OVERRIDE_REGEX.test(cleanTitle.toLowerCase());
 
-  if (item.id.startsWith("crawled-")) {
+  if (
+    item.id.startsWith("crawled-") &&
+    item.sentimentSource !== "ai" &&
+    item.sentimentSource !== "manual"
+  ) {
     if (hasRealNegativeInTitle && sentiment === "positif") {
       sentiment = "negatif";
       severity = /(digugat|tergugat|gugat|gugatan|didemo|demo|unjuk rasa|geruduk|digeruduk|calo|pungli|suap|korupsi|tersangka|sengketa|tunda eksekusi|eksekusi lelang|ptun|main mata|kecolongan)/i.test(

@@ -7,7 +7,7 @@ const INITIAL_DELAY_MS = Math.max(
 );
 const INTERVAL_MS = Math.max(
   60_000,
-  Number(process.env.SCHEDULER_INTERVAL_MS || 30 * 60 * 1000)
+  Number(process.env.SCHEDULER_INTERVAL_MS || 3 * 60 * 1000)
 );
 
 let stopped = false;
@@ -51,7 +51,7 @@ async function runTick() {
     }
     const s = data?.state?.lastSummary || {};
     console.log(
-      `[scheduler] Selesai: crawl=${s.crawl?.ok ?? "skip"}, yt=${s.youtube?.ok ?? "skip"}, ig=${s.instagram?.ok ?? "skip"}, other=${s.socialOther?.ok ?? "skip"}, mentions=${totalMentions}`
+      `[scheduler] Selesai: crawl=${s.crawl?.ok ?? "skip"}, yt=${s.youtube?.ok ?? "skip"}, ig=${s.instagram?.ok ?? "skip"}, other=${s.socialOther?.ok ?? "skip"}, ai=${s.ai?.ran ? s.ai?.summary : s.ai?.skippedReason ?? "skip"}, mentions=${totalMentions}`
     );
   } catch (err) {
     console.error(

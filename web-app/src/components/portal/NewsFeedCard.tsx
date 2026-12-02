@@ -139,6 +139,14 @@ export default function NewsFeedCard({
                 Netral
               </span>
             )}
+            {item.sentimentSource === "ai" && (
+              <span
+                title={item.aiReason || "Sentimen dinilai otomatis oleh Gemini AI (Google AI Studio)"}
+                className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-violet-500/15 text-violet-200 border border-violet-400/35"
+              >
+                AI Gemini
+              </span>
+            )}
 
             {item.status === "resolved" && (
               <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
@@ -163,6 +171,12 @@ export default function NewsFeedCard({
           </h3>
 
           <p className="text-xs text-[#b8b8c2] leading-relaxed">{item.summary}</p>
+
+          {item.aiReason && (
+            <p className="text-[11px] text-violet-200/90 font-mono">
+              Analisa AI: {item.aiReason}
+            </p>
+          )}
 
           {item.followUpNote && (
             <div className="text-xs bg-[#222124]/80 border border-white/10 rounded-lg p-2.5 text-[#d4d4dc] flex items-start gap-2 mt-2">

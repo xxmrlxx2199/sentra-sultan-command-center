@@ -1,0 +1,302 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  clearGeminiRuntimeConfig,
+  getAiQueueStatus,
+  getEffectiveGeminiConfig,
+  parseGeminiBatchResponse,
+  processAiSentimentQueue,
+  sanitizeGeminiModel,
+  saveGeminiRuntimeConfig,
+} from "../src/lib/gemini-sentiment.ts";
+import { sanitizeNewsFeedItem } from "../src/lib/news-classification.ts";
+
+test("gemini-sentiment normalizes models, parses batch JSON safely, and preserves AI sentiment", () => {
+  assert.equal(sanitizeGeminiModel("gemini-2.5-flash"), "gemini-2.5-flash");
+  assert.equal(sanitizeGeminiModel("../../bad/model?x=1"), "gemini-2.5-flash-lite");
+
+  const parsed = parseGeminiBatchResponse(
+    JSON.stringify([
+      {
+        id: "n-1",
+        sentiment: "positif",
+        severity: "tinggi",
+        is_alert: true,
+        reason: "Berita pengungkapan kasus mafia tanah bermakna apresiasi.",
+        follow_up_note: "Seharusnya dikosongkan",
+      },
+      {
+        id: "s-1",
+        sentiment: "negatif",
+        severity: "sedang",
+        is_alert: true,
+        reason: "Komentar sarkas mengenai antrean lama.",
+        follow_up_note: "Tindak lanjuti keluhan antrean loket.",
+      },
+      { id: "unknown-id", sentiment: "negatif", severity: "tinggi", is_alert: true, reason: "skip", follow_up_note: "" },
+    ]),
+    new Set(["n-1", "s-1"])
+  );
+
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].severity, "none");
+  assert.equal(parsed[0].isAlert, false);
+  assert.equal(parsed[0].followUpNote, "");
+  assert.equal(parsed[1].sentiment, "negatif");
+  assert.equal(parsed[1].isAlert, true);
+
+  const preservedAi = sanitizeNewsFeedItem({
+    id: "crawled-ai-keep",
+    title: "Kantah Tangsel Serahkan Sertifikat Namun Diprotes Tidak Kunjung Rampung",
+    summary: "Warga mengeluhkan penundaan penyerahan di lapangan.",
+    sourceName: "Media",
+    sourceUrl: "https://tangselpos.id/berita/test-ai",
+    platform: "Portal Berita",
+    mediaScope: "lokal",
+    sentiment: "negatif",
+    severity: "sedang",
+    sentimentSource: "ai",
+    publishedAt: "2026-12-01 10:00",
+    detectedAt: "2026-12-01 10:05",
+    metrics: { likes: 0, shares: 0, comments: 0 },
+    status: "active",
+  });
+  assert.ok(preservedAi);
+  assert.equal(preservedAi.sentiment, "negatif");
+  assert.equal(preservedAi.sentimentSource, "ai");
+});
+
+test("processAiSentimentQueue encrypts key at-rest, calls Google AI Studio via x-goog-api-key header, and handles 429 backoff", async () => {
+  const kv = new Map();
+  const news = new Map([
+    [
+      "crawled-1",
+      {
+        id: "crawled-1",
+        platform: "Portal Berita",
+        title: "Mantap nunggu enam bulan sertipikat belum jadi",
+        summary: "Keluhan berkas lambat di Tangsel.",
+        sentiment: "positif",
+        severity: "none",
+        follow_up_note: null,
+        sentiment_source: "rule",
+        ai_reason: null,
+        ai_scored_at: null,
+      },
+    ],
+  ]);
+  const social = new Map([
+    [
+      "youtube:comment:c1",
+      {
+        id: "youtube:comment:c1",
+        platform: "youtube",
+        text: "Cepat apanya, dari subuh antri loket masih belum dipanggil",
+        sentiment: "positif",
+        severity: "none",
+        is_alert: false,
+        sentiment_source: "rule",
+        ai_reason: null,
+        ai_scored_at: null,
+      },
+    ],
+  ]);
+
+  async function runQuery(sql, params = []) {
+    const text = String(sql).trim();
+    if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") {
+      return { rows: [], rowCount: 0 };
+    }
+    if (text.startsWith("SELECT value FROM app_kv WHERE key = $1")) {
+      const val = kv.get(params[0]);
+      return val === undefined ? { rows: [], rowCount: 0 } : { rows: [{ value: val }], rowCount: 1 };
+    }
+    if (text.startsWith("INSERT INTO app_kv")) {
+      kv.set(params[0], JSON.parse(params[1]));
+      return { rows: [], rowCount: 1 };
+    }
+    if (text.includes("FROM news_items") && text.includes("COUNT(*) FILTER")) {
+      let pending = 0;
+      let scored = 0;
+      for (const n of news.values()) {
+        if (!n.ai_scored_at && n.sentiment_source === "rule") pending += 1;
+        if (n.sentiment_source === "ai") scored += 1;
+      }
+      return { rows: [{ pending: String(pending), scored: String(scored) }], rowCount: 1 };
+    }
+    if (text.includes("FROM social_mentions") && text.includes("COUNT(*) FILTER")) {
+      let pending = 0;
+      let scored = 0;
+      for (const s of social.values()) {
+        if (!s.ai_scored_at && s.sentiment_source === "rule") pending += 1;
+        if (s.sentiment_source === "ai") scored += 1;
+      }
+      return { rows: [{ pending: String(pending), scored: String(scored) }], rowCount: 1 };
+    }
+    if (text.includes("FROM news_items") && text.includes("ai_scored_at IS NULL")) {
+      return {
+        rows: Array.from(news.values()).filter((n) => !n.ai_scored_at && n.sentiment_source === "rule"),
+        rowCount: 1,
+      };
+    }
+    if (text.includes("FROM social_mentions") && text.includes("ai_scored_at IS NULL")) {
+      return {
+        rows: Array.from(social.values()).filter((s) => !s.ai_scored_at && s.sentiment_source === "rule"),
+        rowCount: 1,
+      };
+    }
+    if (text.startsWith("UPDATE news_items")) {
+      const [id, sentiment, severity, followUpNote, reason] = params;
+      const cur = news.get(id);
+      if (!cur || cur.sentiment_source === "manual") return { rows: [], rowCount: 0 };
+      news.set(id, {
+        ...cur,
+        sentiment,
+        severity,
+        follow_up_note: sentiment === "negatif" ? followUpNote || cur.follow_up_note : null,
+        sentiment_source: "ai",
+        ai_reason: reason,
+        ai_scored_at: new Date(),
+      });
+      return { rows: [], rowCount: 1 };
+    }
+    if (text.startsWith("UPDATE social_mentions")) {
+      const [id, sentiment, severity, isAlert, reason] = params;
+      const cur = social.get(id);
+      if (!cur || cur.sentiment_source === "manual") return { rows: [], rowCount: 0 };
+      social.set(id, {
+        ...cur,
+        sentiment,
+        severity,
+        is_alert: isAlert,
+        sentiment_source: "ai",
+        ai_reason: reason,
+        ai_scored_at: new Date(),
+      });
+      return { rows: [], rowCount: 1 };
+    }
+    throw new Error(`Unhandled SQL in gemini fake pool: ${text}`);
+  }
+
+  globalThis.__ccSchemaReady = Promise.resolve();
+  globalThis.__ccPgPool = {
+    async query(sql, params) {
+      return runQuery(sql, params);
+    },
+    async connect() {
+      return { query: runQuery, release() {} };
+    },
+  };
+  process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/testdb";
+  process.env.TOKEN_ENCRYPTION_KEY = "test-token-crypto-key-32-chars!!";
+  delete process.env.GEMINI_API_KEY;
+
+  // Unconfigured skips safely
+  const skipped = await processAiSentimentQueue();
+  assert.equal(skipped.ran, false);
+  assert.equal(skipped.skippedReason, "unconfigured");
+
+  // Save runtime encrypted key
+  await saveGeminiRuntimeConfig({
+    apiKey: "AIzaSyTestFakeKey1234567890",
+    model: "gemini-2.5-flash-lite",
+  });
+  const storedRaw = kv.get("gemini_runtime_config");
+  assert.equal(String(storedRaw.apiKey).startsWith("enc:v1:"), true);
+  assert.equal(String(storedRaw.apiKey).includes("AIzaSyTestFakeKey"), false);
+  assert.equal((await getEffectiveGeminiConfig()).apiKey, "AIzaSyTestFakeKey1234567890");
+
+  const origFetch = globalThis.fetch;
+  let seenUrl = "";
+  let seenHeaderKey = "";
+
+  try {
+    globalThis.fetch = async (url, init = {}) => {
+      seenUrl = String(url);
+      seenHeaderKey = init.headers?.["x-goog-api-key"] || "";
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify([
+                      {
+                        id: "crawled-1",
+                        sentiment: "negatif",
+                        severity: "tinggi",
+                        is_alert: true,
+                        reason: "Keluhan berkas lambat bernada sarkasme.",
+                        follow_up_note: "Cek nomor berkas pemohon di loket.",
+                      },
+                      {
+                        id: "youtube:comment:c1",
+                        sentiment: "negatif",
+                        severity: "sedang",
+                        is_alert: true,
+                        reason: "Keluhan antrean panjang sejak subuh.",
+                        follow_up_note: "",
+                      },
+                    ]),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+
+    const run = await processAiSentimentQueue({ batchSize: 10 });
+    assert.equal(run.ran, true);
+    assert.equal(run.ok, true);
+    assert.equal(run.scoredCount, 2);
+    assert.equal(run.pendingRemaining, 0);
+    assert.equal(seenUrl.includes("AIzaSy"), false);
+    assert.equal(seenHeaderKey, "AIzaSyTestFakeKey1234567890");
+
+    assert.equal(news.get("crawled-1").sentiment, "negatif");
+    assert.equal(news.get("crawled-1").sentiment_source, "ai");
+    assert.equal(social.get("youtube:comment:c1").is_alert, true);
+
+    const status = await getAiQueueStatus();
+    assert.equal(status.scoredTotal, 2);
+    assert.equal(status.pendingTotal, 0);
+
+    // Rate limit 429 test
+    news.set("crawled-2", {
+      id: "crawled-2",
+      platform: "Portal Berita",
+      title: "Antrean kembali padat",
+      summary: "Layanan pagi",
+      sentiment: "netral",
+      severity: "none",
+      follow_up_note: null,
+      sentiment_source: "rule",
+      ai_reason: null,
+      ai_scored_at: null,
+    });
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: { message: "Quota exceeded" } }), {
+        status: 429,
+        headers: { "retry-after": "600" },
+      });
+
+    const rlRun = await processAiSentimentQueue({ batchSize: 10 });
+    assert.equal(rlRun.ok, false);
+    assert.equal(rlRun.skippedReason, "rate_limited");
+
+    // Next immediate call obeys backoff window
+    const skippedBackoff = await processAiSentimentQueue({ batchSize: 10 });
+    assert.equal(skippedBackoff.ran, false);
+    assert.equal(skippedBackoff.skippedReason, "rate_limited");
+  } finally {
+    globalThis.fetch = origFetch;
+    await clearGeminiRuntimeConfig();
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+  }
+});

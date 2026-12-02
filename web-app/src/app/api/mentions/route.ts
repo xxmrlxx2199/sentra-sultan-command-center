@@ -9,7 +9,7 @@ import {
   type SocialMentionPlatform,
   type StoredSocialMention,
 } from "@/lib/social-mentions-store";
-import type { NewsItem, SentimentType, SeverityType } from "@/types/news";
+import type { NewsItem, SentimentSourceType, SentimentType, SeverityType } from "@/types/news";
 
 export interface ArchiveSearchItem {
   id: string;
@@ -25,6 +25,8 @@ export interface ArchiveSearchItem {
   sentiment: SentimentType;
   severity: SeverityType;
   isAlert: boolean;
+  sentimentSource?: SentimentSourceType;
+  aiReason?: string;
   likes: number;
   comments: number;
 }
@@ -62,6 +64,8 @@ function socialToArchiveItem(m: StoredSocialMention): ArchiveSearchItem {
     sentiment: m.sentiment,
     severity: m.severity,
     isAlert: m.isAlert,
+    ...(m.sentimentSource ? { sentimentSource: m.sentimentSource } : {}),
+    ...(m.aiReason ? { aiReason: m.aiReason } : {}),
     likes: m.likes,
     comments: m.comments,
   };
@@ -82,6 +86,8 @@ function newsToArchiveItem(n: NewsItem): ArchiveSearchItem {
     sentiment: n.sentiment,
     severity: n.severity,
     isAlert: n.severity === "tinggi",
+    ...(n.sentimentSource ? { sentimentSource: n.sentimentSource } : {}),
+    ...(n.aiReason ? { aiReason: n.aiReason } : {}),
     likes: n.metrics.likes,
     comments: n.metrics.comments,
   };

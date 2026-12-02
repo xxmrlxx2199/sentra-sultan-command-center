@@ -13,6 +13,7 @@ import {
   type MediaScopeType,
   type NewsItem,
   type PlatformType,
+  type SentimentSourceType,
   type SentimentType,
   type SeverityType,
 } from "@/types/news";
@@ -37,6 +38,8 @@ interface NewsRow {
   status: "active" | "resolved" | "dismissed";
   follow_up_note: string | null;
   kaswil_override: string | null;
+  sentiment_source?: SentimentSourceType | null;
+  ai_reason?: string | null;
 }
 
 function rowToNewsItem(row: NewsRow): NewsItem {
@@ -61,6 +64,8 @@ function rowToNewsItem(row: NewsRow): NewsItem {
     status: row.status,
     ...(row.follow_up_note ? { followUpNote: row.follow_up_note } : {}),
     ...(kaswilOverride ? { kaswilOverride } : {}),
+    ...(row.sentiment_source ? { sentimentSource: row.sentiment_source } : {}),
+    ...(row.ai_reason ? { aiReason: row.ai_reason } : {}),
   };
 }
 
@@ -164,7 +169,7 @@ export async function listNewsItems(): Promise<NewsItem[]> {
   const res = await queryDb<NewsRow>(
     `SELECT id, title, summary, source_name, source_url, platform, media_scope,
             sentiment, severity, published_at, detected_at, likes, shares, comments,
-            status, follow_up_note, kaswil_override
+            status, follow_up_note, kaswil_override, sentiment_source, ai_reason
      FROM news_items
      WHERE published_at >= '2026-01-01'
      ORDER BY published_at DESC, created_at DESC`
@@ -200,7 +205,7 @@ export async function searchNewsItems(options: {
   const res = await queryDb<NewsRow>(
     `SELECT id, title, summary, source_name, source_url, platform, media_scope,
             sentiment, severity, published_at, detected_at, likes, shares, comments,
-            status, follow_up_note, kaswil_override
+            status, follow_up_note, kaswil_override, sentiment_source, ai_reason
      FROM news_items
      WHERE ${clauses.join(" AND ")}
      ORDER BY published_at DESC, created_at DESC
@@ -225,11 +230,11 @@ export async function addManualNewsItem(item: NewsItem): Promise<NewsItem> {
     `INSERT INTO news_items (
       id, title, summary, source_name, source_url, platform, media_scope,
       sentiment, severity, published_at, detected_at, likes, shares, comments,
-      status, follow_up_note, kaswil_override
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      status, follow_up_note, kaswil_override, sentiment_source
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'manual')
     RETURNING id, title, summary, source_name, source_url, platform, media_scope,
               sentiment, severity, published_at, detected_at, likes, shares, comments,
-              status, follow_up_note, kaswil_override`,
+              status, follow_up_note, kaswil_override, sentiment_source, ai_reason`,
     [
       item.id,
       item.title,
@@ -291,9 +296,9 @@ export async function upsertCrawledNewsItems(items: NewsItem[]): Promise<void> {
             `UPDATE news_items
              SET title = $2,
                  summary = $3,
-                 sentiment = $4,
-                 severity = $5,
-                 follow_up_note = $6,
+                 sentiment = CASE WHEN sentiment_source IN ('ai', 'manual') THEN sentiment ELSE $4 END,
+                 severity = CASE WHEN sentiment_source IN ('ai', 'manual') THEN severity ELSE $5 END,
+                 follow_up_note = CASE WHEN sentiment_source IN ('ai', 'manual') THEN follow_up_note ELSE $6 END,
                  updated_at = NOW()
              WHERE id = $1`,
             [
@@ -313,8 +318,8 @@ export async function upsertCrawledNewsItems(items: NewsItem[]): Promise<void> {
         `INSERT INTO news_items (
           id, title, summary, source_name, source_url, platform, media_scope,
           sentiment, severity, published_at, detected_at, likes, shares, comments,
-          status, follow_up_note
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'active',$15)
+          status, follow_up_note, sentiment_source
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'active',$15,'rule')
         ON CONFLICT (id) DO NOTHING`,
         [
           item.id,

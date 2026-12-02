@@ -26,6 +26,7 @@ import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
 import LiveNotificationFeed from "@/components/LiveNotificationFeed";
 import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
 import ArchiveIntelPanel from "@/components/social/ArchiveIntelPanel";
+import GeminiSentimentCard from "@/components/social/GeminiSentimentCard";
 import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
@@ -910,6 +911,9 @@ export default function SocmedPage() {
               onRefresh={() => void fetchOtherChannels(true)}
               onTrackedPostsChange={setTrackedPosts}
             />
+
+            {/* Google AI Studio Sentiment Queue Config */}
+            <GeminiSentimentCard />
           </div>
         )}
       </div>

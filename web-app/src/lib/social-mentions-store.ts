@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { hasDatabaseConfig, queryDb, withDbTransaction } from "@/lib/db";
 import { classifyArticleSentiment } from "@/lib/news-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
-import type { SentimentType, SeverityType } from "@/types/news";
+import type { SentimentSourceType, SentimentType, SeverityType } from "@/types/news";
 
 export type SocialMentionPlatform =
   | "youtube"
@@ -63,6 +63,8 @@ export interface StoredSocialMention {
   shares: number;
   views: number;
   kaswilOverride?: string;
+  sentimentSource?: SentimentSourceType;
+  aiReason?: string;
   firstSeenAt: string;
   lastSyncedAt: string;
 }
@@ -125,7 +127,9 @@ export async function upsertSocialMentions(
   if (!hasDatabaseConfig() || inputs.length === 0) return 0;
 
   const prepared: Array<
-    Omit<StoredSocialMention, "firstSeenAt" | "lastSyncedAt" | "kaswilOverride">
+    Omit<StoredSocialMention, "firstSeenAt" | "lastSyncedAt" | "kaswilOverride" | "aiReason"> & {
+      sentimentSource: SentimentSourceType;
+    }
   > = [];
   const seenIds = new Set<string>();
 
@@ -164,6 +168,7 @@ export async function upsertSocialMentions(
       sentiment,
       severity,
       isAlert,
+      sentimentSource: raw.sourceType === "manual" ? "manual" : "rule",
       likes: clampMetric(raw.likes),
       comments: clampMetric(raw.comments),
       shares: clampMetric(raw.shares),
@@ -180,17 +185,17 @@ export async function upsertSocialMentions(
           id, platform, item_kind, external_id, parent_external_id,
           author_name, author_handle, reply_to_handle, text, url,
           published_at, source_type, sentiment, severity, is_alert,
-          likes, comments, shares, views
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+          likes, comments, shares, views, sentiment_source
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
         ON CONFLICT (id) DO UPDATE SET
           author_name = CASE WHEN EXCLUDED.author_name <> '' THEN EXCLUDED.author_name ELSE social_mentions.author_name END,
           author_handle = CASE WHEN EXCLUDED.author_handle <> '' THEN EXCLUDED.author_handle ELSE social_mentions.author_handle END,
           reply_to_handle = CASE WHEN EXCLUDED.reply_to_handle <> '' THEN EXCLUDED.reply_to_handle ELSE social_mentions.reply_to_handle END,
           text = EXCLUDED.text,
           url = EXCLUDED.url,
-          sentiment = EXCLUDED.sentiment,
-          severity = EXCLUDED.severity,
-          is_alert = EXCLUDED.is_alert,
+          sentiment = CASE WHEN social_mentions.sentiment_source IN ('ai', 'manual') THEN social_mentions.sentiment ELSE EXCLUDED.sentiment END,
+          severity = CASE WHEN social_mentions.sentiment_source IN ('ai', 'manual') THEN social_mentions.severity ELSE EXCLUDED.severity END,
+          is_alert = CASE WHEN social_mentions.sentiment_source IN ('ai', 'manual') THEN social_mentions.is_alert ELSE EXCLUDED.is_alert END,
           likes = GREATEST(social_mentions.likes, EXCLUDED.likes),
           comments = GREATEST(social_mentions.comments, EXCLUDED.comments),
           shares = GREATEST(social_mentions.shares, EXCLUDED.shares),
@@ -216,6 +221,7 @@ export async function upsertSocialMentions(
           item.comments,
           item.shares,
           item.views,
+          item.sentimentSource,
         ]
       );
     }
@@ -256,6 +262,8 @@ interface MentionRow {
   shares: number;
   views: number;
   kaswil_override: string | null;
+  sentiment_source?: SentimentSourceType | null;
+  ai_reason?: string | null;
   first_seen_at: Date;
   last_synced_at: Date;
 }
@@ -300,7 +308,7 @@ export async function listSocialMentions(options: {
             author_name, author_handle, reply_to_handle, text, url,
             published_at, source_type, sentiment, severity, is_alert,
             likes, comments, shares, views, kaswil_override,
-            first_seen_at, last_synced_at
+            sentiment_source, ai_reason, first_seen_at, last_synced_at
      FROM social_mentions
      ${whereSql}
      ORDER BY published_at DESC, last_synced_at DESC
@@ -329,6 +337,8 @@ export async function listSocialMentions(options: {
     shares: r.shares,
     views: r.views,
     ...(r.kaswil_override ? { kaswilOverride: r.kaswil_override } : {}),
+    ...(r.sentiment_source ? { sentimentSource: r.sentiment_source } : {}),
+    ...(r.ai_reason ? { aiReason: r.ai_reason } : {}),
     firstSeenAt: new Date(r.first_seen_at).toISOString(),
     lastSyncedAt: new Date(r.last_synced_at).toISOString(),
   }));
