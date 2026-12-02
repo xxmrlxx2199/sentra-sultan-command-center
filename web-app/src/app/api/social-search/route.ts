@@ -5,7 +5,6 @@ import {
   clearSocialSearchConfig,
   getEffectiveSocialSearchConfig,
   getSocialSearchStatus,
-  sanitizeGoogleCseId,
   sanitizeSearchProvider,
   saveSocialSearchConfig,
   syncPublicSocialWebSearch,
@@ -54,7 +53,6 @@ export async function POST(req: NextRequest) {
   if (action === "save_config") {
     const provider = sanitizeSearchProvider(body?.provider);
     const rawKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
-    const rawCx = typeof body?.searchEngineId === "string" ? body.searchEngineId.trim() : undefined;
     const enabled = body?.enabled !== false;
 
     const existing = await getEffectiveSocialSearchConfig();
@@ -71,18 +69,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const effectiveCx = rawCx !== undefined ? sanitizeGoogleCseId(rawCx) : existing.searchEngineId;
-    if (provider === "google_cse" && !effectiveCx) {
-      return NextResponse.json(
-        { success: false, error: "Google Custom Search memerlukan Search Engine ID (cx) yang valid." },
-        { status: 400, headers: { "Cache-Control": "private, no-store" } }
-      );
-    }
-
     await saveSocialSearchConfig({
       provider,
       ...(rawKey ? { apiKey: rawKey } : {}),
-      ...(rawCx !== undefined ? { searchEngineId: effectiveCx } : {}),
       enabled,
     });
 

@@ -9,19 +9,15 @@ import {
   getSocialSearchStatus,
   parseSearchProviderItems,
   parseSearchResultDateWib,
-  sanitizeGoogleCseId,
   sanitizeSearchProvider,
   saveSocialSearchConfig,
   syncPublicSocialWebSearch,
 } from "../src/lib/social-web-search.ts";
 
-test("social-web-search parses providers, detects social hosts safely, and filters BPN Tangsel hits", () => {
-  assert.equal(sanitizeSearchProvider("brave"), "brave");
-  assert.equal(sanitizeSearchProvider("google_cse"), "google_cse");
+test("social-web-search parses Serper hits, detects social hosts safely, and filters BPN Tangsel hits", () => {
+  assert.equal(sanitizeSearchProvider("serper"), "serper");
+  assert.equal(sanitizeSearchProvider("brave"), "serper");
   assert.equal(sanitizeSearchProvider("invalid"), "serper");
-
-  assert.equal(sanitizeGoogleCseId("a1b2c3d4:xyz_99"), "a1b2c3d4:xyz_99");
-  assert.equal(sanitizeGoogleCseId("bad cx with space"), "");
 
   assert.equal(
     detectSocialSearchHostPlatform("https://www.threads.com/@warga_tangsel/post/C123abc"),
@@ -60,24 +56,6 @@ test("social-web-search parses providers, detects social hosts safely, and filte
   );
   assert.equal(serperHits.length, 1);
   assert.equal(serperHits[0].publishedAtRaw, "2 days ago");
-
-  const braveHits = parseSearchProviderItems(
-    "brave",
-    {
-      web: {
-        results: [
-          {
-            title: "Budi on X",
-            url: "https://x.com/budi/status/9",
-            description: "Kantah Tangsel",
-            page_age: "2026-12-01T10:00:00Z",
-          },
-        ],
-      },
-    },
-    "x"
-  );
-  assert.equal(braveHits.length, 1);
   assert.equal(parseSearchResultDateWib("2026-12-01T03:00:00Z").startsWith("2026-12-01"), true);
 });
 

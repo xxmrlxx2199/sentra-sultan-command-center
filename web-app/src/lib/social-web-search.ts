@@ -16,7 +16,7 @@ import { decryptTokenAtRest, encryptTokenAtRest } from "@/lib/token-crypto";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatWibDateTime } from "@/lib/wib-time";
 
-export type SocialSearchProvider = "serper" | "brave" | "google_cse";
+export type SocialSearchProvider = "serper";
 
 const SOCIAL_SEARCH_CONFIG_KV_KEY = "social_web_search_config";
 const SOCIAL_SEARCH_STATE_KV_KEY = "social_web_search_state";
@@ -86,7 +86,6 @@ export interface SocialSearchRunState {
 export interface EffectiveSocialSearchConfig {
   provider: SocialSearchProvider;
   apiKey: string;
-  searchEngineId: string;
   enabled: boolean;
   source: "runtime" | "env" | "none";
 }
@@ -96,8 +95,6 @@ export interface SocialSearchStatusPayload {
   enabled: boolean;
   provider: SocialSearchProvider;
   source: "runtime" | "env" | "none";
-  hasSearchEngineId: boolean;
-  searchEngineIdMasked: string;
   state: SocialSearchRunState;
 }
 
@@ -123,16 +120,8 @@ export interface SocialWebSearchRunResult {
 let isSocialSearchRunning = false;
 
 export function sanitizeSearchProvider(raw: unknown): SocialSearchProvider {
-  const clean = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  if (clean === "brave" || clean === "google_cse" || clean === "serper") {
-    return clean;
-  }
+  void raw;
   return "serper";
-}
-
-export function sanitizeGoogleCseId(raw: unknown): string {
-  const clean = typeof raw === "string" ? raw.trim() : "";
-  return /^[a-zA-Z0-9:_-]{4,80}$/.test(clean) ? clean : "";
 }
 
 export async function getEffectiveSocialSearchConfig(): Promise<EffectiveSocialSearchConfig> {
@@ -140,40 +129,25 @@ export async function getEffectiveSocialSearchConfig(): Promise<EffectiveSocialS
     ? await getKvJson<StoredSocialSearchConfig>(SOCIAL_SEARCH_CONFIG_KV_KEY).catch(() => null)
     : null;
 
-  const runtimeProvider = runtime?.provider ? sanitizeSearchProvider(runtime.provider) : undefined;
   const runtimeKey = decryptTokenAtRest(runtime?.apiKey) || "";
-  const runtimeCx = sanitizeGoogleCseId(runtime?.searchEngineId);
 
   if (runtimeKey) {
-    const provider = runtimeProvider || "serper";
     return {
-      provider,
+      provider: "serper",
       apiKey: runtimeKey,
-      searchEngineId: runtimeCx || sanitizeGoogleCseId(process.env.GOOGLE_CSE_CX),
       enabled: runtime?.enabled !== false,
       source: "runtime",
     };
   }
 
   const serperEnv = process.env.SERPER_API_KEY?.trim() || "";
-  const braveEnv = process.env.BRAVE_SEARCH_API_KEY?.trim() || "";
-  const cseEnv = process.env.GOOGLE_CSE_API_KEY?.trim() || "";
-  const cseCxEnv = sanitizeGoogleCseId(process.env.GOOGLE_CSE_CX);
-
   if (serperEnv) {
-    return { provider: "serper", apiKey: serperEnv, searchEngineId: "", enabled: true, source: "env" };
-  }
-  if (braveEnv) {
-    return { provider: "brave", apiKey: braveEnv, searchEngineId: "", enabled: true, source: "env" };
-  }
-  if (cseEnv && cseCxEnv) {
-    return { provider: "google_cse", apiKey: cseEnv, searchEngineId: cseCxEnv, enabled: true, source: "env" };
+    return { provider: "serper", apiKey: serperEnv, enabled: true, source: "env" };
   }
 
   return {
-    provider: runtimeProvider || "serper",
+    provider: "serper",
     apiKey: "",
-    searchEngineId: runtimeCx,
     enabled: false,
     source: "none",
   };
@@ -182,25 +156,19 @@ export async function getEffectiveSocialSearchConfig(): Promise<EffectiveSocialS
 export async function saveSocialSearchConfig(input: {
   provider?: SocialSearchProvider;
   apiKey?: string;
-  searchEngineId?: string;
   enabled?: boolean;
 }): Promise<void> {
   const prev = hasDatabaseConfig()
     ? (await getKvJson<StoredSocialSearchConfig>(SOCIAL_SEARCH_CONFIG_KV_KEY).catch(() => null)) || {}
     : {};
-  const nextProvider = input.provider ? sanitizeSearchProvider(input.provider) : sanitizeSearchProvider(prev.provider);
+  const nextProvider = sanitizeSearchProvider(input.provider ?? prev.provider);
   const nextKey = input.apiKey?.trim()
     ? encryptTokenAtRest(input.apiKey.trim())
     : prev.apiKey;
-  const nextCx =
-    input.searchEngineId !== undefined
-      ? sanitizeGoogleCseId(input.searchEngineId) || undefined
-      : prev.searchEngineId;
 
   await setKvJson(SOCIAL_SEARCH_CONFIG_KV_KEY, {
     provider: nextProvider,
     ...(nextKey ? { apiKey: nextKey } : {}),
-    ...(nextCx ? { searchEngineId: nextCx } : {}),
     enabled: input.enabled ?? prev.enabled ?? true,
     updatedAt: new Date().toISOString(),
   });
@@ -213,12 +181,6 @@ export async function clearSocialSearchConfig(): Promise<void> {
   ]);
 }
 
-function maskCx(cx: string): string {
-  if (!cx) return "";
-  if (cx.length <= 6) return "***";
-  return `${cx.slice(0, 4)}…${cx.slice(-4)}`;
-}
-
 export async function getSocialSearchStatus(): Promise<SocialSearchStatusPayload> {
   const [cfg, state] = await Promise.all([
     getEffectiveSocialSearchConfig(),
@@ -227,16 +189,11 @@ export async function getSocialSearchStatus(): Promise<SocialSearchStatusPayload
       : Promise.resolve(null),
   ]);
 
-  const configured =
-    Boolean(cfg.apiKey) && (cfg.provider !== "google_cse" || Boolean(cfg.searchEngineId));
-
   return {
-    configured,
+    configured: Boolean(cfg.apiKey),
     enabled: cfg.enabled,
     provider: cfg.provider,
     source: cfg.source,
-    hasSearchEngineId: Boolean(cfg.searchEngineId),
-    searchEngineIdMasked: maskCx(cfg.searchEngineId),
     state: state || {},
   };
 }
@@ -335,43 +292,17 @@ export function parseSearchProviderItems(
   rawJson: unknown,
   matchedQuery: string
 ): RawSocialSearchHit[] {
+  void provider;
   if (!rawJson || typeof rawJson !== "object") return [];
   const obj = rawJson as Record<string, unknown>;
-
-  if (provider === "serper") {
-    const rows = Array.isArray(obj.organic) ? obj.organic : [];
-    return rows
-      .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
-      .map((r) => ({
-        url: String(r.link || ""),
-        title: String(r.title || ""),
-        snippet: String(r.snippet || ""),
-        publishedAtRaw: typeof r.date === "string" ? r.date : undefined,
-        matchedQuery,
-      }));
-  }
-
-  if (provider === "brave") {
-    const web = obj.web && typeof obj.web === "object" ? (obj.web as Record<string, unknown>) : null;
-    const rows = Array.isArray(web?.results) ? web.results : [];
-    return rows
-      .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
-      .map((r) => ({
-        url: String(r.url || ""),
-        title: String(r.title || ""),
-        snippet: String(r.description || ""),
-        publishedAtRaw: typeof r.page_age === "string" ? r.page_age : undefined,
-        matchedQuery,
-      }));
-  }
-
-  const rows = Array.isArray(obj.items) ? obj.items : [];
+  const rows = Array.isArray(obj.organic) ? obj.organic : [];
   return rows
     .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
     .map((r) => ({
       url: String(r.link || ""),
       title: String(r.title || ""),
       snippet: String(r.snippet || ""),
+      publishedAtRaw: typeof r.date === "string" ? r.date : undefined,
       matchedQuery,
     }));
 }
@@ -380,64 +311,22 @@ async function querySearchProvider(
   cfg: EffectiveSocialSearchConfig,
   query: string
 ): Promise<RawSocialSearchHit[]> {
-  if (cfg.provider === "serper") {
-    const res = await fetch("https://google.serper.dev/search", {
-      method: "POST",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-KEY": cfg.apiKey,
-      },
-      body: JSON.stringify({ q: query, gl: "id", hl: "id", num: 10 }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) {
-      const msg = (json as { message?: string } | null)?.message || `Serper HTTP ${res.status}`;
-      throw new Error(msg);
-    }
-    return parseSearchProviderItems("serper", json, query);
-  }
-
-  if (cfg.provider === "brave") {
-    const url = new URL("https://api.search.brave.com/res/v1/web/search");
-    url.searchParams.set("q", query);
-    url.searchParams.set("count", "10");
-    url.searchParams.set("search_lang", "id");
-    const res = await fetch(url.toString(), {
-      cache: "no-store",
-      headers: {
-        Accept: "application/json",
-        "X-Subscription-Token": cfg.apiKey,
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(`Brave Search HTTP ${res.status}`);
-    }
-    return parseSearchProviderItems("brave", json, query);
-  }
-
-  const url = new URL("https://www.googleapis.com/customsearch/v1");
-  url.searchParams.set("key", cfg.apiKey);
-  url.searchParams.set("cx", cfg.searchEngineId);
-  url.searchParams.set("q", query);
-  url.searchParams.set("num", "10");
-  url.searchParams.set("gl", "id");
-  url.searchParams.set("hl", "id");
-  const res = await fetch(url.toString(), {
+  const res = await fetch("https://google.serper.dev/search", {
+    method: "POST",
     cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-KEY": cfg.apiKey,
+    },
+    body: JSON.stringify({ q: query, gl: "id", hl: "id", num: 10 }),
     signal: AbortSignal.timeout(10_000),
   });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
-    const msg =
-      (json as { error?: { message?: string } } | null)?.error?.message ||
-      `Google CSE HTTP ${res.status}`;
+    const msg = (json as { message?: string } | null)?.message || `Serper HTTP ${res.status}`;
     throw new Error(msg);
   }
-  return parseSearchProviderItems("google_cse", json, query);
+  return parseSearchProviderItems("serper", json, query);
 }
 
 export async function syncPublicSocialWebSearch(options: {
@@ -448,10 +337,7 @@ export async function syncPublicSocialWebSearch(options: {
   }
 
   const cfg = await getEffectiveSocialSearchConfig();
-  const isReady =
-    Boolean(cfg.apiKey) &&
-    cfg.enabled &&
-    (cfg.provider !== "google_cse" || Boolean(cfg.searchEngineId));
+  const isReady = Boolean(cfg.apiKey) && cfg.enabled;
 
   if (!isReady) {
     return { ran: false, ok: false, skippedReason: "unconfigured", provider: cfg.provider, fetchedCount: 0, savedCount: 0, threadsCount: 0 };

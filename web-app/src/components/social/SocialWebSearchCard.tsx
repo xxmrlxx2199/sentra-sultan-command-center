@@ -23,21 +23,17 @@ async function fetchSocialSearchStatus(): Promise<SocialSearchStatusPayload | nu
 }
 
 const PROVIDER_LABELS: Record<SocialSearchProvider, string> = {
-  serper: "Serper.dev (Google Search — 2.500 gratis)",
-  brave: "Brave Search API",
-  google_cse: "Google Custom Search (CSE)",
+  serper: "Serper.dev (Google Search — 2.500 gratis, tanpa kartu)",
 };
 
 export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardProps) {
   const headingId = useId();
   const providerSelectId = useId();
   const keyInputId = useId();
-  const cxInputId = useId();
 
   const [status, setStatus] = useState<SocialSearchStatusPayload | null>(null);
   const [provider, setProvider] = useState<SocialSearchProvider>("serper");
   const [apiKeyInput, setApiKeyInput] = useState("");
-  const [cxInput, setCxInput] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string }>({ ok: true, text: "" });
@@ -76,9 +72,6 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
           action: "save_config",
           provider,
           ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
-          ...(provider === "google_cse" && cxInput.trim()
-            ? { searchEngineId: cxInput.trim() }
-            : {}),
         }),
       });
       const data = (await res.json().catch(() => null)) as SocialSearchApiResponse | null;
@@ -88,7 +81,6 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
       }
       if (data.status) setStatus(data.status);
       setApiKeyInput("");
-      setCxInput("");
       setFeedback({ ok: true, text: data.message || "Search API berhasil diaktifkan." });
       onSynced?.();
     } catch {
@@ -231,9 +223,9 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
             </select>
           </div>
 
-          <div className={`${provider === "google_cse" ? "" : "md:col-span-2"} flex flex-col gap-1.5`}>
+          <div className="md:col-span-2 flex flex-col gap-1.5">
             <label htmlFor={keyInputId} className="text-xs font-mono text-[#d4d4de]">
-              API Key Search Engine
+              API Key Serper.dev
             </label>
             <div className="flex items-stretch gap-2">
               <input
@@ -249,7 +241,7 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
                 placeholder={
                   status?.configured
                     ? "Sudah tersimpan — isi hanya jika ingin mengganti key"
-                    : "Tempel API key dari serper.dev / brave / Google CSE"
+                    : "Tempel API key dari serper.dev"
                 }
                 className="flex-1 min-h-12 px-3.5 py-2.5 rounded-xl bg-[#222124] border border-white/25 text-base sm:text-sm text-white placeholder:text-[#8f8f99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               />
@@ -264,31 +256,6 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
               </button>
             </div>
           </div>
-
-          {provider === "google_cse" && (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={cxInputId} className="text-xs font-mono text-[#d4d4de]">
-                Search Engine ID (cx)
-              </label>
-              <input
-                id={cxInputId}
-                name="searchEngineId"
-                type="text"
-                value={cxInput}
-                onChange={(e) => setCxInput(e.target.value)}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder={
-                  status?.hasSearchEngineId
-                    ? `Tersimpan (${status.searchEngineIdMasked})`
-                    : "Contoh: a1b2c3d4e5f6g7h8i"
-                }
-                className="min-h-12 px-3.5 py-2.5 rounded-xl bg-[#222124] border border-white/25 text-base sm:text-sm text-white placeholder:text-[#8f8f99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              />
-            </div>
-          )}
         </div>
 
         <p className="text-[11px] text-[#a2a2ad]">
