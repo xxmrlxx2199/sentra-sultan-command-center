@@ -1,4 +1,4 @@
-import { getKvJson, queryDb, setKvJson, withDbTransaction } from "@/lib/db";
+import { getKvJson, queryDb, setKvJson, toSqlContainsPattern, withDbTransaction } from "@/lib/db";
 import {
   DEFAULT_LOCAL_DOMAINS,
   DOMAIN_REGEX,
@@ -197,8 +197,11 @@ export async function searchNewsItems(options: {
   const cleanQuery = (options.query || "").trim();
   if (cleanQuery) {
     params.push(cleanQuery);
+    const ftsParam = `$${params.length}`;
+    params.push(toSqlContainsPattern(cleanQuery));
+    const likeParam = `$${params.length}`;
     clauses.push(
-      `to_tsvector('indonesian', title || ' ' || summary) @@ plainto_tsquery('indonesian', $${params.length})`
+      `(to_tsvector('indonesian', title || ' ' || summary) @@ plainto_tsquery('indonesian', ${ftsParam}) OR source_name ILIKE ${likeParam} ESCAPE '\\')`
     );
   }
 

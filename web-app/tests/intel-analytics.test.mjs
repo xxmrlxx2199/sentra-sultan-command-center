@@ -167,4 +167,180 @@ test("searchNewsItems queries news_items using Indonesian plainto_tsquery and se
   assert.equal(results[0].id, "news-1");
   const selectQuery = recorded.find((r) => r.text.includes("plainto_tsquery('indonesian'"));
   assert.ok(selectQuery);
+  assert.ok(selectQuery.text.includes("source_name ILIKE"));
+});
+
+test("Fase 3 analyzeIntelDocuments ranks Top Media, Top Voices, duplicate clusters, and frequency anomalies", () => {
+  const nowMs = Date.parse("2026-12-02T15:00:00+07:00");
+  const docs = [
+    // News portals
+    {
+      id: "n-1",
+      sourceGroup: "news",
+      platform: "Portal Berita",
+      actorName: "TangselPos",
+      text: "Sengketa Lahan Situ Rompong Menunggu Penyelesaian",
+      publishedAt: "2026-12-02 10:00",
+      sentiment: "negatif",
+      isAlert: true,
+    },
+    {
+      id: "n-2",
+      sourceGroup: "news",
+      platform: "Portal Berita",
+      actorName: "TangselPos",
+      text: "Warga Protes Proses Sertifikat Lambat di Ciputat",
+      publishedAt: "2026-12-01 11:00",
+      sentiment: "negatif",
+      isAlert: false,
+    },
+    {
+      id: "n-3",
+      sourceGroup: "news",
+      platform: "Portal Berita",
+      actorName: "SatelitNews",
+      text: "Kantah Tangsel Serahkan Sertipikat Wakaf",
+      publishedAt: "2026-12-02 09:00",
+      sentiment: "positif",
+      isAlert: false,
+    },
+    // Official Kantah cross-posts (must be ignored in topVoices and duplicate copy-paste spam)
+    {
+      id: "s-off-1",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "post",
+      sourceType: "official",
+      actorName: "@kantahtangsel",
+      text: "Halo Sobat Tangsel simak layanan Pelataran weekend BPN Tangerang Selatan hari ini",
+      publishedAt: "2026-12-02 08:00",
+      sentiment: "positif",
+    },
+    {
+      id: "s-off-2",
+      sourceGroup: "social",
+      platform: "threads",
+      itemKind: "post",
+      sourceType: "official",
+      actorName: "@kantahtangsel",
+      text: "Halo Sobat Tangsel simak layanan Pelataran weekend BPN Tangerang Selatan hari ini",
+      publishedAt: "2026-12-02 08:05",
+      sentiment: "positif",
+    },
+    // Placeholder handle repeats must NOT trigger frequency spike
+    {
+      id: "s-ph-1",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "mention",
+      sourceType: "public",
+      actorName: "@warga_instagram",
+      text: "Acara peresmian loket baru",
+      publishedAt: "2026-12-02 11:00",
+      sentiment: "positif",
+    },
+    {
+      id: "s-ph-2",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "mention",
+      sourceType: "public",
+      actorName: "@warga_instagram",
+      text: "Pelatihan pertanahan di Serpong",
+      publishedAt: "2026-12-02 11:10",
+      sentiment: "netral",
+    },
+    {
+      id: "s-ph-3",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "mention",
+      sourceType: "public",
+      actorName: "@warga_instagram",
+      text: "Pelayanan keliling BPN Tangsel",
+      publishedAt: "2026-12-02 11:20",
+      sentiment: "positif",
+    },
+    // Burst account (3 negative comments within 2h) + copy-paste cluster across 2 accounts
+    {
+      id: "s-bot-1",
+      sourceGroup: "social",
+      platform: "youtube",
+      itemKind: "comment",
+      sourceType: "public",
+      actorName: "@akun_spam",
+      targetHandle: "@kantahtangsel",
+      text: "Berkas balik nama sertifikat di Ciputat lama sekali diproses belum selesai",
+      publishedAt: "2026-12-02 13:00",
+      sentiment: "negatif",
+      isAlert: true,
+    },
+    {
+      id: "s-bot-2",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "comment",
+      sourceType: "official",
+      actorName: "@akun_spam",
+      targetHandle: "@kantahtangsel",
+      text: "Tolong cek antrian berkas PTSL kenapa mandek terus setiap hari",
+      publishedAt: "2026-12-02 13:40",
+      sentiment: "negatif",
+      isAlert: true,
+    },
+    {
+      id: "s-bot-3",
+      sourceGroup: "social",
+      platform: "threads",
+      itemKind: "mention",
+      sourceType: "public",
+      actorName: "@akun_spam",
+      targetHandle: "@kantahtangsel",
+      text: "Sudah berbulan bulan berkas di loket tidak kunjung selesai juga",
+      publishedAt: "2026-12-02 14:20",
+      sentiment: "negatif",
+      isAlert: true,
+    },
+    {
+      id: "s-copy-2",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "comment",
+      sourceType: "official",
+      actorName: "@akun_kedua",
+      targetHandle: "@kantahtangsel",
+      text: "Berkas balik nama sertipikat di Ciputat sangat lama diproses tidak selesai",
+      publishedAt: "2026-12-02 14:30",
+      sentiment: "negatif",
+      isAlert: true,
+    },
+  ];
+
+  const res = analyzeIntelDocuments(docs, { days: 7, nowMs });
+
+  assert.equal(res.contributors.topPortals.length, 2);
+  assert.equal(res.contributors.topPortals[0].actor, "TangselPos");
+  assert.equal(res.contributors.topPortals[0].count, 2);
+  assert.equal(res.contributors.topPortals[0].negativeShare, 100);
+
+  // @kantahtangsel posts and @warga_instagram placeholders excluded from topVoices
+  assert.equal(res.contributors.topVoices[0].actor, "@akun_spam");
+  assert.equal(res.contributors.topVoices[0].count, 3);
+  assert.equal(
+    res.contributors.topVoices.some((v) => v.actor === "@kantahtangsel" || v.actor === "@warga_instagram"),
+    false
+  );
+  assert.equal(res.contributors.topTargets[0].target, "@kantahtangsel");
+  assert.equal(res.contributors.topTargets[0].count, 4);
+
+  // Copy-paste cluster matches @akun_spam & @akun_kedua, skips official cross-posts
+  assert.equal(res.anomalies.duplicateClusters.length, 1);
+  assert.equal(res.anomalies.duplicateClusters[0].count, 2);
+  assert.equal(res.anomalies.duplicateClusters[0].distinctActors, 2);
+  assert.ok(res.anomalies.duplicateClusters[0].similarityPct >= 68);
+
+  // Frequency anomaly flags @akun_spam (3 within 2h), skips @warga_instagram
+  assert.equal(res.anomalies.frequencySpikes.length, 1);
+  assert.equal(res.anomalies.frequencySpikes[0].actor, "@akun_spam");
+  assert.equal(res.anomalies.frequencySpikes[0].burst2hMax, 3);
 });

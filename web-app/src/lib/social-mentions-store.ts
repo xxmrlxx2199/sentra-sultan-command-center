@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { hasDatabaseConfig, queryDb, withDbTransaction } from "@/lib/db";
+import { hasDatabaseConfig, queryDb, toSqlContainsPattern, withDbTransaction } from "@/lib/db";
 import { classifyArticleSentiment } from "@/lib/news-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import type { SentimentSourceType, SentimentType, SeverityType } from "@/types/news";
@@ -296,8 +296,11 @@ export async function listSocialMentions(options: {
   const cleanQuery = (options.query || "").trim();
   if (cleanQuery) {
     params.push(cleanQuery);
+    const ftsParam = `$${params.length}`;
+    params.push(toSqlContainsPattern(cleanQuery));
+    const likeParam = `$${params.length}`;
     clauses.push(
-      `to_tsvector('indonesian', COALESCE(author_handle, '') || ' ' || text) @@ plainto_tsquery('indonesian', $${params.length})`
+      `(to_tsvector('indonesian', COALESCE(author_handle, '') || ' ' || text) @@ plainto_tsquery('indonesian', ${ftsParam}) OR author_handle ILIKE ${likeParam} ESCAPE '\\' OR author_name ILIKE ${likeParam} ESCAPE '\\' OR reply_to_handle ILIKE ${likeParam} ESCAPE '\\')`
     );
   }
 

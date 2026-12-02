@@ -229,6 +229,10 @@ export async function setKvJson(key: string, value: unknown): Promise<void> {
   );
 }
 
+export function toSqlContainsPattern(raw: string): string {
+  return `%${raw.trim().replace(/[%_\\]/g, "\\$&")}%`;
+}
+
 export async function deleteKvKey(key: string): Promise<void> {
   await queryDb("DELETE FROM app_kv WHERE key = $1", [key]);
 }

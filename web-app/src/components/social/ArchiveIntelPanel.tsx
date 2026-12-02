@@ -15,6 +15,7 @@ import {
 import type { ArchiveSearchItem } from "@/app/api/mentions/route";
 import type { CommandCenterIntelResult } from "@/lib/intel-analytics";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import IntelContributorsSection from "@/components/social/IntelContributorsSection";
 
 interface IntelApiPayload extends CommandCenterIntelResult {
   success: boolean;
@@ -196,13 +197,18 @@ export default function ArchiveIntelPanel() {
     });
   }
 
-  function handleQuickKeyword(term: string) {
+  function handleQuickKeyword(term: string, targetScope: "all" | "social" | "news" = scope) {
     setQueryText(term);
+    if (targetScope !== scope) setScope(targetScope);
+    if (targetScope === "news") {
+      setPlatform("");
+      setItemKind("");
+    }
     void runArchiveSearch({
       q: term,
-      scope,
-      platform,
-      kind: itemKind,
+      scope: targetScope,
+      platform: targetScope === "news" ? "" : platform,
+      kind: targetScope === "news" ? "" : itemKind,
       sentiment,
     });
   }
@@ -506,6 +512,18 @@ export default function ArchiveIntelPanel() {
           </>
         )}
       </section>
+
+      {intel && (
+        <IntelContributorsSection
+          days={intel.days}
+          topPortals={intel.contributors?.topPortals || []}
+          topVoices={intel.contributors?.topVoices || []}
+          topTargets={intel.contributors?.topTargets || []}
+          duplicateClusters={intel.anomalies?.duplicateClusters || []}
+          frequencySpikes={intel.anomalies?.frequencySpikes || []}
+          onInspectQuery={(term, targetScope) => handleQuickKeyword(term, targetScope)}
+        />
+      )}
 
       {/* UNIFIED ARCHIVE FTS SEARCH + RESPONSIVE TABLE */}
       <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-5">
