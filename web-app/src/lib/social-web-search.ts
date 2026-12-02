@@ -23,8 +23,8 @@ const SOCIAL_SEARCH_STATE_KV_KEY = "social_web_search_state";
 const SEARCH_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 jam (override dengan force=true)
 
 export const SOCIAL_SEARCH_QUERIES = [
-  '(site:threads.com OR site:threads.net) inurl:/post/ ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "kantahtangsel" OR "sertifikat tangsel" OR "atr bpn tangsel" OR "SULTANTARU") -site:threads.com/@kantahtangsel -site:threads.net/@kantahtangsel',
-  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com) (inurl:/status/ OR inurl:/video/ OR inurl:/photo/ OR inurl:/p/ OR inurl:/reel/) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "sertifikat tangsel" OR "atr bpn tangsel") -site:x.com/KantahTangsel -site:twitter.com/KantahTangsel -site:instagram.com/kantahtangsel -site:tiktok.com/@kantahtangsel',
+  '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "kantahtangsel" OR "sertifikat tangsel" OR "atr bpn tangsel" OR "SULTANTARU") -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "sertifikat tangsel" OR "atr bpn tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
 ] as const;
 
 const ALERT_KEYWORDS = [
@@ -221,7 +221,7 @@ export function detectSocialSearchHostPlatform(rawUrl: string): SocialMentionPla
 
     // Require a concrete post/status/video/reel path so directory and root profile URLs do not crowd citizen mentions.
     if (matches("threads.com") || matches("threads.net")) {
-      return /\/post\/[^/]+/i.test(pathname) ? "threads" : null;
+      return /\/(?:post|video)\/[^/]+/i.test(pathname) ? "threads" : null;
     }
     if (matches("x.com") || matches("twitter.com")) {
       return /\/status\/\d+/i.test(pathname) ? "twitter" : null;
@@ -327,6 +327,25 @@ export function parseSearchProviderItems(
     }));
 }
 
+async function resolveGoogleRedirectUrl(rawUrl: string): Promise<string> {
+  try {
+    const parsed = new URL(rawUrl);
+    const isGoogleWrapper =
+      (parsed.hostname === "www.google.com" || parsed.hostname === "google.com") &&
+      (parsed.pathname === "/goto" || parsed.pathname === "/url");
+    if (!isGoogleWrapper) return rawUrl;
+    const res = await fetch(rawUrl, {
+      method: "HEAD",
+      redirect: "manual",
+      signal: AbortSignal.timeout(4_000),
+    });
+    const loc = res.headers.get("location");
+    return sanitizeExternalHttpUrl(loc) || rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
 async function querySearchProvider(
   cfg: EffectiveSocialSearchConfig,
   query: string
@@ -338,7 +357,8 @@ async function querySearchProvider(
       "Content-Type": "application/json",
       "X-API-KEY": cfg.apiKey,
     },
-    body: JSON.stringify({ q: query, gl: "id", hl: "id", num: 10 }),
+    // Omit hl/gl so Google returns direct social post permalinks instead of google.com/goto?url=CAES wrappers.
+    body: JSON.stringify({ q: query, num: 10 }),
     signal: AbortSignal.timeout(10_000),
   });
   const json = await res.json().catch(() => null);
@@ -390,7 +410,8 @@ export async function syncPublicSocialWebSearch(options: {
       }
       for (const hit of res.value) {
         fetchedCount += 1;
-        const cleanUrl = sanitizeExternalHttpUrl(hit.url);
+        const unwrappedUrl = await resolveGoogleRedirectUrl(hit.url);
+        const cleanUrl = sanitizeExternalHttpUrl(unwrappedUrl);
         if (!cleanUrl || seenUrls.has(cleanUrl)) continue;
 
         const platform = detectSocialSearchHostPlatform(cleanUrl);

@@ -28,6 +28,10 @@ test("social-web-search parses Serper hits, detects social hosts safely, and fil
     detectSocialSearchHostPlatform("https://threads.net/@warga/post/C999"),
     "threads"
   );
+  assert.equal(
+    detectSocialSearchHostPlatform("https://www.threads.com/@warga/video/V123"),
+    "threads"
+  );
   assert.equal(detectSocialSearchHostPlatform("https://x.com/warga/status/12345"), "twitter");
   assert.equal(detectSocialSearchHostPlatform("https://www.tiktok.com/@warga/video/740000123"), "tiktok");
   assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/p/D123abc/"), "instagram");
@@ -150,8 +154,19 @@ test("syncPublicSocialWebSearch encrypts API key at-rest and persists only relev
   const origFetch = globalThis.fetch;
   try {
     globalThis.fetch = async (url, init = {}) => {
+      if (String(url) === "https://www.google.com/goto?url=CAES_WRAPPED") {
+        assert.equal(init.method, "HEAD");
+        assert.equal(init.redirect, "manual");
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://x.com/warga_serpong/status/999888" },
+        });
+      }
       assert.equal(String(url), "https://google.serper.dev/search");
       assert.equal(init.headers?.["X-API-KEY"], "serper_secret_key_1234567890");
+      const reqBody = JSON.parse(String(init.body || "{}"));
+      assert.equal("hl" in reqBody, false);
+      assert.equal("gl" in reqBody, false);
       return new Response(
         JSON.stringify({
           organic: [
@@ -184,7 +199,7 @@ test("syncPublicSocialWebSearch encrypts API key at-rest and persists only relev
             },
             {
               title: "Apresiasi PTSL",
-              link: "https://x.com/warga_serpong/status/999888",
+              link: "https://www.google.com/goto?url=CAES_WRAPPED",
               snippet: "Terima kasih Kantah Tangsel pelayanan di Serpong sangat terbantu!",
               date: "2026-12-01T08:00:00Z",
             },
