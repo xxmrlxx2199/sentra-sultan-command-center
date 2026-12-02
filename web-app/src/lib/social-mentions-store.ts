@@ -63,6 +63,7 @@ export interface StoredSocialMention {
   shares: number;
   views: number;
   kaswilOverride?: string;
+  aiKaswil?: string;
   sentimentSource?: SentimentSourceType;
   aiReason?: string;
   firstSeenAt: string;
@@ -127,7 +128,7 @@ export async function upsertSocialMentions(
   if (!hasDatabaseConfig() || inputs.length === 0) return 0;
 
   const prepared: Array<
-    Omit<StoredSocialMention, "firstSeenAt" | "lastSyncedAt" | "kaswilOverride" | "aiReason"> & {
+    Omit<StoredSocialMention, "firstSeenAt" | "lastSyncedAt" | "kaswilOverride" | "aiKaswil" | "aiReason"> & {
       sentimentSource: SentimentSourceType;
     }
   > = [];
@@ -262,6 +263,7 @@ interface MentionRow {
   shares: number;
   views: number;
   kaswil_override: string | null;
+  ai_kaswil?: string | null;
   sentiment_source?: SentimentSourceType | null;
   ai_reason?: string | null;
   first_seen_at: Date;
@@ -307,7 +309,7 @@ export async function listSocialMentions(options: {
     `SELECT id, platform, item_kind, external_id, parent_external_id,
             author_name, author_handle, reply_to_handle, text, url,
             published_at, source_type, sentiment, severity, is_alert,
-            likes, comments, shares, views, kaswil_override,
+            likes, comments, shares, views, kaswil_override, ai_kaswil,
             sentiment_source, ai_reason, first_seen_at, last_synced_at
      FROM social_mentions
      ${whereSql}
@@ -337,6 +339,7 @@ export async function listSocialMentions(options: {
     shares: r.shares,
     views: r.views,
     ...(r.kaswil_override ? { kaswilOverride: r.kaswil_override } : {}),
+    ...(r.ai_kaswil ? { aiKaswil: r.ai_kaswil } : {}),
     ...(r.sentiment_source ? { sentimentSource: r.sentiment_source } : {}),
     ...(r.ai_reason ? { aiReason: r.ai_reason } : {}),
     firstSeenAt: new Date(r.first_seen_at).toISOString(),

@@ -40,6 +40,7 @@ export interface NewsItem {
   status: "active" | "resolved" | "dismissed";
   followUpNote?: string;
   kaswilOverride?: KaswilOverrideValue;
+  aiKaswil?: KaswilOverrideValue;
   sentimentSource?: SentimentSourceType;
   aiReason?: string;
 }

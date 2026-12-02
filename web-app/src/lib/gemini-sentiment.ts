@@ -5,8 +5,9 @@ import {
   setKvJson,
   withDbTransaction,
 } from "@/lib/db";
+import { KASWIL_DEFINITIONS, normalizeKaswilOverride } from "@/lib/kaswil-classification";
 import { decryptTokenAtRest, encryptTokenAtRest } from "@/lib/token-crypto";
-import type { SentimentType, SeverityType } from "@/types/news";
+import type { KaswilOverrideValue, SentimentType, SeverityType } from "@/types/news";
 
 const GEMINI_RUNTIME_KV_KEY = "gemini_runtime_config";
 const AI_QUEUE_STATE_KV_KEY = "ai_queue_state";
@@ -57,6 +58,7 @@ export interface AiScoredItemResult {
   id: string;
   sentiment: SentimentType;
   severity: SeverityType;
+  kaswil: KaswilOverrideValue;
   isAlert: boolean;
   reason: string;
   followUpNote: string;
@@ -209,11 +211,15 @@ export function buildGeminiSentimentPrompt(items: AiQueueItemInput[]): string {
     teks: item.text.replace(/\s+/g, " ").trim().slice(0, 650),
   }));
 
+  const kaswilGuide = KASWIL_DEFINITIONS.map(
+    (d) => `   - "${d.id}" (${d.code} - ${d.shortLabel}): Kel. ${d.kelurahans.join(", ")}.`
+  );
+
   return [
     "Anda adalah analis Media Intelligence Humas Kantor Pertanahan Kota Tangerang Selatan (ATR/BPN).",
-    "Tugas: nilai sentimen setiap item berikut secara akurat berdasarkan konteks kalimat bahasa Indonesia (termasuk sarkasme, negasi, pemberantasan pungli/mafia tanah, dan bahasa gaul media sosial).",
+    "Tugas: nilai sentimen DAN kriteria wilayah Kaswil (1-6) setiap item secara akurat berdasarkan konteks kalimat bahasa Indonesia (termasuk sarkasme, negasi, pemberantasan pungli/mafia tanah, dan bahasa gaul media sosial).",
     "",
-    "Aturan klasifikasi ketat:",
+    "Aturan klasifikasi sentimen ketat:",
     "1. 'positif': apresiasi warga, capaian/inovasi/penghargaan Kantah Tangsel, penyerahan sertipikat/PTSL/wakaf, ATAU pemberitaan penindakan/pencegahan/sosialisasi anti-pungli, anti-calo, ungkap kasus mafia tanah (mitigasi positif). Severity WAJIB 'none', is_alert=false.",
     "2. 'netral': informasi jadwal/prosedur/pengumuman tanpa pujian maupun keluhan/konflik. Severity WAJIB 'none', is_alert=false.",
     "3. 'negatif': keluhan layanan lambat/antre/dipersulit/sarkasme/negasi pujian ('tidak cepat', 'kurang ramah', 'lama bet'), demo, gugatan pengadilan/PTUN, tumpang tindih/sertifikat ganda, dugaan pungli/calo/oknum/mafia tanah.",
@@ -221,8 +227,13 @@ export function buildGeminiSentimentPrompt(items: AiQueueItemInput[]): string {
     "   - severity 'sedang': keluhan antrean/lambat/ombudsman/kecewa layanan.",
     "   - severity 'rendah': keluhan ringan atau pertanyaan bernada kecewa.",
     "   - is_alert=true jika perlu atensi humas (negatif sedang/tinggi atau keluhan mendesak).",
-    "4. Sertakan 'reason' singkat (maks 120 karakter, bahasa Indonesia) dan 'follow_up_note' singkat bila negatif (kosongkan bila positif/netral).",
-    "5. Kembalikan JSON array sesuai skema dengan tepat satu objek untuk setiap 'id' input.",
+    "4. Aturan penentuan kriteria 'kaswil' ('1'..'6' atau 'umum') sesuai daftar 54 kelurahan Kantah Tangsel:",
+    ...kaswilGuide,
+    "   - Jika teks menyebut kelurahan/kawasan tertentu (misal Pondok Ranji/Situ Rompong -> '6', Bakti Jaya -> '1', Pondok Pucung -> '6', Pondok Cabe Udik -> '5', Jalupang/Jelupang -> '5'), wajib pilih tepat satu kode '1'..'6'.",
+    "   - Abaikan alamat Kantor BPN/Kejari di Jl. Letnan Sutopo BSD/Serpong bila lokasi perkara utamanya di kelurahan lain.",
+    "   - Jika hanya menyebut Tangsel secara umum tanpa kelurahan/wilayah spesifik (atau konteks 'muncul'/'sawah' bukan nama kelurahan), isi 'umum'.",
+    "5. Sertakan 'reason' singkat (maks 120 karakter, bahasa Indonesia) dan 'follow_up_note' singkat bila negatif (kosongkan bila positif/netral).",
+    "6. Kembalikan JSON array sesuai skema dengan tepat satu objek untuk setiap 'id' input.",
     "",
     `DATA (${serialized.length} item):`,
     JSON.stringify(serialized),
@@ -260,6 +271,8 @@ export function parseGeminiBatchResponse(
           ? rawSev
           : "sedang";
 
+    const kaswil: KaswilOverrideValue = normalizeKaswilOverride(rec.kaswil) || "umum";
+
     const isAlert =
       sentiment === "negatif"
         ? Boolean(rec.is_alert) || severity === "tinggi" || severity === "sedang"
@@ -271,7 +284,7 @@ export function parseGeminiBatchResponse(
         ? rec.follow_up_note.replace(/\s+/g, " ").trim().slice(0, 260)
         : "";
 
-    out.push({ id, sentiment, severity, isAlert, reason, followUpNote });
+    out.push({ id, sentiment, severity, kaswil, isAlert, reason, followUpNote });
   }
 
   return out;
@@ -283,19 +296,19 @@ async function fetchPendingQueueBatch(batchSize: number): Promise<AiQueueItemInp
     queryDb<{ id: string; platform: string; title: string; summary: string }>(
       `SELECT id, platform, title, summary
        FROM news_items
-       WHERE ai_scored_at IS NULL
-         AND sentiment_source = 'rule'
+       WHERE (ai_scored_at IS NULL OR ai_kaswil IS NULL)
+         AND sentiment_source <> 'manual'
          AND published_at >= '2026-01-01'
-       ORDER BY published_at DESC, created_at DESC
+       ORDER BY (ai_scored_at IS NULL) DESC, published_at DESC, created_at DESC
        LIMIT $1`,
       [batchSize]
     ),
     queryDb<{ id: string; platform: string; text: string }>(
       `SELECT id, platform, text
        FROM social_mentions
-       WHERE ai_scored_at IS NULL
-         AND sentiment_source = 'rule'
-       ORDER BY published_at DESC, last_synced_at DESC
+       WHERE (ai_scored_at IS NULL OR ai_kaswil IS NULL)
+         AND sentiment_source <> 'manual'
+       ORDER BY (ai_scored_at IS NULL) DESC, published_at DESC, last_synced_at DESC
        LIMIT $1`,
       [batchSize]
     ),
@@ -362,11 +375,20 @@ async function callGeminiSentimentBatch(
                 id: { type: "STRING" },
                 sentiment: { type: "STRING", enum: ["positif", "netral", "negatif"] },
                 severity: { type: "STRING", enum: ["tinggi", "sedang", "rendah", "none"] },
+                kaswil: { type: "STRING", enum: ["1", "2", "3", "4", "5", "6", "umum"] },
                 is_alert: { type: "BOOLEAN" },
                 reason: { type: "STRING" },
                 follow_up_note: { type: "STRING" },
               },
-              required: ["id", "sentiment", "severity", "is_alert", "reason", "follow_up_note"],
+              required: [
+                "id",
+                "sentiment",
+                "severity",
+                "kaswil",
+                "is_alert",
+                "reason",
+                "follow_up_note",
+              ],
             },
           },
         },
@@ -437,14 +459,14 @@ export async function getAiQueueStatus(): Promise<AiQueueStatusPayload> {
   const [newsCounts, socialCounts, state] = await Promise.all([
     queryDb<{ pending: string; scored: string }>(
       `SELECT
-         COUNT(*) FILTER (WHERE ai_scored_at IS NULL AND sentiment_source = 'rule' AND published_at >= '2026-01-01')::text AS pending,
-         COUNT(*) FILTER (WHERE sentiment_source = 'ai' AND published_at >= '2026-01-01')::text AS scored
+         COUNT(*) FILTER (WHERE (ai_scored_at IS NULL OR ai_kaswil IS NULL) AND sentiment_source <> 'manual' AND published_at >= '2026-01-01')::text AS pending,
+         COUNT(*) FILTER (WHERE sentiment_source = 'ai' AND ai_kaswil IS NOT NULL AND published_at >= '2026-01-01')::text AS scored
        FROM news_items`
     ),
     queryDb<{ pending: string; scored: string }>(
       `SELECT
-         COUNT(*) FILTER (WHERE ai_scored_at IS NULL AND sentiment_source = 'rule')::text AS pending,
-         COUNT(*) FILTER (WHERE sentiment_source = 'ai')::text AS scored
+         COUNT(*) FILTER (WHERE (ai_scored_at IS NULL OR ai_kaswil IS NULL) AND sentiment_source <> 'manual')::text AS pending,
+         COUNT(*) FILTER (WHERE sentiment_source = 'ai' AND ai_kaswil IS NOT NULL)::text AS scored
        FROM social_mentions`
     ),
     getKvJson<AiQueueState>(AI_QUEUE_STATE_KV_KEY).catch(() => null),
@@ -617,19 +639,21 @@ export async function processAiSentimentQueue(options: {
           if (item.table === "news") {
             await client.query(
               `UPDATE news_items
-               SET ai_reason = 'Tetap rule-based (filter keamanan API)',
+               SET ai_reason = COALESCE(ai_reason, 'Tetap rule-based (filter keamanan API)'),
+                   ai_kaswil = COALESCE(ai_kaswil, 'umum'),
                    ai_scored_at = NOW(),
                    updated_at = NOW()
-               WHERE id = $1 AND sentiment_source = 'rule'`,
+               WHERE id = $1 AND sentiment_source <> 'manual'`,
               [item.id]
             );
           } else {
             await client.query(
               `UPDATE social_mentions
-               SET ai_reason = 'Tetap rule-based (filter keamanan API)',
+               SET ai_reason = COALESCE(ai_reason, 'Tetap rule-based (filter keamanan API)'),
+                   ai_kaswil = COALESCE(ai_kaswil, 'umum'),
                    ai_scored_at = NOW(),
                    last_synced_at = NOW()
-               WHERE id = $1 AND sentiment_source = 'rule'`,
+               WHERE id = $1 AND sentiment_source <> 'manual'`,
               [item.id]
             );
           }
@@ -651,10 +675,18 @@ export async function processAiSentimentQueue(options: {
                  END,
                  sentiment_source = 'ai',
                  ai_reason = $5,
+                 ai_kaswil = $6,
                  ai_scored_at = NOW(),
                  updated_at = NOW()
              WHERE id = $1 AND sentiment_source <> 'manual'`,
-            [resItem.id, resItem.sentiment, resItem.severity, resItem.followUpNote, resItem.reason]
+            [
+              resItem.id,
+              resItem.sentiment,
+              resItem.severity,
+              resItem.followUpNote,
+              resItem.reason,
+              resItem.kaswil,
+            ]
           );
           if ((upd.rowCount ?? 0) > 0) scoredNews += 1;
         } else {
@@ -665,10 +697,18 @@ export async function processAiSentimentQueue(options: {
                  is_alert = $4,
                  sentiment_source = 'ai',
                  ai_reason = $5,
+                 ai_kaswil = $6,
                  ai_scored_at = NOW(),
                  last_synced_at = NOW()
              WHERE id = $1 AND sentiment_source <> 'manual'`,
-            [resItem.id, resItem.sentiment, resItem.severity, resItem.isAlert, resItem.reason]
+            [
+              resItem.id,
+              resItem.sentiment,
+              resItem.severity,
+              resItem.isAlert,
+              resItem.reason,
+              resItem.kaswil,
+            ]
           );
           if ((upd.rowCount ?? 0) > 0) scoredSocial += 1;
         }

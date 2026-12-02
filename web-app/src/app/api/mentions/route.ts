@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
+import { classifyNewsKaswil, normalizeKaswilOverride } from "@/lib/kaswil-classification";
 import { searchNewsItems } from "@/lib/news-store";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
@@ -27,6 +28,7 @@ export interface ArchiveSearchItem {
   isAlert: boolean;
   sentimentSource?: SentimentSourceType;
   aiReason?: string;
+  kaswilBadge?: string;
   likes: number;
   comments: number;
 }
@@ -66,6 +68,12 @@ function socialToArchiveItem(m: StoredSocialMention): ArchiveSearchItem {
     isAlert: m.isAlert,
     ...(m.sentimentSource ? { sentimentSource: m.sentimentSource } : {}),
     ...(m.aiReason ? { aiReason: m.aiReason } : {}),
+    kaswilBadge: classifyNewsKaswil({
+      title: "",
+      summary: m.text,
+      kaswilOverride: normalizeKaswilOverride(m.kaswilOverride) ?? undefined,
+      aiKaswil: normalizeKaswilOverride(m.aiKaswil) ?? undefined,
+    }).badgeLabel,
     likes: m.likes,
     comments: m.comments,
   };
@@ -88,6 +96,7 @@ function newsToArchiveItem(n: NewsItem): ArchiveSearchItem {
     isAlert: n.severity === "tinggi",
     ...(n.sentimentSource ? { sentimentSource: n.sentimentSource } : {}),
     ...(n.aiReason ? { aiReason: n.aiReason } : {}),
+    kaswilBadge: classifyNewsKaswil(n).badgeLabel,
     likes: n.metrics.likes,
     comments: n.metrics.comments,
   };

@@ -377,6 +377,7 @@ export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
   }
 
   const validOverride = normalizeKaswilOverride(item.kaswilOverride) || undefined;
+  const validAiKaswil = normalizeKaswilOverride(item.aiKaswil) || undefined;
 
   return {
     ...item,
@@ -387,6 +388,7 @@ export function sanitizeNewsFeedItem(item: NewsItem): NewsItem | null {
     severity,
     followUpNote,
     kaswilOverride: validOverride,
+    ...(validAiKaswil ? { aiKaswil: validAiKaswil } : {}),
     metrics: item.id.startsWith("crawled-")
       ? { likes: 0, shares: 0, comments: 0 }
       : item.metrics,

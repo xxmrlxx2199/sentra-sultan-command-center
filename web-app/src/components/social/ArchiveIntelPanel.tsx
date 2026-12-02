@@ -719,6 +719,11 @@ export default function ArchiveIntelPanel() {
                             AI Gemini
                           </span>
                         )}
+                        {item.kaswilBadge && (
+                          <span className="px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200 font-mono text-[10px]">
+                            {item.kaswilBadge}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-3.5 py-3 text-[#e4e4ec] min-w-64 max-w-xl">

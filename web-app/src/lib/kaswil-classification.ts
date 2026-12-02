@@ -147,6 +147,7 @@ export interface KaswilClassificationResult {
   matchedLocations: KaswilMatch[];
   ambiguousNote?: string;
   isManualOverride?: boolean;
+  isAiAssigned?: boolean;
 }
 
 interface LocationRule {
@@ -603,7 +604,7 @@ function consumePatternMatches(text: string, patterns: RegExp[]): { matched: boo
  * Pondok Aren, Pamulang) are routed accurately without false overlap.
  */
 export function classifyNewsKaswil(
-  item: Pick<NewsItem, "title" | "summary" | "kaswilOverride">
+  item: Pick<NewsItem, "title" | "summary" | "kaswilOverride" | "aiKaswil">
 ): KaswilClassificationResult {
   const override = normalizeKaswilOverride(item.kaswilOverride);
   if (override === "umum") {
@@ -692,6 +693,32 @@ export function classifyNewsKaswil(
   if (!matchedGroups.has("setu") && /\bsetu\b/i.test(working)) {
     const setuNote = "Menyebut Kec. Setu tanpa rincian kelurahan (Kec. Setu terbagi ke Kaswil 1–6).";
     ambiguousNote = ambiguousNote ? `${ambiguousNote} ${setuNote}` : setuNote;
+  }
+
+  const hasExactRuleMatch = matches.some(
+    (m) => m.level === "kelurahan" || m.level === "landmark"
+  );
+  const aiKaswil = normalizeKaswilOverride(item.aiKaswil);
+  if (
+    aiKaswil &&
+    aiKaswil !== "umum" &&
+    (!hasExactRuleMatch && (matches.length === 0 || Boolean(ambiguousNote)))
+  ) {
+    const num = Number(aiKaswil) as KaswilNumber;
+    const def = KASWIL_DEFINITIONS.find((d) => d.id === num);
+    return {
+      kaswils: [num],
+      isGeneralCity: false,
+      badgeLabel: `Kaswil ${num}`,
+      matchedLocations: [
+        {
+          kaswil: num,
+          label: `Deteksi AI (${def?.shortLabel || `Kaswil ${num}`})`,
+          level: "kelurahan",
+        },
+      ],
+      isAiAssigned: true,
+    };
   }
 
   const kaswils = Array.from(new Set(matches.map((m) => m.kaswil))).sort(

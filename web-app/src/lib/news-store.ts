@@ -38,12 +38,14 @@ interface NewsRow {
   status: "active" | "resolved" | "dismissed";
   follow_up_note: string | null;
   kaswil_override: string | null;
+  ai_kaswil?: string | null;
   sentiment_source?: SentimentSourceType | null;
   ai_reason?: string | null;
 }
 
 function rowToNewsItem(row: NewsRow): NewsItem {
   const kaswilOverride = normalizeKaswilOverride(row.kaswil_override);
+  const aiKaswil = normalizeKaswilOverride(row.ai_kaswil);
   return {
     id: row.id,
     title: row.title,
@@ -64,6 +66,7 @@ function rowToNewsItem(row: NewsRow): NewsItem {
     status: row.status,
     ...(row.follow_up_note ? { followUpNote: row.follow_up_note } : {}),
     ...(kaswilOverride ? { kaswilOverride } : {}),
+    ...(aiKaswil ? { aiKaswil } : {}),
     ...(row.sentiment_source ? { sentimentSource: row.sentiment_source } : {}),
     ...(row.ai_reason ? { aiReason: row.ai_reason } : {}),
   };
@@ -169,7 +172,7 @@ export async function listNewsItems(): Promise<NewsItem[]> {
   const res = await queryDb<NewsRow>(
     `SELECT id, title, summary, source_name, source_url, platform, media_scope,
             sentiment, severity, published_at, detected_at, likes, shares, comments,
-            status, follow_up_note, kaswil_override, sentiment_source, ai_reason
+            status, follow_up_note, kaswil_override, ai_kaswil, sentiment_source, ai_reason
      FROM news_items
      WHERE published_at >= '2026-01-01'
      ORDER BY published_at DESC, created_at DESC`
@@ -205,7 +208,7 @@ export async function searchNewsItems(options: {
   const res = await queryDb<NewsRow>(
     `SELECT id, title, summary, source_name, source_url, platform, media_scope,
             sentiment, severity, published_at, detected_at, likes, shares, comments,
-            status, follow_up_note, kaswil_override, sentiment_source, ai_reason
+            status, follow_up_note, kaswil_override, ai_kaswil, sentiment_source, ai_reason
      FROM news_items
      WHERE ${clauses.join(" AND ")}
      ORDER BY published_at DESC, created_at DESC
@@ -234,7 +237,7 @@ export async function addManualNewsItem(item: NewsItem): Promise<NewsItem> {
     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'manual')
     RETURNING id, title, summary, source_name, source_url, platform, media_scope,
               sentiment, severity, published_at, detected_at, likes, shares, comments,
-              status, follow_up_note, kaswil_override, sentiment_source, ai_reason`,
+              status, follow_up_note, kaswil_override, ai_kaswil, sentiment_source, ai_reason`,
     [
       item.id,
       item.title,

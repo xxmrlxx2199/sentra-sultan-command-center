@@ -161,13 +161,15 @@ CREATE INDEX IF NOT EXISTS idx_news_items_fts ON news_items USING GIN (to_tsvect
 ALTER TABLE news_items ADD COLUMN IF NOT EXISTS sentiment_source TEXT NOT NULL DEFAULT 'rule';
 ALTER TABLE news_items ADD COLUMN IF NOT EXISTS ai_reason TEXT;
 ALTER TABLE news_items ADD COLUMN IF NOT EXISTS ai_scored_at TIMESTAMPTZ;
+ALTER TABLE news_items ADD COLUMN IF NOT EXISTS ai_kaswil TEXT;
 
 ALTER TABLE social_mentions ADD COLUMN IF NOT EXISTS sentiment_source TEXT NOT NULL DEFAULT 'rule';
 ALTER TABLE social_mentions ADD COLUMN IF NOT EXISTS ai_reason TEXT;
 ALTER TABLE social_mentions ADD COLUMN IF NOT EXISTS ai_scored_at TIMESTAMPTZ;
+ALTER TABLE social_mentions ADD COLUMN IF NOT EXISTS ai_kaswil TEXT;
 
-CREATE INDEX IF NOT EXISTS idx_news_items_ai_queue ON news_items (published_at DESC) WHERE ai_scored_at IS NULL AND sentiment_source = 'rule';
-CREATE INDEX IF NOT EXISTS idx_social_mentions_ai_queue ON social_mentions (published_at DESC) WHERE ai_scored_at IS NULL AND sentiment_source = 'rule';
+CREATE INDEX IF NOT EXISTS idx_news_items_ai_queue ON news_items (published_at DESC) WHERE (ai_scored_at IS NULL OR ai_kaswil IS NULL) AND sentiment_source <> 'manual';
+CREATE INDEX IF NOT EXISTS idx_social_mentions_ai_queue ON social_mentions (published_at DESC) WHERE (ai_scored_at IS NULL OR ai_kaswil IS NULL) AND sentiment_source <> 'manual';
 `;
 
 export async function ensureDbSchema(): Promise<void> {
