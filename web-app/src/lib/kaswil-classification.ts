@@ -748,3 +748,20 @@ export function matchesKaswilFilter(
   const num = Number(filter) as KaswilNumber;
   return classification.kaswils.includes(num);
 }
+
+/**
+ * Resolves the unified dropdown value so auto/AI-detected single Kaswil items
+ * select the exact Kaswil 1-6 or "umum" option instead of a separate "(Otomatis)" option.
+ */
+export function resolveSelectedKaswilValue(
+  item: Pick<NewsItem, "kaswilOverride">,
+  classification: KaswilClassificationResult
+): KaswilOverrideValue | "auto" {
+  const override = normalizeKaswilOverride(item.kaswilOverride);
+  if (override) return override;
+  if (classification.isGeneralCity) return "umum";
+  if (classification.kaswils.length === 1) {
+    return String(classification.kaswils[0]) as KaswilOverrideValue;
+  }
+  return "auto";
+}

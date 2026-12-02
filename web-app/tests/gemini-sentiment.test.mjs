@@ -11,7 +11,10 @@ import {
   sanitizeGeminiModel,
   saveGeminiRuntimeConfig,
 } from "../src/lib/gemini-sentiment.ts";
-import { classifyNewsKaswil } from "../src/lib/kaswil-classification.ts";
+import {
+  classifyNewsKaswil,
+  resolveSelectedKaswilValue,
+} from "../src/lib/kaswil-classification.ts";
 import { sanitizeNewsFeedItem } from "../src/lib/news-classification.ts";
 
 test("gemini-sentiment normalizes models, parses batch JSON + Kaswil 1-6 safely, and preserves AI fields", () => {
@@ -133,6 +136,15 @@ test("gemini-sentiment normalizes models, parses batch JSON + Kaswil 1-6 safely,
   });
   assert.equal(umumFallback.isGeneralCity, true);
   assert.equal(umumFallback.badgeLabel, "Umum / Kota Tangsel");
+
+  // Auto/AI-detected single Kaswil or Umum maps directly to that unified option instead of "(Otomatis)"
+  assert.equal(resolveSelectedKaswilValue({}, aiNoRuleMatch), "4");
+  assert.equal(resolveSelectedKaswilValue({}, umumFallback), "umum");
+  assert.equal(resolveSelectedKaswilValue({ kaswilOverride: "6" }, aiNoRuleMatch), "6");
+  assert.equal(
+    resolveSelectedKaswilValue({}, { kaswils: [2, 4], isGeneralCity: false, badgeLabel: "Kaswil 2, Kaswil 4", matchedLocations: [] }),
+    "auto"
+  );
 });
 
 test("processAiSentimentQueue encrypts key at-rest, calls Google AI Studio via x-goog-api-key header, and handles 429 backoff", async () => {

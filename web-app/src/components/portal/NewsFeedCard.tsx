@@ -11,7 +11,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
-import { classifyNewsKaswil, KASWIL_DEFINITIONS } from "@/lib/kaswil-classification";
+import {
+  classifyNewsKaswil,
+  KASWIL_DEFINITIONS,
+  resolveSelectedKaswilValue,
+} from "@/lib/kaswil-classification";
 import type { KaswilOverrideValue, NewsItem } from "@/types/news";
 
 interface NewsFeedCardProps {
@@ -79,21 +83,23 @@ export default function NewsFeedCard({
 
             {canMutate && onSetKaswil ? (
               <select
-                value={item.kaswilOverride || "auto"}
+                value={resolveSelectedKaswilValue(item, kaswilInfo)}
                 onChange={(e) =>
                   onSetKaswil(item.id, e.target.value as KaswilOverrideValue | "auto")
                 }
                 title={kaswilTooltip}
                 aria-label={`Ubah wilayah Kaswil untuk ${item.title}`}
-                className={`px-2 py-0.5 rounded-full font-mono text-[10px] border outline-none cursor-pointer transition-colors ${
+                className={`px-2 py-0.5 rounded-full font-mono text-[10px] border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer transition-colors ${
                   kaswilInfo.isGeneralCity
                     ? "bg-[#222124] text-[#b8b8c2] border-white/15 hover:border-white/35"
                     : "bg-sky-500/15 text-sky-200 border-sky-400/35 hover:border-sky-300"
                 }`}
               >
-                <option value="auto" className="bg-[#222124] text-white">
-                  {item.kaswilOverride ? "Kembalikan ke Otomatis" : `${kaswilInfo.badgeLabel} (Otomatis)`}
-                </option>
+                {!item.kaswilOverride && kaswilInfo.kaswils.length > 1 && (
+                  <option value="auto" className="bg-[#222124] text-white">
+                    {kaswilInfo.badgeLabel}
+                  </option>
+                )}
                 {KASWIL_DEFINITIONS.map((def) => (
                   <option key={def.id} value={String(def.id)} className="bg-[#222124] text-white">
                     {def.code} — {def.shortLabel}
@@ -102,6 +108,11 @@ export default function NewsFeedCard({
                 <option value="umum" className="bg-[#222124] text-white">
                   Umum / Kota Tangsel
                 </option>
+                {item.kaswilOverride && (
+                  <option value="auto" className="bg-[#222124] text-white">
+                    Reset ke Deteksi Sistem
+                  </option>
+                )}
               </select>
             ) : (
               <span
