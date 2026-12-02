@@ -125,6 +125,38 @@ CREATE UNLOGGED TABLE IF NOT EXISTS rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at);
+
+CREATE TABLE IF NOT EXISTS social_mentions (
+  id TEXT PRIMARY KEY,
+  platform TEXT NOT NULL CHECK (platform IN ('youtube', 'instagram', 'threads', 'facebook', 'tiktok', 'twitter')),
+  item_kind TEXT NOT NULL CHECK (item_kind IN ('post', 'comment', 'reply', 'mention', 'search_hit')),
+  external_id TEXT NOT NULL,
+  parent_external_id TEXT NOT NULL DEFAULT '',
+  author_name TEXT NOT NULL DEFAULT '',
+  author_handle TEXT NOT NULL DEFAULT '',
+  reply_to_handle TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL,
+  url TEXT NOT NULL,
+  published_at TEXT NOT NULL,
+  source_type TEXT NOT NULL DEFAULT 'official' CHECK (source_type IN ('official', 'public', 'manual')),
+  sentiment TEXT NOT NULL CHECK (sentiment IN ('negatif', 'netral', 'positif')),
+  severity TEXT NOT NULL CHECK (severity IN ('tinggi', 'sedang', 'rendah', 'none')),
+  is_alert BOOLEAN NOT NULL DEFAULT FALSE,
+  likes INTEGER NOT NULL DEFAULT 0,
+  comments INTEGER NOT NULL DEFAULT 0,
+  shares INTEGER NOT NULL DEFAULT 0,
+  views INTEGER NOT NULL DEFAULT 0,
+  kaswil_override TEXT,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_mentions_pub ON social_mentions (published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_social_mentions_plat_kind ON social_mentions (platform, item_kind, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_social_mentions_author ON social_mentions (LOWER(author_handle)) WHERE author_handle <> '';
+CREATE INDEX IF NOT EXISTS idx_social_mentions_parent ON social_mentions (platform, parent_external_id) WHERE parent_external_id <> '';
+CREATE INDEX IF NOT EXISTS idx_social_mentions_fts ON social_mentions USING GIN (to_tsvector('indonesian', COALESCE(author_handle, '') || ' ' || text));
+CREATE INDEX IF NOT EXISTS idx_news_items_fts ON news_items USING GIN (to_tsvector('indonesian', title || ' ' || summary));
 `;
 
 export async function ensureDbSchema(): Promise<void> {

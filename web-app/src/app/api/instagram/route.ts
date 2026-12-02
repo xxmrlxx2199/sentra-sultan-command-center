@@ -4,6 +4,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
+  extractMentionTargetHandle,
+  upsertSocialMentions,
+  type SocialMentionInput,
+} from "@/lib/social-mentions-store";
+import {
   clearInstagramRuntimeConfig,
   loadInstagramRuntimeConfig,
   loadInstagramSnapshot,
@@ -234,29 +239,81 @@ async function fetchLiveInstagramData(token: string, igId: string) {
 
   const postsWithComments = posts.filter((p) => p.commentCount > 0).slice(0, 8);
   const comments: InstagramCommentItem[] = [];
+  const profileHandle = `@${safeUsername}`;
+  const mentionInputs: SocialMentionInput[] = posts.map((p) => ({
+    platform: "instagram",
+    itemKind: "post",
+    externalId: p.id,
+    authorName: profile.name || profile.username,
+    authorHandle: profileHandle,
+    text: p.caption,
+    url: p.permalink,
+    publishedAt: p.publishedAt,
+    sourceType: "official",
+    likes: p.likeCount,
+    comments: p.commentCount,
+  }));
   const baseApi = platform === "instagram_login" ? IG_GRAPH_BASE : FB_GRAPH_BASE;
 
   await Promise.allSettled(
     postsWithComments.map(async (p) => {
       const cData = await fetchGraphWithBearer(
-        `${baseApi}/${encodeURIComponent(p.id)}/comments?fields=id,text,username,timestamp,like_count&limit=10`,
+        `${baseApi}/${encodeURIComponent(p.id)}/comments?fields=id,text,username,timestamp,like_count,replies{id,text,username,timestamp,like_count}&limit=10`,
         token
       );
       for (const c of cData.data || []) {
         const text: string = c.text || "";
         const lower = text.toLowerCase();
         const isAlert = ALERT_KEYWORDS.some((kw) => lower.includes(kw));
+        const authorHandle = c.username ? `@${c.username}` : "@warga";
+        const publishedAt = formatWibIso(c.timestamp || "");
+        const likeCount = Number(c.like_count || 0);
         comments.push({
           id: c.id,
           postId: p.id,
           postCaption: p.caption.slice(0, 80),
           postUrl: p.permalink,
-          username: c.username ? `@${c.username}` : "@warga",
+          username: authorHandle,
           text,
-          likeCount: Number(c.like_count || 0),
-          publishedAt: formatWibIso(c.timestamp || ""),
+          likeCount,
+          publishedAt,
           isAlert,
         });
+        mentionInputs.push({
+          platform: "instagram",
+          itemKind: "comment",
+          externalId: String(c.id),
+          parentExternalId: p.id,
+          authorName: authorHandle,
+          authorHandle,
+          replyToHandle: extractMentionTargetHandle(text) || profileHandle,
+          text,
+          url: p.permalink,
+          publishedAt,
+          sourceType: "official",
+          isAlert,
+          likes: likeCount,
+        });
+
+        for (const rep of c.replies?.data || []) {
+          const repText = String(rep?.text || "");
+          if (!rep?.id || !repText.trim()) continue;
+          const repAuthor = rep.username ? `@${rep.username}` : "@warga";
+          mentionInputs.push({
+            platform: "instagram",
+            itemKind: "reply",
+            externalId: String(rep.id),
+            parentExternalId: String(c.id),
+            authorName: repAuthor,
+            authorHandle: repAuthor,
+            replyToHandle: extractMentionTargetHandle(repText) || authorHandle,
+            text: repText,
+            url: p.permalink,
+            publishedAt: formatWibIso(rep.timestamp || ""),
+            sourceType: "official",
+            likes: Number(rep.like_count || 0),
+          });
+        }
       }
     })
   );
@@ -267,6 +324,7 @@ async function fetchLiveInstagramData(token: string, igId: string) {
     profile,
     posts,
     comments,
+    mentionInputs,
     alertCount: comments.filter((c) => c.isAlert).length,
     syncedAt: formatWibIso(new Date().toISOString()),
   };
@@ -308,6 +366,7 @@ export async function GET(req: NextRequest) {
 
   const auth = await authorizeApiRequest(req, {
     allowedRoles: ["admin", "operator", "viewer"],
+    bearerTokenEnvNames: ["SCHEDULER_API_TOKEN"],
   });
   if (!auth.ok) return auth.response;
 
@@ -341,6 +400,7 @@ export async function GET(req: NextRequest) {
         comments: live.comments,
         alertCount: live.alertCount,
       });
+      await upsertSocialMentions(live.mentionInputs).catch(() => 0);
 
       const payload: InstagramResponsePayload = {
         success: true,

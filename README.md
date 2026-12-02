@@ -27,7 +27,8 @@ Dashboard monitoring media lokal/nasional, analisis sentimen publik, pemantauan 
 | Komponen | Teknologi | Catatan |
 | --- | --- | --- |
 | Aplikasi Web & API | Next.js 16 (App Router, `output: "standalone"`) | Ringan untuk container Node.js 22 Alpine |
-| Database Persisten | PostgreSQL 16 (`postgres:16-alpine`) | Tabel `accounts`, `news_items`, `portal_domains`, `tracked_social_posts`, `repost_drafts`, `app_kv`, dan `rate_limits` (UNLOGGED) |
+| Scheduler Background | `sentra-sultan-scheduler` (`node scripts/scheduler.mjs`) | Memicu sinkronisasi berita & mention berkala (`48m` RAM) |
+| Database Persisten | PostgreSQL 16 (`postgres:16-alpine`) | Tabel `accounts`, `news_items`, `social_mentions`, `portal_domains`, `tracked_social_posts`, `repost_drafts`, `app_kv`, dan `rate_limits` (UNLOGGED) |
 | Storage Media Repost | Bind volume / `REPOST_STORAGE_DIR` | Menyimpan file foto/video/thumbnail di luar database |
 | Keamanan Runtime | AES-256-GCM + Rate Limiter DB | Token API terenkripsi at-rest (`enc:v1:`); rate limit lintas-instance dengan fallback memory |
 
@@ -191,6 +192,7 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 | `GOOGLE_ALERTS_RSS_URLS` | Tidak | `""` | URL RSS Google Alerts tambahan (dipisah koma) |
 | `REPOST_API_TOKEN` | Tidak | `""` | Bearer token untuk integrasi/ekstensi repost |
 | `REPOST_ALLOWED_ORIGINS` | Tidak | `""` | Daftar origin CORS ekstensi repost (dipisah koma) |
+| `SCHEDULER_API_TOKEN` | Tidak | `""` | Bearer token untuk worker `sentra-sultan-scheduler` & endpoint `/api/scheduler/sync` (`>= 16` karakter) |
 | `APP_BIND_HOST` | Tidak | `0.0.0.0` | IP bind host Docker untuk `APP_PORT` (setel `127.0.0.1` bila hanya lewat Tunnel) |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Tidak | `""` | Token Cloudflare Zero Trust untuk profil `tunnel` (`sentra-sultan-tunnel`) |
 | `PG_POOL_MAX` | Tidak | `10` | Jumlah koneksi maksimum pool PostgreSQL |

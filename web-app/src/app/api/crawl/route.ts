@@ -299,6 +299,7 @@ export async function POST(req: NextRequest) {
   const auth = await authorizeApiRequest(req, {
     allowedRoles: ["admin", "operator", "viewer"],
     requireSameOriginForCookieMutation: true,
+    bearerTokenEnvNames: ["SCHEDULER_API_TOKEN"],
   });
   if (!auth.ok) return auth.response;
 

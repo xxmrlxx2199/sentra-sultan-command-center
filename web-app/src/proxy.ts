@@ -33,11 +33,19 @@ export async function proxy(request: NextRequest) {
     return withRuntimeSecurityHeaders(request, NextResponse.next());
   }
 
-  // Untuk API dengan Bearer/API token (mis. ekstensi repost terotorisasi),
+  // Untuk API dengan Bearer/API token (mis. ekstensi repost atau scheduler internal),
   // teruskan ke Route Handler agar divalidasi dengan constant-time compare.
+  const isBearerAllowedPath =
+    pathname.startsWith("/api/repost") ||
+    pathname.startsWith("/api/scheduler/") ||
+    pathname === "/api/crawl" ||
+    pathname === "/api/youtube" ||
+    pathname === "/api/instagram" ||
+    pathname === "/api/social-other" ||
+    pathname === "/api/mentions";
   if (
-    pathname.startsWith("/api/repost") &&
-    extractBearerToken(request, "x-repost-token")
+    isBearerAllowedPath &&
+    extractBearerToken(request, pathname.startsWith("/api/repost") ? "x-repost-token" : undefined)
   ) {
     return withRuntimeSecurityHeaders(request, NextResponse.next());
   }

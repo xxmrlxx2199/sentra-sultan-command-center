@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
+  extractMentionTargetHandle,
+  upsertSocialMentions,
+  type SocialMentionInput,
+} from "@/lib/social-mentions-store";
+import {
   recordPlatformActivityDeltas,
   type SocialActivityEvent,
 } from "@/lib/social-storage";
@@ -80,29 +85,50 @@ function isRelevantBpnTangselVideo(title: string, description: string, channelId
   return hasBpn && hasTangsel;
 }
 
+const PUBLIC_SEARCH_QUERIES = [
+  '"BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "ATR BPN Tangsel"',
+  '"BPN Tangsel" OR "pertanahan Tangerang Selatan" OR "Situ Rompong" OR "PTSL Tangsel"',
+];
+
 async function getPublicBpnTangselVideoIds(apiKey: string): Promise<string[]> {
   if (Date.now() - cachedPublicAt < PUBLIC_SEARCH_TTL_MS && cachedPublicIds.length > 0) {
     return cachedPublicIds;
   }
 
   try {
-    const q = encodeURIComponent('"BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "ATR BPN Tangsel"');
-    const data = await fetchJson(
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=date&maxResults=12&regionCode=ID&q=${q}&key=${encodeURIComponent(apiKey)}`
-    );
-
-    const ids: string[] = (data.items || [])
-      .filter((it: { id?: { videoId?: string }; snippet?: { title?: string; description?: string; channelId?: string } }) =>
-        Boolean(it.id?.videoId) &&
-        isRelevantBpnTangselVideo(
-          it.snippet?.title || "",
-          it.snippet?.description || "",
-          it.snippet?.channelId || ""
+    const encodedKey = encodeURIComponent(apiKey);
+    const settled = await Promise.allSettled(
+      PUBLIC_SEARCH_QUERIES.map((query) =>
+        fetchJson(
+          `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=date&maxResults=10&regionCode=ID&q=${encodeURIComponent(query)}&key=${encodedKey}`
         )
       )
-      .map((it: { id: { videoId: string } }) => it.id.videoId)
-      .slice(0, 6);
+    );
 
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const res of settled) {
+      if (res.status !== "fulfilled") continue;
+      for (const it of res.value.items || []) {
+        const videoId = it?.id?.videoId;
+        if (
+          typeof videoId === "string" &&
+          !seen.has(videoId) &&
+          isRelevantBpnTangselVideo(
+            it.snippet?.title || "",
+            it.snippet?.description || "",
+            it.snippet?.channelId || ""
+          )
+        ) {
+          seen.add(videoId);
+          ids.push(videoId);
+          if (ids.length >= 8) break;
+        }
+      }
+      if (ids.length >= 8) break;
+    }
+
+    if (ids.length === 0) return cachedPublicIds;
     cachedPublicIds = ids;
     cachedPublicAt = Date.now();
     return ids;
@@ -119,6 +145,7 @@ export async function GET(req: NextRequest) {
 
   const auth = await authorizeApiRequest(req, {
     allowedRoles: ["admin", "operator", "viewer"],
+    bearerTokenEnvNames: ["SCHEDULER_API_TOKEN"],
   });
   if (!auth.ok) return auth.response;
 
@@ -212,33 +239,89 @@ export async function GET(req: NextRequest) {
     // Urutkan terbaru -> terlama
     videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
-    // 5. Tarik komentar terbaru dari video yang memiliki komentar (maks 6 video untuk efisiensi)
-    const videosWithComments = videos.filter((v) => v.commentCount > 0).slice(0, 6);
+    // 5. Tarik komentar + balasan terbaru dari video yang memiliki komentar (maks 10 video)
+    const videosWithComments = videos.filter((v) => v.commentCount > 0).slice(0, 10);
     const recentComments: YouTubeCommentItem[] = [];
+    const mentionInputs: SocialMentionInput[] = videos.map((v) => ({
+      platform: "youtube",
+      itemKind: "post",
+      externalId: v.id,
+      authorName: v.channelTitle,
+      authorHandle: v.sourceType === "official" ? "@kantahtangsel" : "",
+      text: v.title,
+      url: v.url,
+      publishedAt: v.publishedAt,
+      sourceType: v.sourceType === "official" ? "official" : "public",
+      likes: v.likeCount,
+      comments: v.commentCount,
+      views: v.viewCount,
+    }));
 
     await Promise.allSettled(
       videosWithComments.map(async (vid) => {
         try {
           const cData = await fetchJson(
-            `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${encodeURIComponent(vid.id)}&order=time&maxResults=8&textFormat=plainText&key=${encodedKey}`
+            `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet,replies&videoId=${encodeURIComponent(vid.id)}&order=time&maxResults=8&textFormat=plainText&key=${encodedKey}`
           );
+          const sourceType = vid.sourceType === "official" ? "official" : "public";
+          const officialTarget = sourceType === "official" ? "@kantahtangsel" : "";
           for (const thread of cData.items || []) {
             const top = thread.snippet?.topLevelComment?.snippet;
             if (!top?.textDisplay) continue;
             const lowerText = top.textDisplay.toLowerCase();
             const isAlert = ALERT_KEYWORDS.some((kw) => lowerText.includes(kw));
+            const topAuthor = top.authorDisplayName || "Warganet";
+            const publishedAt = formatWibIso(top.publishedAt || "");
+            const likeCount = Number(top.likeCount || 0);
             recentComments.push({
               id: thread.id,
               videoId: vid.id,
               videoTitle: vid.title,
               videoUrl: vid.url,
-              author: top.authorDisplayName || "Warganet",
+              author: topAuthor,
               text: top.textDisplay,
-              likeCount: Number(top.likeCount || 0),
-              publishedAt: formatWibIso(top.publishedAt || ""),
+              likeCount,
+              publishedAt,
               isAlert,
               sourceType: vid.sourceType
             });
+            mentionInputs.push({
+              platform: "youtube",
+              itemKind: "comment",
+              externalId: String(thread.id),
+              parentExternalId: vid.id,
+              authorName: topAuthor,
+              authorHandle: topAuthor.startsWith("@") ? topAuthor : "",
+              replyToHandle: extractMentionTargetHandle(top.textDisplay) || officialTarget,
+              text: top.textDisplay,
+              url: `${vid.url}&lc=${encodeURIComponent(String(thread.id))}`,
+              publishedAt,
+              sourceType,
+              isAlert,
+              likes: likeCount,
+            });
+
+            for (const rep of thread.replies?.comments || []) {
+              const repSnip = rep?.snippet;
+              if (!rep?.id || !repSnip?.textDisplay) continue;
+              const repAuthor = repSnip.authorDisplayName || "Warganet";
+              mentionInputs.push({
+                platform: "youtube",
+                itemKind: "reply",
+                externalId: String(rep.id),
+                parentExternalId: String(thread.id),
+                authorName: repAuthor,
+                authorHandle: repAuthor.startsWith("@") ? repAuthor : "",
+                replyToHandle:
+                  extractMentionTargetHandle(repSnip.textDisplay) ||
+                  (topAuthor.startsWith("@") ? topAuthor : officialTarget),
+                text: repSnip.textDisplay,
+                url: `${vid.url}&lc=${encodeURIComponent(String(rep.id))}`,
+                publishedAt: formatWibIso(repSnip.publishedAt || ""),
+                sourceType,
+                likes: Number(repSnip.likeCount || 0),
+              });
+            }
           }
         } catch {
           // Video might have comments disabled
@@ -247,6 +330,7 @@ export async function GET(req: NextRequest) {
     );
 
     recentComments.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    await upsertSocialMentions(mentionInputs).catch(() => 0);
 
     const activityEvents = await recordPlatformActivityDeltas({
       platform: "youtube",

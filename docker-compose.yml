@@ -64,8 +64,24 @@ services:
       GOOGLE_ALERTS_RSS_URLS: ${GOOGLE_ALERTS_RSS_URLS:-}
       REPOST_API_TOKEN: ${REPOST_API_TOKEN:-}
       REPOST_ALLOWED_ORIGINS: ${REPOST_ALLOWED_ORIGINS:-}
+      SCHEDULER_API_TOKEN: ${SCHEDULER_API_TOKEN:-}
     volumes:
       - ./data/repost:/app/.storage_repost
+    networks:
+      - sentra-net
+
+  scheduler:
+    image: sentra-sultan-app:latest
+    container_name: sentra-sultan-scheduler
+    restart: unless-stopped
+    mem_limit: 48m
+    depends_on:
+      - app
+    command: ["node", "scripts/scheduler.mjs"]
+    environment:
+      NODE_ENV: production
+      SCHEDULER_TARGET_URL: http://app:3000/api/scheduler/sync
+      SCHEDULER_API_TOKEN: ${SCHEDULER_API_TOKEN:-}
     networks:
       - sentra-net
 

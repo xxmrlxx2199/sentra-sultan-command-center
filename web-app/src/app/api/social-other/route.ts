@@ -3,6 +3,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import {
+  deleteSocialMentionByExternalId,
+  extractMentionTargetHandle,
+  upsertSocialMentions,
+  type SocialMentionInput,
+} from "@/lib/social-mentions-store";
+import {
   addTrackedSocialPost,
   deleteTrackedSocialPost,
   loadOtherChannelsConfig,
@@ -976,6 +982,96 @@ function invalidateOtherChannelsCache() {
   cachedOtherAt = 0;
 }
 
+function channelStateToMentionInputs(
+  platform: "threads" | "facebook",
+  state: LiveChannelState
+): SocialMentionInput[] {
+  if (state.status !== "connected") return [];
+  const items: SocialMentionInput[] = [];
+  const defaultTarget = state.handle.startsWith("@") ? state.handle : "";
+
+  for (const p of state.posts) {
+    items.push({
+      platform,
+      itemKind: "post",
+      externalId: p.id,
+      authorName: state.accountName,
+      authorHandle: state.handle,
+      text: p.text,
+      url: p.permalink,
+      publishedAt: p.publishedAt,
+      sourceType: "official",
+      likes: p.likes,
+      comments: p.comments,
+      shares: p.shares,
+    });
+  }
+
+  for (const c of state.comments || []) {
+    items.push({
+      platform,
+      itemKind: platform === "threads" ? "reply" : "comment",
+      externalId: c.id,
+      parentExternalId: c.postId,
+      authorName: c.username,
+      authorHandle: c.username.startsWith("@") ? c.username : "",
+      replyToHandle: extractMentionTargetHandle(c.text) || defaultTarget,
+      text: c.text,
+      url: c.postUrl,
+      publishedAt: c.publishedAt,
+      sourceType: "official",
+      isAlert: c.isAlert,
+    });
+  }
+
+  for (const m of state.publicMentions || []) {
+    const sentimentLower = m.sentiment.toLowerCase();
+    items.push({
+      platform,
+      itemKind: "mention",
+      externalId: m.id,
+      authorName: m.username,
+      authorHandle: m.username.startsWith("@") ? m.username : "",
+      replyToHandle: extractMentionTargetHandle(m.text) || defaultTarget,
+      text: m.text,
+      url: m.permalink,
+      publishedAt: m.publishedAt,
+      sourceType: "public",
+      sentiment:
+        sentimentLower === "positif" || sentimentLower === "negatif"
+          ? sentimentLower
+          : "netral",
+      severity: m.severity,
+      isAlert: m.isAlert,
+    });
+  }
+
+  return items;
+}
+
+function trackedPostToMentionInput(item: TrackedSocialPost): SocialMentionInput {
+  const sentimentLower = item.sentiment.toLowerCase();
+  return {
+    platform: item.platform,
+    itemKind: "post",
+    externalId: item.id,
+    authorName: item.authorName,
+    authorHandle: item.authorHandle,
+    text: [item.title, item.caption].filter(Boolean).join(" — "),
+    url: item.url,
+    publishedAt: item.publishedAt,
+    sourceType: "manual",
+    sentiment:
+      sentimentLower === "positif" || sentimentLower === "negatif"
+        ? sentimentLower
+        : "netral",
+    isAlert: item.isAlert,
+    likes: item.likes,
+    comments: item.comments,
+    views: item.views,
+  };
+}
+
 export async function GET(req: NextRequest) {
   const rl = await checkRateLimitAsync("social-other-get", getClientIp(req), 30, 60_000);
   if (!rl.allowed) {
@@ -984,6 +1080,7 @@ export async function GET(req: NextRequest) {
 
   const auth = await authorizeApiRequest(req, {
     allowedRoles: ["admin", "operator", "viewer"],
+    bearerTokenEnvNames: ["SCHEDULER_API_TOKEN"],
   });
   if (!auth.ok) return auth.response;
 
@@ -1024,6 +1121,13 @@ export async function GET(req: NextRequest) {
   }
 
   const trackedPosts = await loadTrackedSocialPosts(getSeededTrackedPosts());
+  const mentionInputs = [
+    ...channelStateToMentionInputs("threads", threadsState),
+    ...channelStateToMentionInputs("facebook", facebookState),
+    ...trackedPosts.map(trackedPostToMentionInput),
+  ];
+  await upsertSocialMentions(mentionInputs).catch(() => 0);
+
   const payload: OtherChannelsResponsePayload = {
     success: true,
     threads: threadsState,
@@ -1488,6 +1592,7 @@ export async function POST(req: NextRequest) {
       };
 
       const items = await addTrackedSocialPost(entry, getSeededTrackedPosts());
+      await upsertSocialMentions([trackedPostToMentionInput(entry)]).catch(() => 0);
       invalidateOtherChannelsCache();
       return NextResponse.json({
         success: true,
@@ -1508,6 +1613,11 @@ export async function POST(req: NextRequest) {
       if (!res.deleted) {
         return NextResponse.json({ success: false, error: "Item pantauan tidak ditemukan." }, { status: 404 });
       }
+      await Promise.allSettled(
+        (["tiktok", "twitter", "facebook", "threads"] as const).map((plat) =>
+          deleteSocialMentionByExternalId(plat, "post", id)
+        )
+      );
       invalidateOtherChannelsCache();
       return NextResponse.json({
         success: true,
