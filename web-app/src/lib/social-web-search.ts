@@ -23,8 +23,8 @@ const SOCIAL_SEARCH_STATE_KV_KEY = "social_web_search_state";
 const SEARCH_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 jam (override dengan force=true)
 
 export const SOCIAL_SEARCH_QUERIES = [
-  '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "kantahtangsel" OR "sertifikat tangsel" OR "atr bpn tangsel" OR "SULTANTARU") -"Kantah Tangerang Selatan (@kantahtangsel)"',
-  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "Kantah Tangerang Selatan" OR "sertifikat tangsel" OR "atr bpn tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tangsel" OR "SULTANTARU") -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
 ] as const;
 
 const ALERT_KEYWORDS = [
@@ -426,7 +426,12 @@ export async function syncPublicSocialWebSearch(options: {
 
         seenUrls.add(cleanUrl);
         const authorHandle = extractSocialAuthorHandle(platform, cleanUrl, hit.title);
-        if (OFFICIAL_SOCIAL_HANDLES.has(authorHandle.toLowerCase())) continue;
+        if (
+          OFFICIAL_SOCIAL_HANDLES.has(authorHandle.toLowerCase()) ||
+          /\b(photo by kantah tangerang selatan|instagram\s*:\s*kantahtangsel)\b/i.test(combinedText)
+        ) {
+          continue;
+        }
         if (platform === "threads") threadsCount += 1;
 
         const cls = classifyArticleSentiment(hit.title, hit.snippet);
