@@ -1,4 +1,9 @@
 import { hasDatabaseConfig, queryDb } from "@/lib/db";
+import {
+  classifyNewsKaswil,
+  KASWIL_DEFINITIONS,
+  normalizeKaswilOverride,
+} from "@/lib/kaswil-classification";
 import { formatWibDateKey, parseWibTimestampMs } from "@/lib/wib-time";
 import type { SentimentType } from "@/types/news";
 
@@ -15,6 +20,42 @@ export interface IntelDocumentInput {
   itemKind?: string;
   sourceType?: string;
   url?: string;
+  kaswilOverride?: string | null;
+  aiKaswil?: string | null;
+}
+
+export type IntelSnaMode = "social" | "ecosystem";
+export type IntelSnaNodeKind = "target" | "actor" | "portal" | "kaswil" | "topic";
+
+export interface IntelSnaNode {
+  id: string;
+  label: string;
+  kind: IntelSnaNodeKind;
+  weight: number;
+  positive: number;
+  negative: number;
+  neutral: number;
+  dominantSentiment: SentimentType;
+  clusterId: number;
+  platforms: string[];
+  queryTerm: string;
+  queryScope: "all" | "news" | "social";
+}
+
+export interface IntelSnaEdge {
+  source: string;
+  target: string;
+  weight: number;
+  positive: number;
+  negative: number;
+  neutral: number;
+  dominantSentiment: SentimentType;
+}
+
+export interface IntelSnaGraph {
+  nodes: IntelSnaNode[];
+  edges: IntelSnaEdge[];
+  clusterCount: number;
 }
 
 export interface IntelActorStat {
@@ -111,6 +152,10 @@ export interface CommandCenterIntelResult {
   anomalies: {
     duplicateClusters: IntelDuplicateCluster[];
     frequencySpikes: IntelFrequencyAnomaly[];
+  };
+  network: {
+    social: IntelSnaGraph;
+    ecosystem: IntelSnaGraph;
   };
   generatedAt: string;
 }
@@ -478,6 +523,416 @@ function detectFrequencyAnomalies(items: SocialPatternItem[]): IntelFrequencyAno
     .slice(0, 6);
 }
 
+interface SnaNodeMutable {
+  id: string;
+  label: string;
+  kind: IntelSnaNodeKind;
+  weight: number;
+  positive: number;
+  negative: number;
+  neutral: number;
+  platforms: Set<string>;
+  queryTerm: string;
+  queryScope: "all" | "news" | "social";
+}
+
+interface SnaEdgeMutable {
+  source: string;
+  target: string;
+  weight: number;
+  positive: number;
+  negative: number;
+  neutral: number;
+}
+
+const KASWIL_SEARCH_TERMS: Record<number, string> = {
+  1: "Serpong",
+  2: "Pondok Aren",
+  3: "Pamulang",
+  4: "Ciputat",
+  5: "Serpong Utara",
+  6: "Ciputat Timur",
+};
+
+function addSentimentCount(
+  target: { weight: number; positive: number; negative: number; neutral: number },
+  sentiment: SentimentType
+) {
+  target.weight += 1;
+  if (sentiment === "positif") target.positive += 1;
+  else if (sentiment === "negatif") target.negative += 1;
+  else target.neutral += 1;
+}
+
+function assignCommunityClusters(
+  nodes: Omit<IntelSnaNode, "clusterId">[],
+  edges: IntelSnaEdge[]
+): { nodes: IntelSnaNode[]; clusterCount: number } {
+  if (nodes.length === 0) return { nodes: [], clusterCount: 0 };
+
+  const adj = new Map<string, Array<{ neighbor: string; weight: number }>>();
+  for (const n of nodes) adj.set(n.id, []);
+  for (const e of edges) {
+    adj.get(e.source)?.push({ neighbor: e.target, weight: e.weight });
+    adj.get(e.target)?.push({ neighbor: e.source, weight: e.weight });
+  }
+
+  const orderedIds = nodes.map((n) => n.id).sort();
+  const labels = new Map<string, string>();
+  for (const id of orderedIds) labels.set(id, id);
+
+  // Deterministic iterative label propagation to group tightly interacting actors/topics into clusters.
+  for (let pass = 0; pass < 10; pass += 1) {
+    let changed = false;
+    for (const id of orderedIds) {
+      const neighbors = adj.get(id) || [];
+      if (neighbors.length === 0) continue;
+      const scores = new Map<string, number>();
+      for (const edge of neighbors) {
+        const lbl = labels.get(edge.neighbor) || edge.neighbor;
+        scores.set(lbl, (scores.get(lbl) || 0) + edge.weight);
+      }
+      let bestLabel = labels.get(id) || id;
+      let bestScore = -1;
+      for (const [lbl, score] of scores.entries()) {
+        if (score > bestScore || (score === bestScore && lbl < bestLabel)) {
+          bestScore = score;
+          bestLabel = lbl;
+        }
+      }
+      if (bestLabel !== labels.get(id)) {
+        labels.set(id, bestLabel);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  const groupCounts = new Map<string, number>();
+  for (const lbl of labels.values()) {
+    groupCounts.set(lbl, (groupCounts.get(lbl) || 0) + 1);
+  }
+  const rankedLabels = Array.from(groupCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([lbl]) => lbl);
+  const labelToNumber = new Map<string, number>();
+  rankedLabels.forEach((lbl, idx) => labelToNumber.set(lbl, idx + 1));
+
+  return {
+    nodes: nodes.map((n) => ({
+      ...n,
+      clusterId: labelToNumber.get(labels.get(n.id) || n.id) || 1,
+    })),
+    clusterCount: rankedLabels.length,
+  };
+}
+
+function createSnaBuilder() {
+  const nodeMap = new Map<string, SnaNodeMutable>();
+  const edgeMap = new Map<string, SnaEdgeMutable>();
+
+  function touchNode(
+    id: string,
+    meta: {
+      label: string;
+      kind: IntelSnaNodeKind;
+      platform?: string;
+      queryTerm: string;
+      queryScope: "all" | "news" | "social";
+    },
+    sentiment: SentimentType
+  ) {
+    const existing = nodeMap.get(id) || {
+      id,
+      label: meta.label,
+      kind: meta.kind,
+      weight: 0,
+      positive: 0,
+      negative: 0,
+      neutral: 0,
+      platforms: new Set<string>(),
+      queryTerm: meta.queryTerm,
+      queryScope: meta.queryScope,
+    };
+    if (meta.kind === "target" && existing.kind !== "target") {
+      existing.kind = "target";
+    }
+    addSentimentCount(existing, sentiment);
+    if (meta.platform) existing.platforms.add(meta.platform);
+    nodeMap.set(id, existing);
+  }
+
+  function link(sourceId: string, targetId: string, sentiment: SentimentType) {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const key = `${sourceId}__${targetId}`;
+    const existing = edgeMap.get(key) || {
+      source: sourceId,
+      target: targetId,
+      weight: 0,
+      positive: 0,
+      negative: 0,
+      neutral: 0,
+    };
+    addSentimentCount(existing, sentiment);
+    edgeMap.set(key, existing);
+  }
+
+  function finalize(maxNodes = 26, maxEdges = 45): IntelSnaGraph {
+    const connectedIds = new Set<string>();
+    for (const e of edgeMap.values()) {
+      connectedIds.add(e.source);
+      connectedIds.add(e.target);
+    }
+
+    const sortedNodes = Array.from(nodeMap.values())
+      .filter((n) => connectedIds.has(n.id))
+      .sort(
+        (a, b) =>
+          (a.kind === "target" ? 1 : 0) !== (b.kind === "target" ? 1 : 0)
+            ? (b.kind === "target" ? 1 : 0) - (a.kind === "target" ? 1 : 0)
+            : b.weight - a.weight || a.id.localeCompare(b.id)
+      )
+      .slice(0, maxNodes);
+
+    const keptIds = new Set(sortedNodes.map((n) => n.id));
+    const filteredEdges: IntelSnaEdge[] = Array.from(edgeMap.values())
+      .filter((e) => keptIds.has(e.source) && keptIds.has(e.target))
+      .sort((a, b) => b.weight - a.weight || a.source.localeCompare(b.source))
+      .slice(0, maxEdges)
+      .map((e) => ({
+        source: e.source,
+        target: e.target,
+        weight: e.weight,
+        positive: e.positive,
+        negative: e.negative,
+        neutral: e.neutral,
+        dominantSentiment: dominantSentiment(e.positive, e.negative, e.neutral),
+      }));
+
+    // Keep only nodes that remain part of at least one retained edge.
+    const activeIds = new Set<string>();
+    for (const e of filteredEdges) {
+      activeIds.add(e.source);
+      activeIds.add(e.target);
+    }
+
+    const baseNodes: Omit<IntelSnaNode, "clusterId">[] = sortedNodes
+      .filter((n) => activeIds.has(n.id))
+      .map((n) => ({
+        id: n.id,
+        label: n.label,
+        kind: n.kind,
+        weight: n.weight,
+        positive: n.positive,
+        negative: n.negative,
+        neutral: n.neutral,
+        dominantSentiment: dominantSentiment(n.positive, n.negative, n.neutral),
+        platforms: Array.from(n.platforms),
+        queryTerm: n.queryTerm,
+        queryScope: n.queryScope,
+      }));
+
+    const clustered = assignCommunityClusters(baseNodes, filteredEdges);
+    return {
+      nodes: clustered.nodes,
+      edges: filteredEdges,
+      clusterCount: clustered.clusterCount,
+    };
+  }
+
+  return { touchNode, link, finalize };
+}
+
+function pickPrimaryTopicTerm(tokens: Set<string>, rankedTopicTerms: string[]): string {
+  for (const term of rankedTopicTerms) {
+    if (tokens.has(term)) return term;
+  }
+  return "";
+}
+
+function buildSocialSnaGraph(
+  docs: Array<{ doc: IntelDocumentInput; tokens: Set<string> }>,
+  rankedTopicTerms: string[]
+): IntelSnaGraph {
+  const builder = createSnaBuilder();
+
+  for (const { doc, tokens } of docs) {
+    if (doc.sourceGroup !== "social") continue;
+    const actor = resolveSocialActor(doc);
+    const lowerActor = actor.toLowerCase();
+    const isOfficial = isOfficialSocialDoc(doc, actor);
+    if (isOfficial || !actor || PLACEHOLDER_SOCIAL_ACTORS.has(lowerActor)) continue;
+
+    const sourceId = `social:${lowerActor}`;
+    builder.touchNode(
+      sourceId,
+      {
+        label: actor,
+        kind: "actor",
+        platform: doc.platform,
+        queryTerm: actor,
+        queryScope: "social",
+      },
+      doc.sentiment
+    );
+
+    const targetHandle = (doc.targetHandle || "").trim();
+    if (targetHandle) {
+      const lowerTarget = targetHandle.toLowerCase();
+      const targetId = `social:${lowerTarget}`;
+      builder.touchNode(
+        targetId,
+        {
+          label: targetHandle,
+          kind: OFFICIAL_SOCIAL_ACTORS.has(lowerTarget) ? "target" : "actor",
+          platform: doc.platform,
+          queryTerm: targetHandle,
+          queryScope: "social",
+        },
+        doc.sentiment
+      );
+      builder.link(sourceId, targetId, doc.sentiment);
+      continue;
+    }
+
+    const topicTerm = pickPrimaryTopicTerm(tokens, rankedTopicTerms);
+    if (topicTerm) {
+      const topicId = `topic:${topicTerm}`;
+      builder.touchNode(
+        topicId,
+        {
+          label: `#${topicTerm}`,
+          kind: "topic",
+          platform: doc.platform,
+          queryTerm: topicTerm,
+          queryScope: "social",
+        },
+        doc.sentiment
+      );
+      builder.link(sourceId, topicId, doc.sentiment);
+      continue;
+    }
+
+    const platformId = `platform:${doc.platform}`;
+    builder.touchNode(
+      platformId,
+      {
+        label: doc.platform.toUpperCase(),
+        kind: "target",
+        platform: doc.platform,
+        queryTerm: "",
+        queryScope: "social",
+      },
+      doc.sentiment
+    );
+    builder.link(sourceId, platformId, doc.sentiment);
+  }
+
+  return builder.finalize(26, 45);
+}
+
+function buildEcosystemSnaGraph(
+  docs: Array<{ doc: IntelDocumentInput; tokens: Set<string> }>,
+  rankedTopicTerms: string[]
+): IntelSnaGraph {
+  const builder = createSnaBuilder();
+
+  for (const { doc, tokens } of docs) {
+    let sourceId = "";
+    if (doc.sourceGroup === "news") {
+      const portal = (doc.actorName || "").trim();
+      if (!portal) continue;
+      sourceId = `portal:${portal.toLowerCase()}`;
+      builder.touchNode(
+        sourceId,
+        {
+          label: portal,
+          kind: "portal",
+          platform: doc.platform,
+          queryTerm: portal,
+          queryScope: "news",
+        },
+        doc.sentiment
+      );
+    } else {
+      sourceId = `channel:${doc.platform}`;
+      builder.touchNode(
+        sourceId,
+        {
+          label: doc.platform.toUpperCase(),
+          kind: "actor",
+          platform: doc.platform,
+          queryTerm: doc.platform,
+          queryScope: "social",
+        },
+        doc.sentiment
+      );
+    }
+
+    const kaswilCls = classifyNewsKaswil({
+      title: "",
+      summary: doc.text || "",
+      kaswilOverride: normalizeKaswilOverride(doc.kaswilOverride) ?? undefined,
+      aiKaswil: normalizeKaswilOverride(doc.aiKaswil) ?? undefined,
+    });
+
+    const regionIds: string[] = [];
+    if (kaswilCls.kaswils.length > 0) {
+      for (const num of kaswilCls.kaswils.slice(0, 2)) {
+        const def = KASWIL_DEFINITIONS.find((d) => d.id === num);
+        const kaswilId = `kaswil:${num}`;
+        builder.touchNode(
+          kaswilId,
+          {
+            label: def ? `${def.code} (${def.shortLabel})` : `Kaswil ${num}`,
+            kind: "kaswil",
+            queryTerm: KASWIL_SEARCH_TERMS[num] || "Tangsel",
+            queryScope: "all",
+          },
+          doc.sentiment
+        );
+        builder.link(sourceId, kaswilId, doc.sentiment);
+        regionIds.push(kaswilId);
+      }
+    } else {
+      const umumId = "kaswil:umum";
+      builder.touchNode(
+        umumId,
+        {
+          label: "Umum Tangsel",
+          kind: "kaswil",
+          queryTerm: "Tangsel",
+          queryScope: "all",
+        },
+        doc.sentiment
+      );
+      builder.link(sourceId, umumId, doc.sentiment);
+      regionIds.push(umumId);
+    }
+
+    const topicTerm = pickPrimaryTopicTerm(tokens, rankedTopicTerms);
+    if (topicTerm) {
+      const topicId = `topic:${topicTerm}`;
+      builder.touchNode(
+        topicId,
+        {
+          label: `#${topicTerm}`,
+          kind: "topic",
+          queryTerm: topicTerm,
+          queryScope: "all",
+        },
+        doc.sentiment
+      );
+      builder.link(sourceId, topicId, doc.sentiment);
+      for (const regionId of regionIds) {
+        builder.link(regionId, topicId, doc.sentiment);
+      }
+    }
+  }
+
+  return builder.finalize(24, 48);
+}
+
 /** Analisis topik, frasa, tren harian WIB, kontributor & deteksi spam/copy-paste (tanpa AI berbayar). */
 export function analyzeIntelDocuments(
   docs: IntelDocumentInput[],
@@ -506,6 +961,7 @@ export function analyzeIntelDocuments(
   const voiceMap = new Map<string, ActorAccumulator>();
   const targetMap = new Map<string, ActorAccumulator>();
   const socialPatternItems: SocialPatternItem[] = [];
+  const windowDocsForSna: Array<{ doc: IntelDocumentInput; tokens: Set<string> }> = [];
 
   const cutoff24h = nowMs - 24 * 60 * 60 * 1000;
   const cutoff8d = nowMs - 8 * 24 * 60 * 60 * 1000;
@@ -536,6 +992,7 @@ export function analyzeIntelDocuments(
 
     if (inSelectedWindow) {
       analyzedCount += 1;
+      windowDocsForSna.push({ doc, tokens: uniqueUnigrams });
       if (doc.sourceGroup === "news") {
         newsCount += 1;
         recordActorStats(portalMap, doc.actorName || "", doc.sentiment, isAlert, doc.platform);
@@ -638,6 +1095,9 @@ export function analyzeIntelDocuments(
     dominantSentiment: t.dominantSentiment,
   }));
 
+  const rankedKeywords = rankTermMap(unigrams, 1, 24);
+  const rankedTopicTerms = rankedKeywords.slice(0, 8).map((k) => k.term);
+
   return {
     days,
     totalAnalyzed: analyzedCount,
@@ -658,7 +1118,7 @@ export function analyzeIntelDocuments(
       ratio,
       topIssues,
     },
-    topKeywords: rankTermMap(unigrams, 1, 24),
+    topKeywords: rankedKeywords,
     topBigrams: rankTermMap(bigrams, analyzedCount >= 6 ? 2 : 1, 10),
     contributors: {
       topPortals: rankActorStats(portalMap, 8),
@@ -668,6 +1128,10 @@ export function analyzeIntelDocuments(
     anomalies: {
       duplicateClusters: detectDuplicateClusters(socialPatternItems),
       frequencySpikes: detectFrequencyAnomalies(socialPatternItems),
+    },
+    network: {
+      social: buildSocialSnaGraph(windowDocsForSna, rankedTopicTerms),
+      ecosystem: buildEcosystemSnaGraph(windowDocsForSna, rankedTopicTerms),
     },
     generatedAt: new Date(nowMs).toISOString(),
   };
@@ -696,8 +1160,11 @@ export async function computeCommandCenterIntel(options: {
       published_at: string;
       sentiment: SentimentType;
       severity: string;
+      kaswil_override: string | null;
+      ai_kaswil: string | null;
     }>(
-      `SELECT id, platform, source_name, source_url, title, summary, published_at, sentiment, severity
+      `SELECT id, platform, source_name, source_url, title, summary, published_at,
+              sentiment, severity, kaswil_override, ai_kaswil
        FROM news_items
        WHERE published_at >= '2026-01-01' AND status <> 'dismissed'
        ORDER BY published_at DESC, created_at DESC
@@ -714,6 +1181,8 @@ export async function computeCommandCenterIntel(options: {
         publishedAt: r.published_at,
         sentiment: r.sentiment,
         isAlert: r.severity === "tinggi",
+        kaswilOverride: r.kaswil_override,
+        aiKaswil: r.ai_kaswil,
       });
     }
   }
@@ -732,9 +1201,12 @@ export async function computeCommandCenterIntel(options: {
       published_at: string;
       sentiment: SentimentType;
       is_alert: boolean;
+      kaswil_override: string | null;
+      ai_kaswil: string | null;
     }>(
       `SELECT id, platform, item_kind, source_type, author_handle, author_name,
-              reply_to_handle, url, text, published_at, sentiment, is_alert
+              reply_to_handle, url, text, published_at, sentiment, is_alert,
+              kaswil_override, ai_kaswil
        FROM social_mentions
        ORDER BY published_at DESC, last_synced_at DESC
        LIMIT 600`
@@ -753,6 +1225,8 @@ export async function computeCommandCenterIntel(options: {
         publishedAt: r.published_at,
         sentiment: r.sentiment,
         isAlert: r.is_alert,
+        kaswilOverride: r.kaswil_override,
+        aiKaswil: r.ai_kaswil,
       });
     }
   }

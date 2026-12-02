@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { analyzeIntelDocuments } from "../src/lib/intel-analytics.ts";
+import { computeSnaLayout } from "../src/lib/sna-layout.ts";
 import { searchNewsItems } from "../src/lib/news-store.ts";
 
 test("analyzeIntelDocuments extracts unigrams, bigrams, daily WIB buckets, and triggers spike alerts", () => {
@@ -367,4 +368,83 @@ test("Fase 3 analyzeIntelDocuments ranks Top Media, Top Voices, duplicate cluste
   assert.equal(res.anomalies.frequencySpikes.length, 1);
   assert.equal(res.anomalies.frequencySpikes[0].actor, "@akun_spam");
   assert.equal(res.anomalies.frequencySpikes[0].burst2hMax, 3);
+});
+
+test("Fase 4 builds dual-mode SNA graphs with community clusters and deterministic layout", () => {
+  const nowMs = Date.parse("2026-12-02T16:00:00+07:00");
+  const docs = [
+    {
+      id: "news-ciputat",
+      sourceGroup: "news",
+      platform: "Portal Berita",
+      actorName: "TangselPos",
+      text: "Warga Cipayung Protes Sengketa Sertipikat Lahan Sawah Baru",
+      publishedAt: "2026-12-02 10:00",
+      sentiment: "negatif",
+      isAlert: true,
+    },
+    {
+      id: "news-serpong",
+      sourceGroup: "news",
+      platform: "Portal Berita",
+      actorName: "SatelitNews",
+      text: "Kantah Tangsel Serahkan Sertipikat PTSL di Rawa Buntu Serpong",
+      publishedAt: "2026-12-02 11:00",
+      sentiment: "positif",
+      isAlert: false,
+    },
+    {
+      id: "soc-1",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "comment",
+      sourceType: "official",
+      actorName: "@warga_ciputat",
+      targetHandle: "@kantahtangsel",
+      text: "Sertipikat di Ciputat kapan selesai ya min?",
+      publishedAt: "2026-12-02 12:00",
+      sentiment: "negatif",
+    },
+    {
+      id: "soc-2",
+      sourceGroup: "social",
+      platform: "threads",
+      itemKind: "mention",
+      sourceType: "public",
+      actorName: "@indopolitika",
+      text: "Liputan sertipikat PTSL Rawa Buntu Serpong berjalan lancar",
+      publishedAt: "2026-12-02 13:00",
+      sentiment: "positif",
+    },
+  ];
+
+  const res = analyzeIntelDocuments(docs, { days: 7, nowMs });
+
+  // Social graph: @warga_ciputat -> @kantahtangsel, and @indopolitika -> #sertipikat/#serpong topic
+  assert.ok(res.network.social.nodes.length >= 4);
+  assert.ok(res.network.social.edges.length >= 2);
+  assert.ok(res.network.social.clusterCount >= 1);
+  const targetNode = res.network.social.nodes.find((n) => n.id === "social:@kantahtangsel");
+  assert.ok(targetNode);
+  assert.equal(targetNode.kind, "target");
+
+  // Ecosystem graph: connects portal/channel -> Kaswil 1-6 -> topic
+  assert.ok(res.network.ecosystem.nodes.some((n) => n.kind === "portal" && n.label === "TangselPos"));
+  assert.ok(res.network.ecosystem.nodes.some((n) => n.kind === "kaswil" && n.id === "kaswil:4"));
+  assert.ok(res.network.ecosystem.nodes.some((n) => n.kind === "kaswil" && n.id === "kaswil:1"));
+  assert.ok(
+    res.network.ecosystem.edges.some(
+      (e) => e.source === "portal:tangselpos" && e.target === "kaswil:4" && e.dominantSentiment === "negatif"
+    )
+  );
+
+  // Deterministic bounded layout
+  const layoutA = computeSnaLayout(res.network.ecosystem.nodes, res.network.ecosystem.edges, 840, 430);
+  const layoutB = computeSnaLayout(res.network.ecosystem.nodes, res.network.ecosystem.edges, 840, 430);
+  assert.deepEqual(layoutA, layoutB);
+  for (const n of layoutA) {
+    assert.ok(Number.isFinite(n.x) && n.x >= 76 && n.x <= 764);
+    assert.ok(Number.isFinite(n.y) && n.y >= 52 && n.y <= 378);
+    assert.ok(n.radius >= 9);
+  }
 });

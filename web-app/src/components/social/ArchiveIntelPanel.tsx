@@ -16,6 +16,7 @@ import type { ArchiveSearchItem } from "@/app/api/mentions/route";
 import type { CommandCenterIntelResult } from "@/lib/intel-analytics";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import IntelContributorsSection from "@/components/social/IntelContributorsSection";
+import IntelNetworkGraph from "@/components/social/IntelNetworkGraph";
 
 interface IntelApiPayload extends CommandCenterIntelResult {
   success: boolean;
@@ -521,6 +522,15 @@ export default function ArchiveIntelPanel() {
           topTargets={intel.contributors?.topTargets || []}
           duplicateClusters={intel.anomalies?.duplicateClusters || []}
           frequencySpikes={intel.anomalies?.frequencySpikes || []}
+          onInspectQuery={(term, targetScope) => handleQuickKeyword(term, targetScope)}
+        />
+      )}
+
+      {intel?.network && (
+        <IntelNetworkGraph
+          days={intel.days}
+          socialGraph={intel.network.social}
+          ecosystemGraph={intel.network.ecosystem}
           onInspectQuery={(term, targetScope) => handleQuickKeyword(term, targetScope)}
         />
       )}
