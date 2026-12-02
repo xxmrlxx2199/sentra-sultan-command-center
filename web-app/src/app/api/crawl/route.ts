@@ -6,6 +6,7 @@ import { search as ddgSearch, searchNews as ddgSearchNews, SafeSearchType } from
 import { NewsItem, MediaScopeType, PlatformType } from "@/types/news";
 import { authorizeApiRequest } from "@/lib/auth";
 import { hasDatabaseConfig } from "@/lib/db";
+import { processAiSentimentQueue } from "@/lib/gemini-sentiment";
 import {
   DEFAULT_LOCAL_DOMAINS,
   DOMAIN_REGEX,
@@ -1223,6 +1224,7 @@ export async function POST(req: NextRequest) {
 
     if (hasDatabaseConfig() && uniqueArticles.length > 0) {
       await upsertCrawledNewsItems(uniqueArticles);
+      void processAiSentimentQueue({ batchSize: 10 }).catch(() => {});
     }
 
     const payload = {

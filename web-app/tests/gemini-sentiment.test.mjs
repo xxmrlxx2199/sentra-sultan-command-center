@@ -13,8 +13,8 @@ import {
 import { sanitizeNewsFeedItem } from "../src/lib/news-classification.ts";
 
 test("gemini-sentiment normalizes models, parses batch JSON safely, and preserves AI sentiment", () => {
-  assert.equal(sanitizeGeminiModel("gemini-2.5-flash"), "gemini-2.5-flash");
-  assert.equal(sanitizeGeminiModel("../../bad/model?x=1"), "gemini-2.5-flash-lite");
+  assert.equal(sanitizeGeminiModel("gemini-2.5-flash-lite"), "gemini-2.5-flash-lite");
+  assert.equal(sanitizeGeminiModel("../../bad/model?x=1"), "gemini-3.5-flash-lite");
 
   const parsed = parseGeminiBatchResponse(
     JSON.stringify([
@@ -267,12 +267,63 @@ test("processAiSentimentQueue encrypts key at-rest, calls Google AI Studio via x
     assert.equal(status.scoredTotal, 2);
     assert.equal(status.pendingTotal, 0);
 
-    // Rate limit 429 test
+    // Fallback model on 503 high demand retries immediately on secondary Flash-Lite
     news.set("crawled-2", {
       id: "crawled-2",
       platform: "Portal Berita",
       title: "Antrean kembali padat",
       summary: "Layanan pagi",
+      sentiment: "netral",
+      severity: "none",
+      follow_up_note: null,
+      sentiment_source: "rule",
+      ai_reason: null,
+      ai_scored_at: null,
+    });
+    const calledModels = [];
+    globalThis.fetch = async (url) => {
+      calledModels.push(String(url));
+      if (String(url).includes("gemini-2.5-flash-lite")) {
+        return new Response(JSON.stringify({ error: { message: "High demand" } }), { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify([
+                      {
+                        id: "crawled-2",
+                        sentiment: "negatif",
+                        severity: "sedang",
+                        is_alert: true,
+                        reason: "Antrean kembali padat pada jam layanan.",
+                        follow_up_note: "Tambah loket antrean pagi.",
+                      },
+                    ]),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+    const fallbackRun = await processAiSentimentQueue({ batchSize: 10 });
+    assert.equal(fallbackRun.ok, true);
+    assert.equal(fallbackRun.scoredCount, 1);
+    assert.equal(calledModels.length, 2);
+
+    // Rate limit 429 test (both primary and fallback fail)
+    news.set("crawled-3", {
+      id: "crawled-3",
+      platform: "Portal Berita",
+      title: "Keluhan sistem terputus",
+      summary: "Kendala loket",
       sentiment: "netral",
       severity: "none",
       follow_up_note: null,

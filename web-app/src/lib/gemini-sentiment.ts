@@ -11,14 +11,19 @@ import type { SentimentType, SeverityType } from "@/types/news";
 const GEMINI_RUNTIME_KV_KEY = "gemini_runtime_config";
 const AI_QUEUE_STATE_KV_KEY = "ai_queue_state";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const RECOMMENDED_GEMINI_MODELS = [
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
   "gemini-3.5-flash-lite",
+  "gemini-2.5-flash-lite",
   "gemini-3.6-flash",
   "gemini-3.8-flash",
 ] as const;
+
+export function getFallbackGeminiModel(primaryModel: string): string {
+  return primaryModel === "gemini-3.5-flash-lite"
+    ? "gemini-2.5-flash-lite"
+    : "gemini-3.5-flash-lite";
+}
 
 interface StoredGeminiConfig {
   apiKey?: string;
@@ -142,6 +147,11 @@ export async function saveGeminiRuntimeConfig(input: {
     next.apiKey = encryptTokenAtRest(input.apiKey.trim());
   }
   await setKvJson(GEMINI_RUNTIME_KV_KEY, next);
+  await setKvJson(AI_QUEUE_STATE_KV_KEY, {
+    lastRunAt: new Date().toISOString(),
+    lastError: "",
+    rateLimitedUntil: "",
+  }).catch(() => {});
 }
 
 export async function clearGeminiRuntimeConfig(): Promise<void> {
@@ -552,7 +562,21 @@ export async function processAiSentimentQueue(options: {
     }
 
     const itemById = new Map(batch.map((it) => [it.id, it]));
-    const callRes = await callGeminiSentimentBatch(cfg.apiKey, cfg.model, batch);
+    let activeModel = cfg.model;
+    let callRes = await callGeminiSentimentBatch(cfg.apiKey, activeModel, batch);
+    if (
+      !callRes.ok &&
+      (callRes.status === 503 || callRes.status === 502 || callRes.status === 429 || callRes.status === 0)
+    ) {
+      const fallbackModel = getFallbackGeminiModel(activeModel);
+      if (fallbackModel !== activeModel) {
+        const retryRes = await callGeminiSentimentBatch(cfg.apiKey, fallbackModel, batch);
+        if (retryRes.ok) {
+          activeModel = fallbackModel;
+          callRes = retryRes;
+        }
+      }
+    }
     const nowIso = new Date().toISOString();
 
     if (!callRes.ok) {
@@ -561,7 +585,9 @@ export async function processAiSentimentQueue(options: {
           ? Math.max(300, callRes.retryAfterSeconds || 900)
           : callRes.status === 401 || callRes.status === 403
             ? 1800
-            : 300;
+            : callRes.status === 503 || callRes.status === 502
+              ? 60
+              : 180;
       await setKvJson(AI_QUEUE_STATE_KV_KEY, {
         lastRunAt: nowIso,
         lastScoredCount: 0,
@@ -572,7 +598,7 @@ export async function processAiSentimentQueue(options: {
         ran: true,
         ok: false,
         skippedReason: callRes.status === 429 ? "rate_limited" : "api_error",
-        model: cfg.model,
+        model: activeModel,
         queuedBefore: beforeStatus.pendingTotal,
         scoredCount: 0,
         scoredNews: 0,
@@ -661,7 +687,7 @@ export async function processAiSentimentQueue(options: {
     return {
       ran: true,
       ok: true,
-      model: cfg.model,
+      model: activeModel,
       queuedBefore: beforeStatus.pendingTotal,
       scoredCount,
       scoredNews,

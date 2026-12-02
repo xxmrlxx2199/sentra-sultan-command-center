@@ -3,11 +3,11 @@ const TARGET_URL =
 const TOKEN = (process.env.SCHEDULER_API_TOKEN || "").trim();
 const INITIAL_DELAY_MS = Math.max(
   1_000,
-  Number(process.env.SCHEDULER_INITIAL_DELAY_MS || 20_000)
+  Number(process.env.SCHEDULER_INITIAL_DELAY_MS || 15_000)
 );
 const INTERVAL_MS = Math.max(
-  60_000,
-  Number(process.env.SCHEDULER_INTERVAL_MS || 3 * 60 * 1000)
+  30_000,
+  Number(process.env.SCHEDULER_INTERVAL_MS || 60 * 1000)
 );
 
 let stopped = false;

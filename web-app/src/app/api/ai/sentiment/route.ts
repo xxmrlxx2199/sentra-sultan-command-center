@@ -98,11 +98,14 @@ export async function POST(req: NextRequest) {
       ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
     });
 
+    // Jalankan batch pertama langsung di latar belakang agar tidak menunggu siklus scheduler berikutnya.
+    void processAiSentimentQueue({ batchSize: 10, force: true }).catch(() => {});
+
     const queue = await getAiQueueStatus();
     return NextResponse.json(
       {
         success: true,
-        message: "Konfigurasi Penilai Sentimen AI (Google AI Studio) disimpan terenkripsi.",
+        message: "Konfigurasi disimpan terenkripsi; antrean penilaian AI langsung berjalan otomatis.",
         queue,
       },
       noStore

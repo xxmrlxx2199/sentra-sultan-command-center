@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useId, useState } from "react";
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Play, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { AiQueueRunSummary, AiQueueStatusPayload } from "@/lib/gemini-sentiment";
 
 interface AiApiResponse {
@@ -26,22 +26,23 @@ export default function GeminiSentimentCard() {
 
   const [queue, setQueue] = useState<AiQueueStatusPayload | null>(null);
   const [models, setModels] = useState<string[]>([
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite",
     "gemini-3.6-flash",
     "gemini-3.8-flash",
   ]);
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const [modelInput, setModelInput] = useState("gemini-2.5-flash-lite");
+  const [modelInput, setModelInput] = useState("gemini-3.5-flash-lite");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string }>({ ok: true, text: "" });
 
-  const applyPayload = useCallback((data: AiApiResponse | null) => {
+  const applyPayload = useCallback((data: AiApiResponse | null, syncModel = false) => {
     if (!data?.queue) return;
     setQueue(data.queue);
-    setModelInput(data.queue.model || "gemini-2.5-flash-lite");
+    if (syncModel) {
+      setModelInput(data.queue.model || "gemini-3.5-flash-lite");
+    }
     if (Array.isArray(data.recommendedModels) && data.recommendedModels.length > 0) {
       setModels(data.recommendedModels);
     }
@@ -49,7 +50,7 @@ export default function GeminiSentimentCard() {
 
   const loadStatus = useCallback(async () => {
     try {
-      applyPayload(await fetchAiStatusPayload());
+      applyPayload(await fetchAiStatusPayload(), true);
     } catch {
       // ignore transient network check error on mount
     }
@@ -59,13 +60,24 @@ export default function GeminiSentimentCard() {
     let active = true;
     fetchAiStatusPayload()
       .then((data) => {
-        if (active) applyPayload(data);
+        if (active) applyPayload(data, true);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
   }, [applyPayload]);
+
+  const shouldAutoPoll = Boolean(queue?.configured && queue.pendingTotal > 0);
+  useEffect(() => {
+    if (!shouldAutoPoll) return;
+    const timer = setInterval(() => {
+      fetchAiStatusPayload()
+        .then((data) => applyPayload(data, false))
+        .catch(() => {});
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [shouldAutoPoll, applyPayload]);
 
   async function handleSaveConfig(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -91,35 +103,6 @@ export default function GeminiSentimentCard() {
       setFeedback({ ok: true, text: data.message || "Konfigurasi Gemini berhasil disimpan." });
     } catch {
       setFeedback({ ok: false, text: "Gangguan jaringan saat menghubungi server." });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleProcessQueueNow() {
-    setBusy(true);
-    setFeedback({ ok: true, text: "" });
-    try {
-      const res = await fetch("/api/ai/sentiment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "process_queue", batchSize: 10, force: true }),
-      });
-      const data = (await res.json().catch(() => null)) as AiApiResponse | null;
-      if (data?.queue) setQueue(data.queue);
-      if (!res.ok || !data?.success) {
-        setFeedback({ ok: false, text: data?.error || "Gagal memproses antrean AI." });
-        return;
-      }
-      const r = data.result;
-      setFeedback({
-        ok: true,
-        text: r?.ran
-          ? `AI selesai menilai ${r.scoredCount} item (${r.scoredNews} berita, ${r.scoredSocial} sosmed). Sisa antrean: ${r.pendingRemaining}.`
-          : `Antrean tidak dijalankan (${r?.skippedReason || "kosong"}).`,
-      });
-    } catch {
-      setFeedback({ ok: false, text: "Gagal terhubung ke API antrean AI." });
     } finally {
       setBusy(false);
     }
@@ -260,8 +243,8 @@ export default function GeminiSentimentCard() {
         </div>
 
         <p className="text-[11px] text-[#a2a2ad]">
-          Data baru masuk ke DB memakai skor awal <em>rule-based</em> terlebih dahulu agar cepat, lalu{" "}
-          <code>sentra-sultan-scheduler</code> memproses antrean 10 item per batch tiap 3 menit agar tetap aman di kuota gratis Google AI Studio. Item manual tidak ditimpa.
+          Data baru langsung disimpan dengan skor awal <em>rule-based</em>, lalu{" "}
+          <code>sentra-sultan-scheduler</code> berjalan otomatis setiap <strong>1 menit</strong> (10 item/siklus, fallback otomatis jika model sibuk) sampai antrean kosong tanpa perlu diklik. Item manual tidak ditimpa.
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -270,17 +253,7 @@ export default function GeminiSentimentCard() {
             disabled={busy}
             className="min-h-12 px-4 py-2.5 rounded-xl text-xs font-mono font-semibold bg-[#f4f4f6] hover:bg-white text-[#222124] cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            {busy ? "Memproses..." : "Simpan & Uji Key"}
-          </button>
-
-          <button
-            type="button"
-            disabled={busy || !queue?.configured}
-            onClick={() => void handleProcessQueueNow()}
-            className="inline-flex items-center gap-1.5 min-h-12 px-4 py-2.5 rounded-xl text-xs font-mono border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 cursor-pointer disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <Play className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Nilai 10 Item Antrean Sekarang</span>
+            {busy ? "Menyimpan..." : "Simpan & Aktifkan Otomatis"}
           </button>
 
           {queue?.source === "runtime" && (
