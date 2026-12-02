@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   }
 
   const daysRaw = Number(req.nextUrl.searchParams.get("days") || 14);
-  const days = Number.isFinite(daysRaw) ? Math.max(7, Math.min(90, Math.round(daysRaw))) : 14;
+  const days = Number.isFinite(daysRaw) ? Math.max(1, Math.min(90, Math.round(daysRaw))) : 14;
 
   try {
     const [intel, mentionsStats] = await Promise.all([

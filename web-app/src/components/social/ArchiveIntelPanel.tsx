@@ -55,7 +55,10 @@ interface ArchiveQueryParams {
   sentiment: string;
 }
 
-async function requestIntelPayload(selectedDays: 14 | 30): Promise<IntelApiPayload> {
+type IntelWindowDays = 1 | 14 | 30;
+const INTEL_WINDOW_OPTIONS: IntelWindowDays[] = [1, 14, 30];
+
+async function requestIntelPayload(selectedDays: IntelWindowDays): Promise<IntelApiPayload> {
   const res = await fetch(`/api/intel?days=${selectedDays}`, { cache: "no-store" });
   const data = (await res.json().catch(() => null)) as IntelApiPayload | null;
   if (!res.ok || !data?.success) {
@@ -94,7 +97,7 @@ export default function ArchiveIntelPanel() {
   const kindSelectId = useId();
   const sentimentSelectId = useId();
 
-  const [days, setDays] = useState<14 | 30>(14);
+  const [days, setDays] = useState<IntelWindowDays>(14);
   const [intelLoading, setIntelLoading] = useState(true);
   const [intelError, setIntelError] = useState("");
   const [intel, setIntel] = useState<IntelApiPayload | null>(null);
@@ -110,7 +113,7 @@ export default function ArchiveIntelPanel() {
   const [archiveItems, setArchiveItems] = useState<ArchiveSearchItem[]>([]);
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
 
-  const loadIntel = useCallback(async (selectedDays: 14 | 30) => {
+  const loadIntel = useCallback(async (selectedDays: IntelWindowDays) => {
     setIntelLoading(true);
     setIntelError("");
     try {
@@ -240,14 +243,36 @@ export default function ArchiveIntelPanel() {
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDays(days === 14 ? 30 : 14)}
-              className="px-3 py-1.5 rounded-full text-xs font-mono border border-white/15 bg-white/5 hover:bg-white/10 text-[#d4d4de] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          <div className="flex items-center flex-wrap gap-2">
+            <div
+              role="group"
+              aria-label="Jendela waktu analisis"
+              className="inline-flex items-center rounded-full border border-white/15 bg-white/5 p-0.5"
             >
-              Jendela: {days} Hari
-            </button>
+              {INTEL_WINDOW_OPTIONS.map((opt) => {
+                const active = days === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (opt !== days) {
+                        setIntelLoading(true);
+                        setDays(opt);
+                      }
+                    }}
+                    className={`px-3 py-1 rounded-full text-xs font-mono transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      active
+                        ? "bg-[#f4f4f6] text-[#222124] font-semibold"
+                        : "text-[#d4d4de] hover:text-white hover:bg-white/10"
+                    }`}
+                  >
+                    {opt} Hari
+                  </button>
+                );
+              })}
+            </div>
             <button
               type="button"
               onClick={() => void loadIntel(days)}
@@ -388,7 +413,7 @@ export default function ArchiveIntelPanel() {
                       >
                         <div
                           style={{ height: `${heightPct}%` }}
-                          className="w-full max-w-6 rounded-t-sm overflow-hidden flex flex-col-reverse bg-white/8 transition-all"
+                          className={`w-full ${intel.dailySeries.length === 1 ? "max-w-14" : "max-w-6"} rounded-t-sm overflow-hidden flex flex-col-reverse bg-white/8 transition-all`}
                         >
                           {posFlex > 0 && (
                             <div style={{ flexGrow: posFlex }} className="bg-emerald-400/85" />
@@ -406,7 +431,11 @@ export default function ArchiveIntelPanel() {
                 </div>
                 <div className="flex justify-between text-[11px] font-mono text-[#8f8f99]">
                   <span>{intel.dailySeries[0]?.date || ""}</span>
-                  <span>{intel.dailySeries[intel.dailySeries.length - 1]?.date || ""}</span>
+                  <span>
+                    {intel.dailySeries.length > 1
+                      ? intel.dailySeries[intel.dailySeries.length - 1]?.date || ""
+                      : "Jendela 24 Jam Terakhir (WIB)"}
+                  </span>
                 </div>
                 <figcaption className="text-[11px] text-[#a2a2ad]">
                   Distribusi volume berita dan percakapan media sosial harian berdasarkan tanggal publikasi WIB.

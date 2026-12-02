@@ -172,9 +172,11 @@ export function analyzeIntelDocuments(
   docs: IntelDocumentInput[],
   options: { days?: number; nowMs?: number } = {}
 ): CommandCenterIntelResult {
-  const days = Math.max(7, Math.min(90, Math.round(options.days || 14)));
+  const days = Math.max(1, Math.min(90, Math.round(options.days || 14)));
   const nowMs = options.nowMs ?? Date.now();
   const windowKeys = buildDateWindowKeys(days, nowMs);
+  const minWindowDate = windowKeys[0];
+  const todayKey = formatWibDateKey(nowMs);
   const bucketMap = new Map<string, IntelDailyBucket>();
   for (const date of windowKeys) {
     bucketMap.set(date, { date, positive: 0, neutral: 0, negative: 0, alerts: 0, total: 0 });
@@ -192,8 +194,8 @@ export function analyzeIntelDocuments(
 
   const cutoff24h = nowMs - 24 * 60 * 60 * 1000;
   const cutoff8d = nowMs - 8 * 24 * 60 * 60 * 1000;
-  const todayKey = formatWibDateKey(nowMs);
 
+  let analyzedCount = 0;
   let newsCount = 0;
   let socialCount = 0;
   let positiveTotal = 0;
@@ -204,41 +206,54 @@ export function analyzeIntelDocuments(
   let baseline7dNegOrAlert = 0;
 
   for (const doc of docs) {
-    if (doc.sourceGroup === "news") newsCount += 1;
-    else socialCount += 1;
-
-    if (doc.sentiment === "positif") positiveTotal += 1;
-    else if (doc.sentiment === "negatif") negativeTotal += 1;
-    else neutralTotal += 1;
-
+    const dateKey = extractWibDateKey(doc.publishedAt);
+    const ts = parseWibTimestampMs(doc.publishedAt);
     const isAlert = Boolean(doc.isAlert);
-    if (isAlert) alertTotal += 1;
+    const isRecent24h =
+      ts > 0 ? ts >= cutoff24h && ts <= nowMs + 60 * 60 * 1000 : dateKey === todayKey;
+    const inSelectedWindow =
+      days === 1
+        ? isRecent24h
+        : Boolean(dateKey && dateKey >= minWindowDate && dateKey <= todayKey);
 
     const tokens = tokenizeText(doc.text || "");
     const uniqueUnigrams = new Set(tokens);
-    const uniqueBigrams = new Set<string>();
-    for (let i = 0; i < tokens.length - 1; i += 1) {
-      if (tokens[i] === tokens[i + 1]) continue;
-      uniqueBigrams.add(`${tokens[i]} ${tokens[i + 1]}`);
-    }
 
-    accumulateTerms(unigrams, uniqueUnigrams, doc.sentiment, isAlert);
-    accumulateTerms(bigrams, uniqueBigrams, doc.sentiment, isAlert);
+    if (inSelectedWindow) {
+      analyzedCount += 1;
+      if (doc.sourceGroup === "news") newsCount += 1;
+      else socialCount += 1;
 
-    const dateKey = extractWibDateKey(doc.publishedAt);
-    const bucket = dateKey ? bucketMap.get(dateKey) : undefined;
-    if (bucket) {
-      bucket.total += 1;
-      if (doc.sentiment === "positif") bucket.positive += 1;
-      else if (doc.sentiment === "negatif") bucket.negative += 1;
-      else bucket.neutral += 1;
-      if (isAlert) bucket.alerts += 1;
+      if (doc.sentiment === "positif") positiveTotal += 1;
+      else if (doc.sentiment === "negatif") negativeTotal += 1;
+      else neutralTotal += 1;
+
+      if (isAlert) alertTotal += 1;
+
+      const uniqueBigrams = new Set<string>();
+      for (let i = 0; i < tokens.length - 1; i += 1) {
+        if (tokens[i] === tokens[i + 1]) continue;
+        uniqueBigrams.add(`${tokens[i]} ${tokens[i + 1]}`);
+      }
+
+      accumulateTerms(unigrams, uniqueUnigrams, doc.sentiment, isAlert);
+      accumulateTerms(bigrams, uniqueBigrams, doc.sentiment, isAlert);
+
+      const bucket = dateKey ? bucketMap.get(dateKey) : undefined;
+      if (bucket) {
+        bucket.total += 1;
+        if (doc.sentiment === "positif") bucket.positive += 1;
+        else if (doc.sentiment === "negatif") bucket.negative += 1;
+        else bucket.neutral += 1;
+        if (isAlert) bucket.alerts += 1;
+      }
     }
 
     if (doc.sentiment === "negatif" || isAlert) {
-      const ts = parseWibTimestampMs(doc.publishedAt);
-      const isRecent24h = ts > 0 ? ts >= cutoff24h && ts <= nowMs + 60 * 60 * 1000 : dateKey === todayKey;
-      const isBaseline7d = ts > 0 ? ts >= cutoff8d && ts < cutoff24h : Boolean(dateKey && dateKey < todayKey && dateKey >= formatWibDateKey(cutoff8d));
+      const isBaseline7d =
+        ts > 0
+          ? ts >= cutoff8d && ts < cutoff24h
+          : Boolean(dateKey && dateKey < todayKey && dateKey >= formatWibDateKey(cutoff8d));
 
       if (isRecent24h) {
         recent24hNegOrAlert += 1;
@@ -276,7 +291,7 @@ export function analyzeIntelDocuments(
 
   return {
     days,
-    totalAnalyzed: docs.length,
+    totalAnalyzed: analyzedCount,
     breakdown: {
       news: newsCount,
       social: socialCount,
@@ -295,7 +310,7 @@ export function analyzeIntelDocuments(
       topIssues,
     },
     topKeywords: rankTermMap(unigrams, 1, 24),
-    topBigrams: rankTermMap(bigrams, docs.length >= 6 ? 2 : 1, 10),
+    topBigrams: rankTermMap(bigrams, analyzedCount >= 6 ? 2 : 1, 10),
     generatedAt: new Date(nowMs).toISOString(),
   };
 }
@@ -304,7 +319,7 @@ export async function computeCommandCenterIntel(options: {
   days?: number;
   source?: "all" | "news" | "social";
 } = {}): Promise<CommandCenterIntelResult> {
-  const days = Math.max(7, Math.min(90, Math.round(options.days || 14)));
+  const days = Math.max(1, Math.min(90, Math.round(options.days || 14)));
   const source = options.source || "all";
   if (!hasDatabaseConfig()) {
     return analyzeIntelDocuments([], { days });

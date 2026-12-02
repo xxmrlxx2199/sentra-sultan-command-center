@@ -82,6 +82,15 @@ test("analyzeIntelDocuments extracts unigrams, bigrams, daily WIB buckets, and t
   const normalOnly = analyzeIntelDocuments(docs.slice(3), { days: 7, nowMs });
   assert.equal(normalOnly.spike.isSpike, false);
   assert.equal(normalOnly.spike.severity, "normal");
+
+  // Jendela 1 hari: memfilter ringkasan & topik ke 24 jam terakhir sambil mempertahankan baseline spike
+  const oneDay = analyzeIntelDocuments(docs, { days: 1, nowMs });
+  assert.equal(oneDay.days, 1);
+  assert.equal(oneDay.dailySeries.length, 1);
+  assert.equal(oneDay.totalAnalyzed, 3);
+  assert.equal(oneDay.breakdown.negative, 3);
+  assert.equal(oneDay.breakdown.positive, 0);
+  assert.equal(oneDay.spike.isSpike, true);
 });
 
 test("searchNewsItems queries news_items using Indonesian plainto_tsquery and sentiment filter", async () => {
