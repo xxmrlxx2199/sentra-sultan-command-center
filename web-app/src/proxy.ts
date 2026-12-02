@@ -21,14 +21,24 @@ function withRuntimeSecurityHeaders(
   return res;
 }
 
+const PUBLIC_ROUTES = new Set([
+  "/login",
+  "/privacy",
+  "/data-deletion",
+  "/terms",
+  "/manifest.webmanifest",
+]);
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const normalizedPath =
+    pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 
-  // Izinkan halaman login, endpoint auth, manifest PWA, serta asset statis publik
+  // Izinkan halaman publik (login, kebijakan privasi/penghapusan data untuk Meta App Review),
+  // endpoint auth, manifest PWA, serta asset statis publik
   if (
-    pathname === "/login" ||
-    pathname.startsWith("/api/auth/") ||
-    pathname === "/manifest.webmanifest"
+    PUBLIC_ROUTES.has(normalizedPath) ||
+    pathname.startsWith("/api/auth/")
   ) {
     return withRuntimeSecurityHeaders(request, NextResponse.next());
   }

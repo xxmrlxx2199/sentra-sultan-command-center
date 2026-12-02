@@ -42,6 +42,7 @@ import {
   buildPortalReportSummary,
   generatePortalExcelBytes,
 } from "../src/lib/portal-report-export.ts";
+import { proxy } from "../src/proxy.ts";
 
 test("auth session signing, verification, and RBAC authorization", async () => {
   const secret = "test-session-secret-minimum-32-chars!!";
@@ -655,4 +656,21 @@ test("Indonesian social slang and negation rules classify praise, complaints, an
   );
   assert.equal(mitigatedSlang.sentiment, "positif");
   assert.equal(mitigatedSlang.severity, "none");
+});
+
+test("proxy allows public compliance pages without login while guarding protected routes", async () => {
+  process.env.AUTH_SESSION_SECRET = "test-session-secret-minimum-32-chars!!";
+  process.env.COMMAND_CENTER_ADMIN_PASSWORD = "AdminPassword123";
+
+  for (const publicPath of ["/privacy", "/privacy/", "/data-deletion", "/terms"]) {
+    const req = new NextRequest(`https://sscc.pantaukantahtangsel.web.id${publicPath}`);
+    const res = await proxy(req);
+    assert.equal(res.headers.get("x-middleware-next"), "1", `Expected ${publicPath} to bypass auth`);
+    assert.equal(res.headers.get("location"), null);
+  }
+
+  const protectedReq = new NextRequest("https://sscc.pantaukantahtangsel.web.id/socmed");
+  const protectedRes = await proxy(protectedReq);
+  assert.equal(protectedRes.status, 307);
+  assert.match(protectedRes.headers.get("location") || "", /\/login\?next=%2Fsocmed$/);
 });
