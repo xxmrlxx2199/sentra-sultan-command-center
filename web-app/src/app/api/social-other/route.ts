@@ -5,9 +5,11 @@ import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-
 import {
   deleteSocialMentionByExternalId,
   extractMentionTargetHandle,
+  listSocialMentions,
   upsertSocialMentions,
   type SocialMentionInput,
 } from "@/lib/social-mentions-store";
+import { syncPublicSocialWebSearch } from "@/lib/social-web-search";
 import {
   addTrackedSocialPost,
   deleteTrackedSocialPost,
@@ -359,33 +361,99 @@ async function fetchThreadsPublicMentions(
   const mentions: ThreadsPublicMentionItem[] = [];
   const cleanOwn = ownUsername.replace(/^@/, "").toLowerCase();
 
-  const results = await Promise.allSettled(
-    THREADS_SEARCH_QUERIES.map(async (q) => {
-      const url = new URL("https://graph.threads.net/v1.0/keyword_search");
-      url.searchParams.set("q", q);
-      url.searchParams.set("search_type", "RECENT");
-      url.searchParams.set("fields", "id,text,username,permalink,timestamp");
-      url.searchParams.set("limit", "15");
+  const pushThreadMention = (
+    item: {
+      id?: string;
+      text?: string;
+      username?: string;
+      permalink?: string;
+      timestamp?: string;
+    },
+    matchedQuery: string,
+    requireRelevanceMatch: boolean
+  ) => {
+    if (!item?.id || !item?.text) return;
+    const author = (item.username || "").replace(/^@/, "").trim();
+    if (author && author.toLowerCase() === cleanOwn) {
+      ownMatchedCount++;
+      return;
+    }
+    if (seenIds.has(item.id)) return;
+    if (requireRelevanceMatch && !isRelevantThreadsMention(item.text)) return;
+    seenIds.add(item.id);
 
-      const res = await fetch(url.toString(), {
-        cache: "no-store",
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(7000),
-      });
-      const json = (await res.json().catch(() => null)) as {
-        data?: Array<{
-          id?: string;
-          text?: string;
-          username?: string;
-          permalink?: string;
-          timestamp?: string;
-        }>;
-        error?: { message?: string; code?: number };
-      } | null;
+    const lower = item.text.toLowerCase();
+    const cls = classifyArticleSentiment(item.text, "");
+    const sentiment: "Positif" | "Negatif" | "Netral" =
+      cls.sentiment === "positif"
+        ? "Positif"
+        : cls.sentiment === "negatif"
+          ? "Negatif"
+          : "Netral";
+    const isAlert =
+      sentiment === "Negatif" &&
+      (cls.severity === "tinggi" || ALERT_KEYWORDS.some((kw) => lower.includes(kw)));
 
-      return { q, ok: res.ok, status: res.status, json };
-    })
-  );
+    mentions.push({
+      id: item.id,
+      username: author ? `@${author}` : "@warga_threads",
+      text: item.text.trim(),
+      permalink: sanitizeExternalHttpUrl(item.permalink) || "https://www.threads.com/",
+      publishedAt: formatWibIso(item.timestamp || ""),
+      matchedQuery,
+      sentiment,
+      severity: cls.severity,
+      isAlert,
+      followUpNote: cls.followUpNote,
+    });
+  };
+
+  type ThreadsSearchRawResponse = {
+    data?: Array<{
+      id?: string;
+      text?: string;
+      username?: string;
+      permalink?: string;
+      timestamp?: string;
+    }>;
+    error?: { message?: string; code?: number };
+  };
+
+  const [results, tagMentionsSettled] = await Promise.all([
+    Promise.allSettled(
+      THREADS_SEARCH_QUERIES.map(async (q) => {
+        const url = new URL("https://graph.threads.net/v1.0/keyword_search");
+        url.searchParams.set("q", q);
+        url.searchParams.set("search_type", "RECENT");
+        url.searchParams.set("fields", "id,text,username,permalink,timestamp");
+        url.searchParams.set("limit", "15");
+
+        const res = await fetch(url.toString(), {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(7000),
+        });
+        const json = (await res.json().catch(() => null)) as ThreadsSearchRawResponse | null;
+        return { q, ok: res.ok, status: res.status, json };
+      })
+    ),
+    (async () => {
+      try {
+        const url = new URL("https://graph.threads.net/v1.0/me/mentions");
+        url.searchParams.set("fields", "id,text,username,permalink,timestamp");
+        url.searchParams.set("limit", "15");
+        const res = await fetch(url.toString(), {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(7000),
+        });
+        const json = (await res.json().catch(() => null)) as ThreadsSearchRawResponse | null;
+        return { ok: res.ok, json };
+      } catch {
+        return { ok: false, json: null };
+      }
+    })(),
+  ]);
 
   for (const r of results) {
     if (r.status !== "fulfilled") continue;
@@ -396,41 +464,19 @@ async function fetchThreadsPublicMentions(
     }
     anySuccess = true;
     for (const item of json?.data || []) {
-      if (!item?.id || !item?.text) continue;
-      const author = (item.username || "").replace(/^@/, "").trim();
-      if (author && author.toLowerCase() === cleanOwn) {
-        ownMatchedCount++;
-        continue;
-      }
-      if (seenIds.has(item.id)) continue;
-      if (!isRelevantThreadsMention(item.text)) continue;
-      seenIds.add(item.id);
-
-      const lower = item.text.toLowerCase();
-      const cls = classifyArticleSentiment(item.text, "");
-      const sentiment: "Positif" | "Negatif" | "Netral" =
-        cls.sentiment === "positif"
-          ? "Positif"
-          : cls.sentiment === "negatif"
-            ? "Negatif"
-            : "Netral";
-      const isAlert =
-        sentiment === "Negatif" &&
-        (cls.severity === "tinggi" || ALERT_KEYWORDS.some((kw) => lower.includes(kw)));
-
-      mentions.push({
-        id: item.id,
-        username: author ? `@${author}` : "@warga_threads",
-        text: item.text.trim(),
-        permalink: sanitizeExternalHttpUrl(item.permalink) || "https://www.threads.com/",
-        publishedAt: formatWibIso(item.timestamp || ""),
-        matchedQuery: q,
-        sentiment,
-        severity: cls.severity,
-        isAlert,
-        followUpNote: cls.followUpNote,
-      });
+      pushThreadMention(item, q, true);
     }
+  }
+
+  let mentionsTagNote = "";
+  if (tagMentionsSettled.ok) {
+    anySuccess = true;
+    for (const item of tagMentionsSettled.json?.data || []) {
+      pushThreadMention(item, `@${cleanOwn} (Tag)`, false);
+    }
+    mentionsTagNote = "Endpoint /me/mentions aktif.";
+  } else if (tagMentionsSettled.json?.error?.code === 10) {
+    mentionsTagNote = "Izin threads_manage_mentions juga belum dibuka Meta.";
   }
 
   mentions.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
@@ -445,26 +491,40 @@ async function fetchThreadsPublicMentions(
     payload = {
       publicMentions: mentions,
       keywordSearchStatus: "active",
-      keywordSearchNote: `${mentions.length} mention publik warga ditemukan di Threads.`,
+      keywordSearchNote: `${mentions.length} mention publik warga ditemukan di Threads resmi.`,
     };
   } else if (anySuccess && ownMatchedCount > 0) {
     payload = {
       publicMentions: [],
       keywordSearchStatus: "pending_review",
-      keywordSearchNote: `Izin threads_keyword_search aktif (${ownMatchedCount} utas akun sendiri cocok). Menunggu App Review Meta untuk membaca postingan publik warga lain.`,
+      keywordSearchNote: [
+        `Izin threads_keyword_search aktif (${ownMatchedCount} utas akun sendiri cocok). Menunggu App Review Meta untuk membaca postingan publik warga lain.`,
+        mentionsTagNote,
+      ]
+        .filter(Boolean)
+        .join(" "),
     };
   } else if (permissionDenied && !anySuccess) {
     payload = {
       publicMentions: [],
       keywordSearchStatus: "no_permission",
-      keywordSearchNote:
+      keywordSearchNote: [
         "Token Threads belum memiliki izin threads_keyword_search (Meta code 10).",
+        mentionsTagNote,
+      ]
+        .filter(Boolean)
+        .join(" "),
     };
   } else if (anySuccess) {
     payload = {
       publicMentions: [],
       keywordSearchStatus: "active",
-      keywordSearchNote: "Keyword search Threads aktif; belum ada mention publik baru.",
+      keywordSearchNote: [
+        "Keyword search Threads aktif; belum ada mention publik baru.",
+        mentionsTagNote,
+      ]
+        .filter(Boolean)
+        .join(" "),
     };
   } else {
     payload = {
@@ -526,7 +586,7 @@ async function fetchLiveThreadsState(
     };
 
     const postsRes = await fetch(
-      "https://graph.threads.net/v1.0/me/threads?fields=id,media_type,text,permalink,timestamp,thumbnail_url,media_url&limit=9",
+      "https://graph.threads.net/v1.0/me/threads?fields=id,media_type,text,permalink,timestamp,thumbnail_url,media_url&limit=15",
       {
         cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
@@ -563,43 +623,59 @@ async function fetchLiveThreadsState(
     const threadsComments: LiveChannelCommentItem[] = [];
     let followersCount: number | null = null;
 
-    // Fetch live Threads followers insights + per-post likes & replies in parallel (fail-safe)
-    const [userInsightsSettled, ...postDetailsSettled] = await Promise.allSettled([
-      fetch(
-        "https://graph.threads.net/v1.0/me/threads_insights?metric=followers_count",
-        {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(6000),
-        }
-      ).then(async (r) => (r.ok ? r.json() : null)),
-      ...posts.slice(0, 6).map(async (post) => {
-        const [insRes, repRes] = await Promise.allSettled([
-          fetch(
-            `https://graph.threads.net/v1.0/${encodeURIComponent(post.id)}/insights?metric=likes,replies`,
-            {
-              cache: "no-store",
-              headers: { Authorization: `Bearer ${token}` },
-              signal: AbortSignal.timeout(6000),
-            }
-          ).then(async (r) => (r.ok ? r.json() : null)),
-          fetch(
-            `https://graph.threads.net/v1.0/${encodeURIComponent(post.id)}/replies?fields=id,text,username,timestamp,permalink&limit=10`,
-            {
-              cache: "no-store",
-              headers: { Authorization: `Bearer ${token}` },
-              signal: AbortSignal.timeout(6000),
-            }
-          ).then(async (r) => (r.ok ? r.json() : null)),
-        ]);
+    // Fetch live Threads followers insights + per-post likes & replies across 15 latest posts in chunks of 5
+    const userInsightsPromise = fetch(
+      "https://graph.threads.net/v1.0/me/threads_insights?metric=followers_count",
+      {
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(6000),
+      }
+    )
+      .then(async (r) => (r.ok ? r.json() : null))
+      .catch(() => null);
 
-        return {
-          postId: post.id,
-          ins: insRes.status === "fulfilled" ? insRes.value : null,
-          rep: repRes.status === "fulfilled" ? repRes.value : null,
-        };
-      }),
-    ]);
+    type PostDetailValue = { postId: string; ins: unknown; rep: unknown };
+    const postDetailsSettled: PromiseSettledResult<PostDetailValue>[] = [];
+    const targetPosts = posts.slice(0, 15);
+    for (let i = 0; i < targetPosts.length; i += 5) {
+      const batch = targetPosts.slice(i, i + 5);
+      const batchSettled = await Promise.allSettled(
+        batch.map(async (post) => {
+          const [insRes, repRes] = await Promise.allSettled([
+            fetch(
+              `https://graph.threads.net/v1.0/${encodeURIComponent(post.id)}/insights?metric=likes,replies`,
+              {
+                cache: "no-store",
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(6000),
+              }
+            ).then(async (r) => (r.ok ? r.json() : null)),
+            fetch(
+              `https://graph.threads.net/v1.0/${encodeURIComponent(post.id)}/replies?fields=id,text,username,timestamp,permalink&limit=15`,
+              {
+                cache: "no-store",
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(6000),
+              }
+            ).then(async (r) => (r.ok ? r.json() : null)),
+          ]);
+
+          return {
+            postId: post.id,
+            ins: insRes.status === "fulfilled" ? insRes.value : null,
+            rep: repRes.status === "fulfilled" ? repRes.value : null,
+          };
+        })
+      );
+      postDetailsSettled.push(...batchSettled);
+    }
+
+    const userInsightsValue = await userInsightsPromise;
+    const userInsightsSettled: PromiseSettledResult<unknown> = {
+      status: "fulfilled",
+      value: userInsightsValue,
+    };
 
     if (userInsightsSettled.status === "fulfilled" && userInsightsSettled.value) {
       const uData = (
@@ -1115,6 +1191,7 @@ export async function GET(req: NextRequest) {
       Boolean(runtimeCfg?.fbPageToken),
       runtimeCfg?.fbProfileUrl
     ),
+    syncPublicSocialWebSearch({ force: forceRefresh }).catch(() => null),
   ]);
   if (threadsState.status === "connected" && threadsRefresh.note) {
     threadsState.tokenNotice = threadsRefresh.note;
@@ -1127,6 +1204,57 @@ export async function GET(req: NextRequest) {
     ...trackedPosts.map(trackedPostToMentionInput),
   ];
   await upsertSocialMentions(mentionInputs).catch(() => 0);
+
+  // Gabungkan mention Threads publik hasil Web Search API dari social_mentions
+  const storedThreadsMentions = await listSocialMentions({
+    platform: "threads",
+    itemKind: "mention",
+    limit: 25,
+  }).catch(() => []);
+  if (storedThreadsMentions.length > 0) {
+    const existingMentions = [...(threadsState.publicMentions || [])];
+    const seenUrls = new Set(existingMentions.map((m) => m.permalink));
+    const seenIds = new Set(existingMentions.map((m) => m.id));
+    let addedFromIndex = 0;
+
+    for (const stored of storedThreadsMentions) {
+      if (seenIds.has(stored.externalId) || seenUrls.has(stored.url)) continue;
+      seenIds.add(stored.externalId);
+      seenUrls.add(stored.url);
+      addedFromIndex += 1;
+      existingMentions.push({
+        id: stored.id,
+        username: stored.authorHandle || stored.authorName || "@warga_threads",
+        text: stored.text,
+        permalink: sanitizeExternalHttpUrl(stored.url) || "https://www.threads.com/",
+        publishedAt: stored.publishedAt,
+        matchedQuery: stored.externalId.startsWith("websearch:")
+          ? "Indeks Web (Search API)"
+          : "Mention Threads",
+        sentiment:
+          stored.sentiment === "positif"
+            ? "Positif"
+            : stored.sentiment === "negatif"
+              ? "Negatif"
+              : "Netral",
+        severity: stored.severity,
+        isAlert: stored.isAlert,
+        followUpNote: stored.aiReason,
+      });
+    }
+
+    if (addedFromIndex > 0) {
+      existingMentions.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+      threadsState.publicMentions = existingMentions;
+      threadsState.keywordSearchStatus = "active";
+      threadsState.keywordSearchNote = [
+        threadsState.keywordSearchNote,
+        `${addedFromIndex} utas publik ditemukan melalui Indeks Web Search API.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
+  }
 
   const payload: OtherChannelsResponsePayload = {
     success: true,

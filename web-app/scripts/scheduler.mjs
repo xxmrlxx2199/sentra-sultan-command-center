@@ -51,7 +51,7 @@ async function runTick() {
     }
     const s = data?.state?.lastSummary || {};
     console.log(
-      `[scheduler] Selesai: crawl=${s.crawl?.ok ?? "skip"}, yt=${s.youtube?.ok ?? "skip"}, ig=${s.instagram?.ok ?? "skip"}, other=${s.socialOther?.ok ?? "skip"}, ai=${s.ai?.ran ? s.ai?.summary : s.ai?.skippedReason ?? "skip"}, mentions=${totalMentions}`
+      `[scheduler] Selesai: crawl=${s.crawl?.ok ?? "skip"}, yt=${s.youtube?.ok ?? "skip"}, ig=${s.instagram?.ok ?? "skip"}, other=${s.socialOther?.ok ?? "skip"}, search=${s.socialSearch?.ran ? s.socialSearch?.summary : s.socialSearch?.skippedReason ?? "skip"}, ai=${s.ai?.ran ? s.ai?.summary : s.ai?.skippedReason ?? "skip"}, mentions=${totalMentions}`
     );
   } catch (err) {
     console.error(

@@ -4,6 +4,7 @@ import { getKvJson, hasDatabaseConfig, setKvJson } from "@/lib/db";
 import { getAiQueueStatus, processAiSentimentQueue } from "@/lib/gemini-sentiment";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { getSocialMentionsStats } from "@/lib/social-mentions-store";
+import { syncPublicSocialWebSearch } from "@/lib/social-web-search";
 
 const SCHEDULER_STATE_KEY = "scheduler_state";
 const CRAWL_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 jam
@@ -221,11 +222,23 @@ export async function POST(req: NextRequest) {
         internalHeaders,
         25_000
       );
+      const searchStart = Date.now();
+      const searchRes = await syncPublicSocialWebSearch({ force });
+      summary.socialSearch = {
+        ran: searchRes.ran,
+        skippedReason: searchRes.skippedReason,
+        ok: searchRes.ok,
+        durationMs: Date.now() - searchStart,
+        summary:
+          searchRes.error ||
+          `${searchRes.savedCount} tersimpan (${searchRes.threadsCount} Threads)`,
+      };
     } else {
       const skipped: SchedulerTaskResult = { ran: false, skippedReason: "cooldown" };
       summary.youtube = skipped;
       summary.instagram = skipped;
       summary.socialOther = skipped;
+      summary.socialSearch = skipped;
     }
 
     if (aiDue) {
@@ -246,7 +259,10 @@ export async function POST(req: NextRequest) {
     }
 
     const socialSucceeded = Boolean(
-      summary.youtube.ok || summary.instagram.ok || summary.socialOther.ok
+      summary.youtube.ok ||
+        summary.instagram.ok ||
+        summary.socialOther.ok ||
+        summary.socialSearch?.ok
     );
     const nextState: SchedulerState = {
       lastRunAt: nowIso,
