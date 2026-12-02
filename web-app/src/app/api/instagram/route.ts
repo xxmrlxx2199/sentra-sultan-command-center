@@ -31,7 +31,7 @@ import { formatWibDateTime as formatWibIso } from "@/lib/wib-time";
 const FB_GRAPH_BASE = "https://graph.facebook.com/v21.0";
 const IG_GRAPH_BASE = "https://graph.instagram.com/v21.0";
 const DEFAULT_IG_ID = "17841401972636003";
-const IG_CACHE_TTL_MS = 60 * 1000;
+const IG_CACHE_TTL_MS = 3 * 60 * 1000;
 
 export type {
   InstagramCommentItem,

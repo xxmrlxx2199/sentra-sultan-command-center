@@ -15,7 +15,7 @@ import { formatWibDateTime as formatWibIso } from "@/lib/wib-time";
 
 const CHANNEL_ID = "UCMGM-L4ajPea9A8q6uw6bCw"; // Kantah Tangerang Selatan
 const UPLOADS_PLAYLIST_ID = "UUMGM-L4ajPea9A8q6uw6bCw";
-const YOUTUBE_CACHE_TTL_MS = 60 * 1000;
+const YOUTUBE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const ALERT_KEYWORDS = [
   "lama", "lambat", "mandek", "susah", "kecewa", "calo", "pungli",
@@ -61,7 +61,7 @@ async function fetchJson(url: string) {
   return res.json();
 }
 
-const PUBLIC_SEARCH_TTL_MS = 15 * 60 * 1000;
+const PUBLIC_SEARCH_TTL_MS = 60 * 60 * 1000;
 let cachedPublicIds: string[] = [];
 let cachedPublicAt = 0;
 

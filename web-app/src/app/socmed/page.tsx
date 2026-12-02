@@ -31,6 +31,7 @@ import SocialWebSearchCard from "@/components/social/SocialWebSearchCard";
 import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
+import { resolveAdaptiveSocmedSyncPolicy } from "@/lib/socmed-sync-policy";
 import { formatWibLongDate } from "@/lib/wib-time";
 import type { LiveChannelState } from "@/app/api/social-other/route";
 import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
@@ -282,17 +283,39 @@ export default function SocmedPage() {
     };
   }, [fetchInstagram, fetchYouTube, fetchOtherChannels]);
 
+  const syncPolicy = useMemo(
+    () =>
+      resolveAdaptiveSocmedSyncPolicy({
+        youtubeActive: Boolean(ytChannel),
+        instagramActive: Boolean(igDiagnostics?.tokenConfigured),
+        threadsActive: otherThreads?.status === "connected",
+        facebookActive: otherFb?.status === "connected",
+      }),
+    [
+      ytChannel,
+      igDiagnostics?.tokenConfigured,
+      otherThreads?.status,
+      otherFb?.status,
+    ]
+  );
+
   useEffect(() => {
     if (!autoLiveSync) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        void fetchInstagram(true);
-        void fetchYouTube(true);
-        void fetchOtherChannels();
+        void fetchInstagram(false);
+        void fetchYouTube(false);
+        void fetchOtherChannels(false);
       }
-    }, 60_000);
+    }, syncPolicy.intervalMs);
     return () => window.clearInterval(timer);
-  }, [autoLiveSync, fetchInstagram, fetchYouTube, fetchOtherChannels]);
+  }, [
+    autoLiveSync,
+    syncPolicy.intervalMs,
+    fetchInstagram,
+    fetchYouTube,
+    fetchOtherChannels,
+  ]);
 
   const isRefreshing = ytLoading || igLoading || otherLoading;
   const threadsComments = useMemo(() => otherThreads?.comments || [], [otherThreads?.comments]);
@@ -397,16 +420,17 @@ export default function SocmedPage() {
             <CommandCenterTabSwitch activeTab="socmed" />
             <button
               type="button"
+              aria-pressed={autoLiveSync}
               onClick={() => setAutoLiveSync((v) => !v)}
-              className={`inline-flex items-center gap-1.5 font-mono px-3 py-1.5 rounded-full border transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 font-mono px-3 py-1.5 rounded-full border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                 autoLiveSync
                   ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
                   : "bg-white/5 border-white/15 text-[#b8b8c0]"
               }`}
-              title="Cek notifikasi baru secara otomatis setiap 60 detik"
+              title={syncPolicy.tooltip}
             >
-              <Radio className={`w-3.5 h-3.5 ${autoLiveSync ? "animate-pulse" : ""}`} />
-              <span>{autoLiveSync ? "Auto-Sync 60d" : "Auto-Sync Jeda"}</span>
+              <Radio className={`w-3.5 h-3.5 ${autoLiveSync ? "animate-pulse" : ""}`} aria-hidden="true" />
+              <span>{autoLiveSync ? `Auto-Sync ${syncPolicy.shortLabel}` : "Auto-Sync Jeda"}</span>
             </button>
             <button
               type="button"

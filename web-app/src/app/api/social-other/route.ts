@@ -1040,7 +1040,7 @@ async function fetchLiveFacebookState(
   }
 }
 
-const OTHER_CHANNELS_CACHE_TTL_MS = 60 * 1000;
+const OTHER_CHANNELS_CACHE_TTL_MS = 3 * 60 * 1000;
 
 interface OtherChannelsResponsePayload {
   success: true;
