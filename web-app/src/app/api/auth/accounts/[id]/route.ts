@@ -53,6 +53,7 @@ export async function PATCH(
       ...(body.nama !== undefined || body.name !== undefined
         ? { name: body.nama ?? body.name }
         : {}),
+      ...(body.username !== undefined ? { username: body.username } : {}),
       ...(body.email !== undefined ? { email: body.email } : {}),
       ...(body.noHp !== undefined || body.no_hp !== undefined || body.phone !== undefined
         ? { phone: body.noHp ?? body.no_hp ?? body.phone }

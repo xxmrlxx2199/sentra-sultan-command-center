@@ -6,9 +6,9 @@ import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ArrowLeft,
+  AtSign,
   CheckCircle2,
   KeyRound,
-  Mail,
   Phone,
   RefreshCw,
   Search,
@@ -110,7 +110,8 @@ export default function AkunManagementPage() {
     return accounts.filter(
       (acc) =>
         acc.name.toLowerCase().includes(q) ||
-        acc.email.toLowerCase().includes(q) ||
+        (acc.username || "").toLowerCase().includes(q) ||
+        (acc.email || "").toLowerCase().includes(q) ||
         acc.phone.toLowerCase().includes(q) ||
         acc.role.toLowerCase().includes(q)
     );
@@ -399,7 +400,7 @@ export default function AkunManagementPage() {
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Cari nama, email, HP..."
+                        placeholder="Cari nama, username, HP..."
                         className="w-full rounded-full bg-[#222124] border border-white/15 pl-8 pr-3 py-1.5 text-xs text-[#f0f2f0] placeholder:text-[#8b8f8c] focus:outline-none focus:border-white/45"
                       />
                     </div>
@@ -459,9 +460,9 @@ export default function AkunManagementPage() {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#a4a8a5]">
-                              <span className="inline-flex items-center gap-1.5">
-                                <Mail className="w-3.5 h-3.5 text-[#8b8f8c]" />
-                                {acc.email}
+                              <span className="inline-flex items-center gap-1.5 font-mono">
+                                <AtSign className="w-3.5 h-3.5 text-[#8b8f8c]" />
+                                {acc.username || acc.email}
                               </span>
                               <span className="inline-flex items-center gap-1.5 font-mono">
                                 <Phone className="w-3.5 h-3.5 text-[#8b8f8c]" />

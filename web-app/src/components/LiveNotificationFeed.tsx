@@ -22,17 +22,24 @@ import type {
 } from "@/app/api/instagram/route";
 import type { LiveChannelState } from "@/app/api/social-other/route";
 import type { YouTubeCommentItem, YouTubeVideoItem } from "@/app/api/youtube/route";
-import type { SocialActivityEvent } from "@/lib/social-storage";
+import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 
 type NotifViewMode = "comments" | "alert" | "posts" | "activity";
-type NotifPlatformFilter = "all" | "instagram" | "facebook" | "threads" | "youtube";
+export type NotifPlatformFilter =
+  | "all"
+  | "instagram"
+  | "facebook"
+  | "threads"
+  | "youtube"
+  | "tiktok"
+  | "twitter";
 
 interface UnifiedFeedItem {
   id: string;
   viewGroup: "comment" | "post" | "activity";
   activityKind?: "like" | "follow";
-  platform: "instagram" | "facebook" | "threads" | "youtube";
+  platform: Exclude<NotifPlatformFilter, "all">;
   actor: string;
   primaryText: string;
   contextText: string;
@@ -46,12 +53,15 @@ interface UnifiedFeedItem {
 }
 
 interface LiveNotificationFeedProps {
+  platformFilter: NotifPlatformFilter;
+  onResetPlatformFilter?: () => void;
   igProfile: InstagramProfileData | null;
   igPosts: InstagramPostItem[];
   igComments: InstagramCommentItem[];
   igEvents: SocialActivityEvent[];
   facebook: LiveChannelState | null;
   threads: LiveChannelState | null;
+  trackedPosts?: TrackedSocialPost[];
   ytChannel: {
     id: string;
     title: string;
@@ -64,7 +74,7 @@ interface LiveNotificationFeedProps {
 }
 
 const PLATFORM_STYLE: Record<
-  "instagram" | "facebook" | "threads" | "youtube",
+  Exclude<NotifPlatformFilter, "all">,
   { label: string; pillClass: string; Icon: React.ComponentType<{ className?: string }> }
 > = {
   instagram: {
@@ -87,22 +97,34 @@ const PLATFORM_STYLE: Record<
     pillClass: "bg-rose-500/15 text-rose-300 border-rose-400/35",
     Icon: Video,
   },
+  tiktok: {
+    label: "TikTok",
+    pillClass: "bg-cyan-500/15 text-cyan-300 border-cyan-400/35",
+    Icon: Video,
+  },
+  twitter: {
+    label: "X / Twitter",
+    pillClass: "bg-white/10 text-[#e2e2ea] border-white/25",
+    Icon: Globe,
+  },
 };
 
 export default function LiveNotificationFeed({
+  platformFilter,
+  onResetPlatformFilter,
   igProfile,
   igPosts,
   igComments,
   igEvents,
   facebook,
   threads,
+  trackedPosts = [],
   ytChannel,
   ytVideos,
   ytComments,
   ytEvents,
 }: LiveNotificationFeedProps) {
   const [viewMode, setViewMode] = useState<NotifViewMode>("comments");
-  const [platformFilter, setPlatformFilter] = useState<NotifPlatformFilter>("all");
 
   const items = useMemo<UnifiedFeedItem[]>(() => {
     const out: UnifiedFeedItem[] = [];
@@ -244,6 +266,22 @@ export default function LiveNotificationFeed({
       });
     }
 
+    for (const tp of trackedPosts.filter((p) => p.platform === "tiktok" || p.platform === "twitter")) {
+      out.push({
+        id: `tracked:${tp.id}`,
+        viewGroup: "post",
+        platform: tp.platform,
+        actor: tp.authorHandle || tp.authorName,
+        primaryText: (tp.title || tp.caption || "Pantauan konten").slice(0, 180),
+        contextText: `${tp.views.toLocaleString("id-ID")} tayangan • ${tp.likes.toLocaleString("id-ID")} suka • ${tp.comments.toLocaleString("id-ID")} komentar`,
+        targetUrl: sanitizeExternalHttpUrl(tp.url) || "#",
+        timestampWib: tp.publishedAt,
+        isAlert: tp.isAlert,
+        likeBadgeCount: tp.likes,
+        commentBadgeCount: tp.comments,
+      });
+    }
+
     // 3. Log Aktivitas Pertumbuhan (Like & Pengikut Baru — terpisah agar tidak memenuhi layar utama)
     const allDeltaEvents = [
       ...igEvents,
@@ -342,7 +380,7 @@ export default function LiveNotificationFeed({
       }
       return b.timestampWib.localeCompare(a.timestampWib);
     });
-  }, [igProfile, igPosts, igComments, igEvents, facebook, threads, ytChannel, ytVideos, ytComments, ytEvents]);
+  }, [igProfile, igPosts, igComments, igEvents, facebook, threads, trackedPosts, ytChannel, ytVideos, ytComments, ytEvents]);
 
   const counts = useMemo(() => {
     const platScoped =
@@ -383,31 +421,23 @@ export default function LiveNotificationFeed({
           </div>
         </div>
 
-        {/* Platform Filter */}
-        <div className="flex items-center flex-wrap gap-1.5">
-          {(
-            [
-              { id: "all", label: "Semua Kanal" },
-              { id: "instagram", label: "Instagram" },
-              { id: "facebook", label: "Facebook" },
-              { id: "threads", label: "Threads" },
-              { id: "youtube", label: "YouTube" },
-            ] as Array<{ id: NotifPlatformFilter; label: string }>
-          ).map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPlatformFilter(p.id)}
-              className={`px-3 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
-                platformFilter === p.id
-                  ? "bg-white/18 text-white border-white/40 font-semibold"
-                  : "bg-white/5 hover:bg-white/10 text-[#b8b8c0] border-white/10"
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        {/* Active Card Filter Indicator (from clicking 6 channel cards above) */}
+        {platformFilter !== "all" && (
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono text-[#d4d4dc] px-2.5 py-1 rounded-full bg-white/8 border border-white/15">
+              Filter: {PLATFORM_STYLE[platformFilter].label}
+            </span>
+            {onResetPlatformFilter && (
+              <button
+                type="button"
+                onClick={onResetPlatformFilter}
+                className="px-3 py-1 rounded-full text-[11px] font-mono bg-white/5 hover:bg-white/12 text-[#d4d4dc] hover:text-white border border-white/12 transition-colors cursor-pointer"
+              >
+                Tampilkan Semua
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* View Mode Tabs */}

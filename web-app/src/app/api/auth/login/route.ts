@@ -9,8 +9,19 @@ import {
   UserRole,
   verifySameOrigin,
 } from "@/lib/auth";
-import { authenticateStoredAccount } from "@/lib/accounts-store";
+import {
+  authenticateStoredAccount,
+  storedAccountIdentifierExists,
+} from "@/lib/accounts-store";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+
+const BUILTIN_ROLE_USERNAMES: Record<string, UserRole> = {
+  admin: "admin",
+  administrator: "admin",
+  operator: "operator",
+  pimpinan: "viewer",
+  viewer: "viewer",
+};
 
 export async function POST(req: NextRequest) {
   if (!verifySameOrigin(req)) {
@@ -46,10 +57,17 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => null)) as {
       password?: unknown;
+      username?: unknown;
       email?: unknown;
     } | null;
     const password = typeof body?.password === "string" ? body.password : "";
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const rawIdentifier =
+      typeof body?.username === "string"
+        ? body.username
+        : typeof body?.email === "string"
+        ? body.email
+        : "";
+    const identifier = rawIdentifier.replace(/\s+/g, " ").trim().toLowerCase().replace(/^@+/, "");
 
     if (!password || password.length > 256) {
       return NextResponse.json(
@@ -63,28 +81,39 @@ export async function POST(req: NextRequest) {
       | { name: string; email: string; uid?: string; sv?: string }
       | undefined;
 
-    if (email) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
+    if (identifier) {
+      const validFormat = identifier.includes("@")
+        ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(identifier) && identifier.length <= 120
+        : /^[a-z0-9._\s-]{2,80}$/.test(identifier);
+      if (!validFormat) {
         return NextResponse.json(
-          { success: false, error: "Format alamat email tidak valid." },
+          { success: false, error: "Format username tidak valid." },
           { status: 400 }
         );
       }
       if (clientIp === "direct-client") {
-        const accountRl = await checkRateLimitAsync("auth-login-email", email, 10, 15 * 60 * 1000);
+        const accountRl = await checkRateLimitAsync("auth-login-user", identifier, 10, 15 * 60 * 1000);
         if (!accountRl.allowed) {
           return rateLimitResponse(accountRl.retryAfterSeconds);
         }
       }
-      const authResult = await authenticateStoredAccount({ email, password });
+      const authResult = await authenticateStoredAccount({ username: identifier, password });
       if (authResult) {
         role = authResult.account.role;
         profile = {
           name: authResult.account.name,
-          email: authResult.account.email,
+          email: authResult.account.email || authResult.account.username,
           uid: authResult.account.id,
           ...(authResult.sessionVersion ? { sv: authResult.sessionVersion } : {}),
         };
+      } else {
+        const expectedRole = BUILTIN_ROLE_USERNAMES[identifier];
+        if (expectedRole && !(await storedAccountIdentifierExists(identifier))) {
+          const matchedRole = await authenticateWithPassword(password);
+          if (matchedRole === expectedRole) {
+            role = matchedRole;
+          }
+        }
       }
     } else {
       role = await authenticateWithPassword(password);
@@ -94,8 +123,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: email
-            ? "Email atau kata sandi akun salah."
+          error: identifier
+            ? "Username atau kata sandi salah."
             : "Kata sandi akses salah.",
         },
         { status: 401 }

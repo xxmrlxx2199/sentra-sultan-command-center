@@ -2,9 +2,9 @@
 
 import React from "react";
 import Link from "next/link";
-import { Globe, LayoutGrid, Share2, Star } from "lucide-react";
+import { Activity, Globe, LayoutGrid, Share2 } from "lucide-react";
 
-export type CommandCenterTabKey = "portal" | "socmed" | "review";
+export type CommandCenterTabKey = "portal" | "socmed" | "analytic";
 
 interface CommandCenterTabSwitchProps {
   activeTab: CommandCenterTabKey;
@@ -18,7 +18,7 @@ const TABS: Array<{
 }> = [
   { key: "portal", label: "Portal Web", href: "/portal", Icon: Globe },
   { key: "socmed", label: "Socmed", href: "/socmed", Icon: Share2 },
-  { key: "review", label: "Review", href: "/google-review", Icon: Star },
+  { key: "analytic", label: "Analytic", href: "/analytic", Icon: Activity },
 ];
 
 export default function CommandCenterTabSwitch({

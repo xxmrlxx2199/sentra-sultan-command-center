@@ -32,7 +32,8 @@ const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
+  username TEXT,
+  email TEXT UNIQUE,
   phone TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'viewer')),
   password_hash TEXT NOT NULL,
@@ -41,6 +42,12 @@ CREATE TABLE IF NOT EXISTS accounts (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS username TEXT;
+ALTER TABLE accounts ALTER COLUMN email DROP NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_username_lower
+  ON accounts (LOWER(username))
+  WHERE username IS NOT NULL AND username <> '';
 
 CREATE TABLE IF NOT EXISTS news_items (
   id TEXT PRIMARY KEY,

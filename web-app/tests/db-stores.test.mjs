@@ -12,6 +12,7 @@ import {
   listPublicAccounts,
   normalizeEmail,
   normalizePhone,
+  normalizeUsername,
   updateAccountById,
   verifyPasswordScrypt,
 } from "../src/lib/accounts-store.ts";
@@ -74,9 +75,15 @@ function createFakePgPool() {
       return { rows: [{ cnt: String(accounts.size) }], rowCount: 1 };
     }
     if (text.startsWith("INSERT INTO accounts")) {
-      const [id, name, email, phone, role, password_hash, session_version, created_by] = params;
+      const [id, name, username, email, phone, role, password_hash, session_version, created_by] = params;
       for (const acc of accounts.values()) {
-        if (acc.email === email) {
+        if (username && acc.username && acc.username.toLowerCase() === username.toLowerCase()) {
+          const err = new Error("duplicate username");
+          err.code = "23505";
+          err.constraint = "idx_accounts_username_lower";
+          throw err;
+        }
+        if (email && acc.email === email) {
           const err = new Error("duplicate email");
           err.code = "23505";
           throw err;
@@ -86,6 +93,7 @@ function createFakePgPool() {
       const row = {
         id,
         name,
+        username,
         email,
         phone,
         role,
@@ -102,20 +110,36 @@ function createFakePgPool() {
       const row = accounts.get(params[0]);
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
     }
-    if (text.startsWith("SELECT") && text.includes("FROM accounts") && text.includes("WHERE email = $1")) {
-      const found = Array.from(accounts.values()).find((a) => a.email === params[0]);
-      return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
+    if (
+      text.startsWith("SELECT") &&
+      text.includes("FROM accounts") &&
+      (text.includes("WHERE LOWER(username) = $1") || text.includes("WHERE email = $1"))
+    ) {
+      const key = String(params[0]).replace(/\s+/g, " ").trim().toLowerCase();
+      const matched = Array.from(accounts.values()).filter(
+        (a) =>
+          (a.username && a.username.toLowerCase() === key) ||
+          (a.email && a.email.toLowerCase() === key) ||
+          (a.name && a.name.replace(/\s+/g, " ").trim().toLowerCase() === key)
+      );
+      return { rows: matched, rowCount: matched.length };
     }
     if (text.startsWith("SELECT") && text.includes("FROM accounts") && text.includes("ORDER BY created_at DESC")) {
       const rows = Array.from(accounts.values()).sort((a, b) => b.created_at - a.created_at);
       return { rows, rowCount: rows.length };
     }
     if (text.startsWith("UPDATE accounts")) {
-      const [id, name, email, phone, role, password_hash, session_version] = params;
+      const [id, name, username, email, phone, role, password_hash, session_version] = params;
       const cur = accounts.get(id);
       if (!cur) return { rows: [], rowCount: 0 };
       for (const acc of accounts.values()) {
-        if (acc.id !== id && acc.email === email) {
+        if (acc.id !== id && username && acc.username && acc.username.toLowerCase() === username.toLowerCase()) {
+          const err = new Error("duplicate username");
+          err.code = "23505";
+          err.constraint = "idx_accounts_username_lower";
+          throw err;
+        }
+        if (acc.id !== id && email && acc.email === email) {
           const err = new Error("duplicate email");
           err.code = "23505";
           throw err;
@@ -124,6 +148,7 @@ function createFakePgPool() {
       const updated = {
         ...cur,
         name,
+        username,
         email,
         phone,
         role,
@@ -292,6 +317,12 @@ test("accounts-store PostgreSQL CRUD, scrypt, and sessionVersion rotation", asyn
     password: "PasswordAman123",
   });
   assert.ok(auth1);
+  const authByLegacyName = await authenticateStoredAccount({
+    username: "  Budi   Santoso ",
+    password: "PasswordAman123",
+  });
+  assert.ok(authByLegacyName);
+  assert.equal(authByLegacyName.account.id, created.id);
   const oldSv = auth1.sessionVersion;
 
   const updated = await updateAccountById(created.id, { role: "admin" });
@@ -302,6 +333,25 @@ test("accounts-store PostgreSQL CRUD, scrypt, and sessionVersion rotation", asyn
   const list = await listPublicAccounts();
   assert.equal(list.length, 1);
   assert.equal("passwordHash" in list[0], false);
+
+  assert.equal(normalizeUsername("  @Budi.Humas "), "budi.humas");
+  const userOnly = await createAccount({
+    name: "Sari Humas",
+    username: "@Sari_Humas",
+    phone: "081299988877",
+    password: "PasswordAman123",
+    role: "operator",
+    createdBy: "admin",
+  });
+  assert.equal(userOnly.username, "sari_humas");
+  assert.equal(userOnly.email, "");
+  const authByUsername = await authenticateStoredAccount({
+    username: "sari_humas",
+    password: "PasswordAman123",
+  });
+  assert.ok(authByUsername);
+  assert.equal(authByUsername.account.username, "sari_humas");
+  assert.equal(await deleteAccountById(userOnly.id), true);
 
   assert.equal(await deleteAccountById(created.id), true);
   assert.equal(await deleteAccountById(created.id), false);

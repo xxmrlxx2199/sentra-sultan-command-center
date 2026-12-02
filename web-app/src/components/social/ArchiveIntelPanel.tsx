@@ -9,8 +9,10 @@ import {
   Database,
   RefreshCw,
   Search,
+  Share2,
   Sparkles,
   TrendingUp,
+  Users,
 } from "lucide-react";
 import type { ArchiveSearchItem } from "@/app/api/mentions/route";
 import type { CommandCenterIntelResult } from "@/lib/intel-analytics";
@@ -60,6 +62,39 @@ interface ArchiveQueryParams {
 type IntelWindowDays = 1 | 14 | 30;
 const INTEL_WINDOW_OPTIONS: IntelWindowDays[] = [1, 14, 30];
 
+type IntelSubTab = "radar" | "actors" | "network" | "archive";
+const INTEL_SUB_TABS: Array<{
+  id: IntelSubTab;
+  label: string;
+  hint: string;
+  icon: "radar" | "actors" | "network" | "archive";
+}> = [
+  {
+    id: "radar",
+    label: "Tren & Isu Ramai",
+    hint: "Pantau topik paling ramai, tren harian, dan peringatan lonjakan isu.",
+    icon: "radar",
+  },
+  {
+    id: "actors",
+    label: "Aktor & Akun Aktif",
+    hint: "Lihat portal berita, akun paling vokal, dan deteksi pola posting tidak wajar.",
+    icon: "actors",
+  },
+  {
+    id: "network",
+    label: "Peta Jejaring (SNA)",
+    hint: "Visualisasi hubungan antar-akun, media, dan topik yang saling terhubung.",
+    icon: "network",
+  },
+  {
+    id: "archive",
+    label: "Cari Arsip",
+    hint: "Telusuri bukti berita dan komentar warga tersimpan secara lengkap.",
+    icon: "archive",
+  },
+];
+
 async function requestIntelPayload(selectedDays: IntelWindowDays): Promise<IntelApiPayload> {
   const res = await fetch(`/api/intel?days=${selectedDays}`, { cache: "no-store" });
   const data = (await res.json().catch(() => null)) as IntelApiPayload | null;
@@ -99,6 +134,7 @@ export default function ArchiveIntelPanel() {
   const kindSelectId = useId();
   const sentimentSelectId = useId();
 
+  const [subTab, setSubTab] = useState<IntelSubTab>("radar");
   const [days, setDays] = useState<IntelWindowDays>(14);
   const [intelLoading, setIntelLoading] = useState(true);
   const [intelError, setIntelError] = useState("");
@@ -199,6 +235,7 @@ export default function ArchiveIntelPanel() {
   }
 
   function handleQuickKeyword(term: string, targetScope: "all" | "social" | "news" = scope) {
+    setSubTab("archive");
     setQueryText(term);
     if (targetScope !== scope) setScope(targetScope);
     if (targetScope === "news") {
@@ -238,62 +275,109 @@ export default function ArchiveIntelPanel() {
     ...(intel?.topKeywords.map((k) => k.count) || [1])
   );
 
+  const activeSubTabMeta = INTEL_SUB_TABS.find((t) => t.id === subTab) || INTEL_SUB_TABS[0];
+
   return (
     <div className="space-y-6">
-      {/* SPIKE ALERT BANNER & KPI SUMMARY */}
-      <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-4 h-4 text-[#f4ce15]" aria-hidden="true" />
-            <h2 className="text-sm font-medium tracking-tight text-[#f4f4f6]">
-              Radar Topik Lokal, Tren Harian &amp; Deteksi Lonjakan Isu
-            </h2>
+      {/* SUB-TAB NAVIGATION & SHARED PERIOD CONTROLS */}
+      <div className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Sub-halaman analitik"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {INTEL_SUB_TABS.map((tab) => {
+              const active = subTab === tab.id;
+              const Icon =
+                tab.icon === "radar"
+                  ? Sparkles
+                  : tab.icon === "actors"
+                  ? Users
+                  : tab.icon === "network"
+                  ? Share2
+                  : Database;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSubTab(tab.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs sm:text-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                    active
+                      ? "bg-[#f4f4f6] text-[#222124] font-semibold"
+                      : "bg-white/5 border border-white/15 text-[#d4d4de] hover:text-white hover:bg-white/12"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex items-center flex-wrap gap-2">
-            <div
-              role="group"
-              aria-label="Jendela waktu analisis"
-              className="inline-flex items-center rounded-full border border-white/15 bg-white/5 p-0.5"
-            >
-              {INTEL_WINDOW_OPTIONS.map((opt) => {
-                const active = days === opt;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      if (opt !== days) {
-                        setIntelLoading(true);
-                        setDays(opt);
-                      }
-                    }}
-                    className={`px-3 py-1 rounded-full text-xs font-mono transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                      active
-                        ? "bg-[#f4f4f6] text-[#222124] font-semibold"
-                        : "text-[#d4d4de] hover:text-white hover:bg-white/10"
-                    }`}
-                  >
-                    {opt} Hari
-                  </button>
-                );
-              })}
+          {subTab !== "archive" && (
+            <div className="flex items-center flex-wrap gap-2">
+              <div
+                role="group"
+                aria-label="Jendela waktu analisis"
+                className="inline-flex items-center rounded-full border border-white/15 bg-white/5 p-0.5"
+              >
+                {INTEL_WINDOW_OPTIONS.map((opt) => {
+                  const active = days === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (opt !== days) {
+                          setIntelLoading(true);
+                          setDays(opt);
+                        }
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-mono transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                        active
+                          ? "bg-[#f4f4f6] text-[#222124] font-semibold"
+                          : "text-[#d4d4de] hover:text-white hover:bg-white/10"
+                      }`}
+                    >
+                      {opt} Hari
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadIntel(days)}
+                disabled={intelLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border border-white/15 bg-white/5 hover:bg-white/12 text-white cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${intelLoading ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>Hitung Ulang</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void loadIntel(days)}
-              disabled={intelLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border border-white/15 bg-white/5 hover:bg-white/12 text-white cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${intelLoading ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              <span>Hitung Ulang</span>
-            </button>
-          </div>
+          )}
         </div>
+
+        <p className="text-xs text-[#b8b8c0]">{activeSubTabMeta.hint}</p>
+      </div>
+
+      {/* TAB 1: SPIKE ALERT BANNER & KPI SUMMARY */}
+      {subTab === "radar" && (
+        <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+            <div className="flex items-center gap-2.5">
+              <Sparkles className="w-4 h-4 text-[#f4ce15]" aria-hidden="true" />
+              <h2 className="text-sm font-medium tracking-tight text-[#f4f4f6]">
+                Radar Topik Lokal, Tren Harian &amp; Deteksi Lonjakan Isu
+              </h2>
+            </div>
+          </div>
 
         {intelError && (
           <div
@@ -513,29 +597,69 @@ export default function ArchiveIntelPanel() {
           </>
         )}
       </section>
-
-      {intel && (
-        <IntelContributorsSection
-          days={intel.days}
-          topPortals={intel.contributors?.topPortals || []}
-          topVoices={intel.contributors?.topVoices || []}
-          topTargets={intel.contributors?.topTargets || []}
-          duplicateClusters={intel.anomalies?.duplicateClusters || []}
-          frequencySpikes={intel.anomalies?.frequencySpikes || []}
-          onInspectQuery={(term, targetScope) => handleQuickKeyword(term, targetScope)}
-        />
       )}
 
-      {intel?.network && (
-        <IntelNetworkGraph
-          days={intel.days}
-          socialGraph={intel.network.social}
-          ecosystemGraph={intel.network.ecosystem}
-          onInspectQuery={(term, targetScope) => handleQuickKeyword(term, targetScope)}
-        />
+      {/* TAB 2: CONTRIBUTORS & ANOMALY DETECTION */}
+      {subTab === "actors" && (
+        <>
+          {intelError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-rose-500/12 border border-rose-400/35 text-rose-200 text-xs flex items-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{intelError}</span>
+            </div>
+          )}
+          {intelLoading && !intel && (
+            <div className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-6 text-xs text-[#b8b8c0]">
+              Memuat data aktor &amp; akun aktif...
+            </div>
+          )}
+          {intel && (
+            <IntelContributorsSection
+              days={intel.days}
+              topPortals={intel.contributors?.topPortals || []}
+              topVoices={intel.contributors?.topVoices || []}
+              topTargets={intel.contributors?.topTargets || []}
+              duplicateClusters={intel.anomalies?.duplicateClusters || []}
+              frequencySpikes={intel.anomalies?.frequencySpikes || []}
+              onInspectQuery={(term, targetScope) => handleQuickKeyword(term, targetScope)}
+            />
+          )}
+        </>
       )}
 
-      {/* UNIFIED ARCHIVE FTS SEARCH + RESPONSIVE TABLE */}
+      {/* TAB 3: SOCIAL NETWORK GRAPH (SNA) */}
+      {subTab === "network" && (
+        <>
+          {intelError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-rose-500/12 border border-rose-400/35 text-rose-200 text-xs flex items-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{intelError}</span>
+            </div>
+          )}
+          {intelLoading && !intel && (
+            <div className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-6 text-xs text-[#b8b8c0]">
+              Memuat peta jejaring (SNA)...
+            </div>
+          )}
+          {intel?.network && (
+            <IntelNetworkGraph
+              days={intel.days}
+              socialGraph={intel.network.social}
+              ecosystemGraph={intel.network.ecosystem}
+              onInspectQuery={(term, targetScope) => handleQuickKeyword(term, targetScope)}
+            />
+          )}
+        </>
+      )}
+
+      {/* TAB 4: UNIFIED ARCHIVE FTS SEARCH + RESPONSIVE TABLE */}
+      {subTab === "archive" && (
       <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
           <div className="flex items-center gap-2.5">
@@ -790,6 +914,7 @@ export default function ArchiveIntelPanel() {
           </table>
         </div>
       </section>
+      )}
     </div>
   );
 }

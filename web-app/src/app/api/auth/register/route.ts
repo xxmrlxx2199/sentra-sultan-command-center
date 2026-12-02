@@ -83,6 +83,7 @@ export async function POST(req: NextRequest) {
     const safeRole: UserRole = requestedRole === "viewer" ? "viewer" : "operator";
     const account = await createAccount({
       name: body.nama ?? body.name,
+      username: body.username,
       email: body.email,
       phone: body.noHp ?? body.no_hp ?? body.phone,
       password: body.password,

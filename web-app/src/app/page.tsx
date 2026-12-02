@@ -4,10 +4,10 @@ import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowUpRight, Clock, Globe, Share2, Star } from "lucide-react";
+import { Activity, ArrowUpRight, Clock, Globe, Share2 } from "lucide-react";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls from "@/components/SessionControls";
-import { GOOGLE_REVIEWS_BINTANG_SATU, INITIAL_NEWS_DATA } from "@/types/news";
+import { INITIAL_NEWS_DATA } from "@/types/news";
 
 const AmbientParticleBackdrop = dynamic(
   () => import("@/components/AmbientParticleBackdrop"),
@@ -50,13 +50,13 @@ const SPLIT_MODULES: SplitScreenModule[] = [
   {
     id: "socmed",
     index: "02",
-    kicker: "MEDIA SOSIAL RESMI",
+    kicker: "MEDIA SOSIAL & ULASAN PUBLIK",
     title: "Socmed",
-    subtitle: "Statistik Instagram & YouTube Kantah",
+    subtitle: "Kanal Sosmed & Google Review Kantah",
     description:
-      "Di sini terlampir data social media Kantah Tangsel mulai dari performa akun Instagram resmi @kantahtangsel, pemantauan kanal YouTube, hingga analisis komentar dan interaksi publik.",
-    highlights: ["Instagram @kantahtangsel", "YouTube Monitor", "Sentimen Komentar"],
-    metricLabel: "Graph API & Data API v3",
+      "Di sini terlampir pemantauan kanal resmi @kantahtangsel lintas Instagram, YouTube, Facebook, Threads, TikTok, X, serta audit ulasan Google Maps.",
+    highlights: ["6 Kanal Sosmed", "Google Review", "Komentar & Alert"],
+    metricLabel: "Multi-Platform + Google Maps",
     href: "/socmed",
     accentText: "text-fuchsia-300",
     accentBorder: "group-hover:border-fuchsia-400/60",
@@ -64,20 +64,20 @@ const SPLIT_MODULES: SplitScreenModule[] = [
     Icon: Share2,
   },
   {
-    id: "review",
+    id: "analytic",
     index: "03",
-    kicker: "EVALUASI PELAYANAN PUBLIK",
-    title: "Review",
-    subtitle: "Audit Ulasan Google Maps Bintang 1",
+    kicker: "ANALITIK, SNA & ARSIP",
+    title: "Analytic",
+    subtitle: "Radar Isu, Jejaring Aktor & Arsip FTS",
     description:
-      "Di sini terlampir rekapitulasi ulasan bintang 1 Google Maps Kantor Pertanahan Tangsel per tahun, pemetaan keluhan layanan loket, tindak lanjut humas, dan draf respons resmi.",
-    highlights: ["Audit Bintang 1 Maps", "Filter Tahun & Topik", "Draf Balasan Resmi"],
-    metricLabel: `${GOOGLE_REVIEWS_BINTANG_SATU.length} Ulasan Teraudit`,
-    href: "/google-review",
-    accentText: "text-[#f4ce15]",
-    accentBorder: "group-hover:border-[#f4ce15]/60",
-    accentGlow: "from-[#f4ce15]/12 via-transparent to-transparent",
-    Icon: Star,
+      "Di sini terlampir analisis tren harian, deteksi lonjakan isu, pemetaan aktor aktif, grafik jejaring SNA, serta pencarian arsip berita & media sosial.",
+    highlights: ["Tren & Isu Ramai", "Peta Jejaring SNA", "Cari Arsip FTS"],
+    metricLabel: "PostgreSQL FTS & SNA",
+    href: "/analytic",
+    accentText: "text-cyan-300",
+    accentBorder: "group-hover:border-cyan-400/60",
+    accentGlow: "from-cyan-500/12 via-transparent to-transparent",
+    Icon: Activity,
   },
 ];
 

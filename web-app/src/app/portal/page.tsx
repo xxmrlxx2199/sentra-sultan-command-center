@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import dynamic from "next/dynamic";
-import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
@@ -29,7 +29,6 @@ import {
   formatWibMonthKey,
   parseWibTimestampMs,
 } from "@/lib/wib-time";
-import GoogleReviewAuditPanel from "@/components/GoogleReviewAuditPanel";
 import NewsFeedCard from "@/components/portal/NewsFeedCard";
 import {
   ManageSourcesModal,
@@ -56,46 +55,25 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
-  ArrowUpRight,
-  ChevronRight,
-  SlidersHorizontal,
-  Star,
   MapPin,
-  Printer
+  Printer,
+  Menu,
+  X,
+  Home,
+  Globe,
+  Users,
+  Activity,
 } from "lucide-react";
 import {
   NewsItem,
   KaswilOverrideValue,
   PlatformType,
-  GOOGLE_REVIEWS_BINTANG_SATU,
-  GOOGLE_MAPS_DIRECT_PLACE_URL
 } from "@/types/news";
 
 const AmbientParticleBackdrop = dynamic(
   () => import("@/components/AmbientParticleBackdrop"),
   { ssr: false }
 );
-
-function WibLiveClock() {
-  const [timeLabel, setTimeLabel] = useState("");
-
-  useEffect(() => {
-    const tick = () => setTimeLabel(formatWibClockLabel());
-    const initId = window.setTimeout(tick, 0);
-    const intervalId = window.setInterval(tick, 1000);
-    return () => {
-      window.clearTimeout(initId);
-      window.clearInterval(intervalId);
-    };
-  }, []);
-
-  return (
-    <div className="hidden xl:flex items-center gap-1.5 text-[#a6a6b0] px-2.5 py-1 rounded-full font-mono text-[11px] bg-white/5 border border-white/10">
-      <Clock className="w-3.5 h-3.5 text-[#8b8f8c]" />
-      <span>{timeLabel || "Sinkronisasi..."}</span>
-    </div>
-  );
-}
 
 function formatMonthLabel(ym: string): string {
   if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym;
@@ -135,8 +113,18 @@ export default function PortalWebPage() {
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [userRole, setUserRole] = useState<ClientRole>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const didAutoMonthFallbackRef = React.useRef(false);
   const canMutate = userRole === "admin" || userRole === "operator";
+
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSidebarOpen]);
 
   // Form State for Manual Entry
   const [formData, setFormData] = useState<PortalManualFormState>({
@@ -939,52 +927,48 @@ export default function PortalWebPage() {
           <AmbientParticleBackdrop />
 
           {/* STICKY MINIMAL DARK HEADER */}
-          <header className="border-b border-white/10 bg-[#222124]/85 backdrop-blur-xl sticky top-0 z-40">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 shrink-0 bg-white/5 p-0.5">
-                  <Image
-                    src="/logo-badge-only.png"
-                    alt="Logo Mini"
-                    fill
-                    sizes="32px"
-                    className="object-contain"
-                  />
-                </div>
+          <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(true)}
+                  aria-label="Buka menu Command Center"
+                  aria-expanded={isSidebarOpen}
+                  title="Buka menu & alat Command Center"
+                  className="group flex items-center gap-2.5 rounded-full pr-3 pl-1 py-1 bg-white/[0.04] hover:bg-white/[0.1] border border-white/12 hover:border-white/30 transition-all cursor-pointer shrink-0"
+                >
+                  <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 bg-white/5 p-0.5 shrink-0">
+                    <Image
+                      src="/logo-badge-only.png"
+                      alt="Logo SSCC"
+                      fill
+                      sizes="32px"
+                      className="object-contain"
+                    />
+                  </div>
+                  <Menu className="w-3.5 h-3.5 text-[#a6a6b0] group-hover:text-white transition-colors" />
+                </button>
 
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#8b8f8c]">
-                      ATR / BPN TANGSEL
+                    <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#8b8f8c] truncate">
+                      KANTAH TANGSEL
                     </span>
-                    <span className="text-[10px] text-[#379777] font-mono flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#379777] animate-pulse" /> LIVE RADAR
+                    <span className="text-[10px] text-[#379777] font-mono flex items-center gap-1 shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#379777] animate-pulse" /> LIVE
                     </span>
                   </div>
-                  <h1 className="text-sm font-medium tracking-tight text-[#f0f2f0]">
-                    Command Center Pantauan Isu &amp; Sentimen Media
+                  <h1 className="text-sm font-medium tracking-tight text-[#f0f2f0] truncate">
+                    Sentra Sultan Command Center
                   </h1>
                 </div>
               </div>
 
-              {/* Action Toolbar + Mode Switch */}
-              <div className="flex items-center flex-wrap gap-2 text-xs">
-                <CommandCenterTabSwitch activeTab="portal" />
-
-                <WibLiveClock />
-
-                {canMutate && (
-                  <button
-                    onClick={() => setIsManageSourcesOpen(true)}
-                    className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 text-[#f0f2f0] border border-white/12 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
-                    title="Kelola portal berita lokal Tangsel"
-                  >
-                    <Building2 className="w-3.5 h-3.5 text-[#8b8f8c]" />
-                    <span>Portal ({customLocalDomains.length})</span>
-                  </button>
-                )}
-
+              {/* Clean Header Right: Primary CTA + Session */}
+              <div className="flex items-center gap-2 text-xs shrink-0">
                 <button
+                  type="button"
                   onClick={() => void handleFetchLiveNews(undefined, true)}
                   disabled={isCrawling}
                   className="flex items-center gap-1.5 font-medium bg-[#f0f2f0] hover:bg-[#f4ce15] text-[#222124] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer disabled:opacity-50"
@@ -994,64 +978,215 @@ export default function PortalWebPage() {
                   <span>{isCrawling ? "Scanning..." : "Update Radar"}</span>
                 </button>
 
-                {canMutate && (
-                  <button
-                    onClick={() => {
-                      setFormData((prev) => ({
-                        ...prev,
-                        publishedDate: prev.publishedDate || formatWibDateKey()
-                      }));
-                      setIsAddModalOpen(true);
-                    }}
-                    className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 text-[#f0f2f0] border border-white/12 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 text-[#8b8f8c]" />
-                    <span>Manual</span>
-                  </button>
-                )}
-
-                <button
-                  onClick={() => setIsReportModalOpen(true)}
-                  className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 text-[#f0f2f0] border border-white/12 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
-                >
-                  <Share2 className="w-3.5 h-3.5 text-[#379777]" />
-                  <span>WA Pimpinan</span>
-                </button>
-
-                <button
-                  onClick={handleExportExcel}
-                  title="Unduh Rekap Excel (.xlsx) berisi jumlah total per sentimen, per Kaswil, & link berita"
-                  className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white px-3 py-1.5 rounded-full transition-colors cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Excel</span>
-                </button>
-
-                <button
-                  onClick={handlePrintPdfReport}
-                  title="Cetak atau simpan Laporan PDF resmi untuk pimpinan (berisi total sentimen & link berita)"
-                  className="flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white px-3 py-1.5 rounded-full transition-colors cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5 text-sky-300" />
-                  <span>PDF</span>
-                </button>
-
-                {canMutate && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetOpen(true)}
-                    title="Kembalikan data ke sampel awal 2026 (butuh konfirmasi)"
-                    className="flex items-center gap-1.5 font-medium bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 text-rose-200 hover:text-white px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Reset</span>
-                  </button>
-                )}
-
-                <SessionControls onRoleChange={setUserRole} />
+                <SessionControls compact onRoleChange={setUserRole} />
               </div>
             </div>
           </header>
+
+          {/* SSCC LOGO SIDEBAR DRAWER */}
+          {isSidebarOpen && (
+            <div className="fixed inset-0 z-50 flex">
+              <div
+                onClick={() => setIsSidebarOpen(false)}
+                className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+                aria-hidden="true"
+              />
+              <aside
+                role="dialog"
+                aria-label="Menu Sentra Sultan Command Center"
+                className="relative z-10 w-80 max-w-[88vw] h-full bg-[#222124]/95 backdrop-blur-2xl border-r border-white/12 shadow-2xl flex flex-col justify-between p-5 overflow-y-auto"
+              >
+                <div className="space-y-6">
+                  {/* Drawer Header */}
+                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-9 h-9 rounded-full overflow-hidden border border-white/20 bg-white/5 p-0.5 shrink-0">
+                        <Image
+                          src="/logo-badge-only.png"
+                          alt="Logo SSCC"
+                          fill
+                          sizes="36px"
+                          className="object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold tracking-tight text-white truncate">
+                          Sentra Sultan
+                        </p>
+                        <p className="text-[10px] font-mono text-[#8b8f8c] truncate">
+                          HUMAS KANTAH TANGSEL
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsSidebarOpen(false)}
+                      aria-label="Tutup menu"
+                      className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 text-[#a6a6b0] hover:text-white transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Live Clock inside Drawer */}
+                  <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c]">
+                      Waktu Server
+                    </span>
+                    <span className="font-mono text-[#d4d4dc] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#379777]" />
+                      {formatWibClockLabel()}
+                    </span>
+                  </div>
+
+                  {/* Navigasi Modul */}
+                  <div className="space-y-1.5">
+                    <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                      Modul Command Center
+                    </p>
+                    <Link
+                      href="/"
+                      onClick={() => setIsSidebarOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                    >
+                      <Home className="w-4 h-4 text-[#8b8f8c]" />
+                      <span>Beranda Utama</span>
+                    </Link>
+                    <Link
+                      href="/portal"
+                      onClick={() => setIsSidebarOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs bg-white/10 text-white font-medium border border-white/15"
+                    >
+                      <Globe className="w-4 h-4 text-[#379777]" />
+                      <span>Portal Web</span>
+                    </Link>
+                    <Link
+                      href="/socmed"
+                      onClick={() => setIsSidebarOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                    >
+                      <Share2 className="w-4 h-4 text-fuchsia-300" />
+                      <span>Socmed</span>
+                    </Link>
+                    <Link
+                      href="/analytic"
+                      onClick={() => setIsSidebarOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                    >
+                      <Activity className="w-4 h-4 text-cyan-300" />
+                      <span>Analytic &amp; Intelijen</span>
+                    </Link>
+                    {userRole === "admin" && (
+                      <Link
+                        href="/akun"
+                        onClick={() => setIsSidebarOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                      >
+                        <Users className="w-4 h-4 text-amber-300" />
+                        <span>Manajemen Akun</span>
+                      </Link>
+                    )}
+                  </div>
+
+                  {/* Alat & Aksi Portal */}
+                  {canMutate && (
+                    <div className="space-y-1.5">
+                      <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                        Alat &amp; Input Data
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            publishedDate: prev.publishedDate || formatWibDateKey(),
+                          }));
+                          setIsSidebarOpen(false);
+                          setIsAddModalOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <PlusCircle className="w-4 h-4 text-[#8b8f8c]" />
+                        <span>Input Berita Manual</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSidebarOpen(false);
+                          setIsManageSourcesOpen(true);
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Building2 className="w-4 h-4 text-[#8b8f8c]" />
+                          <span>Kelola Portal Lokal</span>
+                        </span>
+                        <span className="text-[11px] font-mono text-[#8b8f8c]">
+                          {customLocalDomains.length}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Laporan & Ekspor */}
+                  <div className="space-y-1.5">
+                    <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                      Laporan &amp; Ekspor
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarOpen(false);
+                        setIsReportModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4 text-[#379777]" />
+                      <span>Briefing WA Pimpinan</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarOpen(false);
+                        handleExportExcel();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                      <span>Ekspor Excel (.xlsx)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarOpen(false);
+                        handlePrintPdfReport();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4 text-sky-300" />
+                      <span>Cetak / Simpan PDF</span>
+                    </button>
+                  </div>
+                </div>
+
+                {canMutate && (
+                  <div className="pt-4 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarOpen(false);
+                        setConfirmResetOpen(true);
+                      }}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 text-rose-200 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset Data Sampel 2026</span>
+                    </button>
+                  </div>
+                )}
+              </aside>
+            </div>
+          )}
 
           {/* DASHBOARD BODY */}
           <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
@@ -1068,208 +1203,95 @@ export default function PortalWebPage() {
               </div>
             )}
 
-            {/* Target Keywords Sub-Header */}
-            <div className="flex items-center justify-between flex-wrap gap-2 text-xs border-b border-white/10 pb-3.5">
-              <div className="flex items-center gap-2 text-[#a6a6b0]">
-                <Radio className="w-3.5 h-3.5 text-[#379777] animate-pulse" />
-                <span className="font-medium text-[#f0f2f0]">Target Pantauan Isu:</span>
-              </div>
-              <div className="flex items-center flex-wrap gap-1.5 font-mono text-[11px]">
-                {["berkas lama", "sengketa lahan", "Kantah Tangsel", "PTSL & e-Sertipikat"].map((kw) => (
-                  <span key={kw} className="px-2.5 py-0.5 rounded-full border border-white/12 bg-white/5 text-[#d4d4dc]">
-                    {kw}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* 1. 6-COLUMN DARK ARCHITECTURAL BENTO SUMMARY STATS */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-normal text-[#a6a6b0] flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#8b8f8c]" />
-                  Pilih Kategori untuk Membuka Dokumen &amp; Tautan Berita:
-                </span>
-                {selectedBentoCategory !== "closed" && (
+            {/* 1. CLEAN 5-CARD EXECUTIVE DASHBOARD KPI ROW */}
+            <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {(
+                [
+                  {
+                    key: "neg-high",
+                    label: "Tinggi",
+                    sub: "Atensi pimpinan",
+                    value: stats.negHigh,
+                    Icon: Flame,
+                    iconClass: "text-rose-400",
+                    dotClass: "bg-rose-400",
+                    activeClass: "bg-rose-500/12 border-rose-400/60 shadow-[0_0_24px_rgba(244,63,94,0.12)]",
+                  },
+                  {
+                    key: "neg-med-low",
+                    label: "Sedang / Rendah",
+                    sub: `S ${stats.negMed} · R ${stats.negLow}`,
+                    value: stats.negMed + stats.negLow,
+                    Icon: AlertTriangle,
+                    iconClass: "text-amber-300",
+                    dotClass: "bg-amber-300",
+                    activeClass: "bg-amber-500/12 border-amber-400/60 shadow-[0_0_24px_rgba(251,191,36,0.10)]",
+                  },
+                  {
+                    key: "positif",
+                    label: "Positif",
+                    sub: "Apresiasi & prestasi",
+                    value: stats.totalPositif,
+                    Icon: TrendingUp,
+                    iconClass: "text-emerald-300",
+                    dotClass: "bg-emerald-400",
+                    activeClass: "bg-[#379777]/15 border-[#379777]/70 shadow-[0_0_24px_rgba(55,151,119,0.12)]",
+                  },
+                  {
+                    key: "netral",
+                    label: "Netral",
+                    sub: "Informasi & sosialisasi",
+                    value: stats.totalNetral,
+                    Icon: MinusCircle,
+                    iconClass: "text-[#b8bcc4]",
+                    dotClass: "bg-[#b8bcc4]",
+                    activeClass: "bg-white/10 border-white/45",
+                  },
+                  {
+                    key: "all",
+                    label: "Semua Berita",
+                    sub: "Total pantauan aktif",
+                    value: stats.activeCount,
+                    Icon: Sparkles,
+                    iconClass: "text-sky-300",
+                    dotClass: "bg-sky-300",
+                    activeClass: "bg-sky-500/12 border-sky-400/60 shadow-[0_0_24px_rgba(56,189,248,0.10)]",
+                  },
+                ] as const
+              ).map(({ key, label, sub, value, Icon, iconClass, dotClass, activeClass }) => {
+                const isSelected = selectedBentoCategory === key;
+                return (
                   <button
-                    onClick={() => setSelectedBentoCategory("closed")}
-                    className="text-[11px] font-mono text-[#f4ce15] hover:underline cursor-pointer"
+                    key={key}
+                    type="button"
+                    onClick={() =>
+                      setSelectedBentoCategory((prev) => (prev === key ? "closed" : key))
+                    }
+                    className={`group text-left rounded-2xl p-4 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
+                      isSelected
+                        ? `${activeClass} text-white`
+                        : "bg-[#29282c]/70 border-white/10 hover:border-white/25 hover:bg-[#29282c]/85 text-[#f0f2f0]"
+                    }`}
                   >
-                    Tutup / Lipat Feed
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#d4d4dc] flex items-center gap-1.5">
+                        <Icon className={`w-3.5 h-3.5 ${iconClass}`} />
+                        <span>{label}</span>
+                      </span>
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full transition-opacity ${dotClass} ${
+                          isSelected ? "opacity-100" : "opacity-40 group-hover:opacity-80"
+                        }`}
+                      />
+                    </div>
+                    <div className="mt-2.5 text-3xl font-semibold tracking-tight tabular-nums font-mono text-white">
+                      {value}
+                    </div>
+                    <div className="mt-1.5 text-[11px] text-[#8b8f8c] truncate">{sub}</div>
                   </button>
-                )}
-              </div>
-
-              <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                {/* Card 1: Negatif Tinggi */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBentoCategory((prev) => (prev === "neg-high" ? "closed" : "neg-high"))}
-                  className={`text-left rounded-xl p-4 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
-                    selectedBentoCategory === "neg-high"
-                      ? "bg-rose-500/15 border-rose-400/70 text-white"
-                      : "bg-[#29282c]/85 border-white/10 hover:border-white/25 text-[#f0f2f0]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium flex items-center gap-1.5 text-rose-300">
-                      <Flame className="w-3.5 h-3.5" /> Tinggi
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-400/30">
-                      ATENSI
-                    </span>
-                  </div>
-                  <div className="mt-2.5 text-2xl sm:text-3xl font-light tracking-tight font-mono text-white">
-                    {stats.negHigh}
-                  </div>
-                  <div className="mt-2 text-[11px] flex items-center justify-between text-[#8b8f8c]">
-                    <span>{selectedBentoCategory === "neg-high" ? "Terbuka" : "Buka Berita"}</span>
-                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${selectedBentoCategory === "neg-high" ? "rotate-90 text-rose-300" : ""}`} />
-                  </div>
-                </button>
-
-                {/* Card 2: Sedang & Rendah */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBentoCategory((prev) => (prev === "neg-med-low" ? "closed" : "neg-med-low"))}
-                  className={`text-left rounded-xl p-4 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
-                    selectedBentoCategory === "neg-med-low"
-                      ? "bg-amber-500/15 border-amber-400/70 text-white"
-                      : "bg-[#29282c]/85 border-white/10 hover:border-white/25 text-[#f0f2f0]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium flex items-center gap-1.5 text-amber-300">
-                      <AlertTriangle className="w-3.5 h-3.5" /> Sedang / Rendah
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/30">
-                      PANTAU
-                    </span>
-                  </div>
-                  <div className="mt-2.5 text-2xl sm:text-3xl font-light tracking-tight font-mono text-white">
-                    {stats.negMed + stats.negLow}
-                  </div>
-                  <div className="mt-2 text-[11px] flex items-center justify-between text-[#8b8f8c]">
-                    <span>{selectedBentoCategory === "neg-med-low" ? "Terbuka" : `S (${stats.negMed}) • R (${stats.negLow})`}</span>
-                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${selectedBentoCategory === "neg-med-low" ? "rotate-90 text-amber-300" : ""}`} />
-                  </div>
-                </button>
-
-                {/* Card 3: Positif */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBentoCategory((prev) => (prev === "positif" ? "closed" : "positif"))}
-                  className={`text-left rounded-xl p-4 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
-                    selectedBentoCategory === "positif"
-                      ? "bg-[#379777]/20 border-[#379777] text-white"
-                      : "bg-[#29282c]/85 border-white/10 hover:border-white/25 text-[#f0f2f0]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium flex items-center gap-1.5 text-emerald-300">
-                      <TrendingUp className="w-3.5 h-3.5" /> Positif
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                      PRESTASI
-                    </span>
-                  </div>
-                  <div className="mt-2.5 text-2xl sm:text-3xl font-light tracking-tight font-mono text-white">
-                    {stats.totalPositif}
-                  </div>
-                  <div className="mt-2 text-[11px] flex items-center justify-between text-[#8b8f8c]">
-                    <span>{selectedBentoCategory === "positif" ? "Terbuka" : "Apresiasi"}</span>
-                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${selectedBentoCategory === "positif" ? "rotate-90 text-emerald-300" : ""}`} />
-                  </div>
-                </button>
-
-                {/* Card 4: Netral */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBentoCategory((prev) => (prev === "netral" ? "closed" : "netral"))}
-                  className={`text-left rounded-xl p-4 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
-                    selectedBentoCategory === "netral"
-                      ? "bg-white/12 border-white/55 text-white"
-                      : "bg-[#29282c]/85 border-white/10 hover:border-white/25 text-[#f0f2f0]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium flex items-center gap-1.5 text-[#d4d4dc]">
-                      <MinusCircle className="w-3.5 h-3.5" /> Netral
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/8 text-[#a6a6b0] border border-white/15">
-                      INFO
-                    </span>
-                  </div>
-                  <div className="mt-2.5 text-2xl sm:text-3xl font-light tracking-tight font-mono text-white">
-                    {stats.totalNetral}
-                  </div>
-                  <div className="mt-2 text-[11px] flex items-center justify-between text-[#8b8f8c]">
-                    <span>{selectedBentoCategory === "netral" ? "Terbuka" : "Sosialisasi"}</span>
-                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${selectedBentoCategory === "netral" ? "rotate-90 text-white" : ""}`} />
-                  </div>
-                </button>
-
-                {/* Card 5: Semua Berita */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBentoCategory((prev) => (prev === "all" ? "closed" : "all"))}
-                  className={`text-left rounded-xl p-4 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
-                    selectedBentoCategory === "all"
-                      ? "bg-sky-500/15 border-sky-400/70 text-white"
-                      : "bg-[#29282c]/85 border-white/10 hover:border-white/25 text-[#f0f2f0]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium flex items-center gap-1.5 text-sky-300">
-                      <Sparkles className="w-3.5 h-3.5" /> Semua
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30">
-                      TOTAL
-                    </span>
-                  </div>
-                  <div className="mt-2.5 text-2xl sm:text-3xl font-light tracking-tight font-mono text-white">
-                    {stats.activeCount}
-                  </div>
-                  <div className="mt-2 text-[11px] flex items-center justify-between text-[#8b8f8c]">
-                    <span>{selectedBentoCategory === "all" ? "Terbuka" : "Semua Feed"}</span>
-                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${selectedBentoCategory === "all" ? "rotate-90 text-sky-300" : ""}`} />
-                  </div>
-                </button>
-
-                {/* Card 6: Google Review ⭐ 1 */}
-                <div
-                  onClick={() => setSelectedBentoCategory((prev) => (prev === "google-reviews" ? "closed" : "google-reviews"))}
-                  className={`text-left rounded-xl p-4 transition-all duration-200 cursor-pointer border backdrop-blur-xl ${
-                    selectedBentoCategory === "google-reviews"
-                      ? "bg-[#f4ce15]/15 border-[#f4ce15]/75 text-white"
-                      : "bg-[#29282c]/85 border-white/10 hover:border-white/25 text-[#f0f2f0]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium flex items-center gap-1.5 text-[#f4ce15]">
-                      <Star className="w-3.5 h-3.5 fill-[#f4ce15]" /> Ulasan ⭐ 1
-                    </span>
-                    <a
-                      href={sanitizeExternalHttpUrl(GOOGLE_MAPS_DIRECT_PLACE_URL) || "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      title="Buka Google Review Kantah Tangsel"
-                      className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#f4ce15] hover:bg-amber-300 text-[#222124] font-semibold flex items-center gap-0.5 transition-colors"
-                    >
-                      LINK <ArrowUpRight className="w-2.5 h-2.5" />
-                    </a>
-                  </div>
-                  <div className="mt-2.5 text-2xl sm:text-3xl font-light tracking-tight font-mono text-white">
-                    {GOOGLE_REVIEWS_BINTANG_SATU.length}
-                  </div>
-                  <div className="mt-2 text-[11px] flex items-center justify-between text-[#8b8f8c]">
-                    <span>{selectedBentoCategory === "google-reviews" ? "Terbuka" : "2023–2026"}</span>
-                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${selectedBentoCategory === "google-reviews" ? "rotate-90 text-[#f4ce15]" : ""}`} />
-                  </div>
-                </div>
-              </section>
-            </div>
+                );
+              })}
+            </section>
 
             {/* 2. HIGH PRIORITY ALERT CALLOUT */}
             {highPriorityItems.length > 0 && (
@@ -1304,128 +1326,139 @@ export default function PortalWebPage() {
               </div>
             )}
 
-            {/* 3. REFINED DARK SEARCH & FILTER CONTROLS */}
-            <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-xl p-3.5 flex flex-col md:flex-row items-center justify-between gap-3">
-              <div className="relative w-full md:w-80">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8b8f8c]" />
-                <input
-                  type="text"
-                  placeholder="Cari judul, subjek sengketa, atau media..."
-                  value={searchTerm}
-                  onChange={(e) => {
-                    setSearchTerm(e.target.value);
-                    if (selectedBentoCategory === "closed") {
-                      setSelectedBentoCategory("all");
-                    }
-                  }}
-                  className="w-full bg-[#222124] border border-white/12 rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#f0f2f0] placeholder:text-[#71717a] focus:outline-none focus:border-white/40 transition-colors"
-                />
-              </div>
-
-              <div className="flex items-center flex-wrap gap-2 w-full md:w-auto text-xs">
-                <div className="flex items-center gap-0.5 bg-[#222124] p-0.5 rounded-lg border border-white/10">
-                  <span className="text-[10px] text-[#8b8f8c] font-mono uppercase px-2">Kanal:</span>
-                  {(["all", "lokal", "nasional", "sosmed"] as const).map((sc) => (
-                    <button
-                      key={sc}
-                      onClick={() => {
-                        setScopeFilter(sc);
-                        if (selectedBentoCategory === "closed") {
-                          setSelectedBentoCategory("all");
-                        }
-                      }}
-                      className={`text-xs px-2.5 py-1 rounded-md transition-all capitalize cursor-pointer ${
-                        scopeFilter === sc
-                          ? "bg-[#f0f2f0] text-[#222124] font-medium"
-                          : "text-[#8b8f8c] hover:text-white"
-                      }`}
-                    >
-                      {sc === "all" ? "Semua" : sc === "lokal" ? "Lokal Tangsel" : sc === "nasional" ? "Nasional" : "Sosmed"}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-0.5 bg-[#222124] p-0.5 rounded-lg border border-white/10">
-                  <span className="text-[10px] text-[#8b8f8c] font-mono uppercase px-2">Sentimen:</span>
-                  {(["all", "negatif", "positif", "netral"] as const).map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => {
-                        setSentimentFilter(s);
-                        if (selectedBentoCategory === "closed") {
-                          setSelectedBentoCategory("all");
-                        }
-                      }}
-                      className={`text-xs px-2.5 py-1 rounded-md transition-all capitalize cursor-pointer ${
-                        sentimentFilter === s
-                          ? "bg-[#f0f2f0] text-[#222124] font-medium"
-                          : "text-[#8b8f8c] hover:text-white"
-                      }`}
-                    >
-                      {s === "all" ? "Semua" : s}
-                    </button>
-                  ))}
-                </div>
-
-                <select
-                  value={monthFilter}
-                  onChange={(e) => {
-                    setMonthFilter(e.target.value);
-                    if (selectedBentoCategory === "closed") {
-                      setSelectedBentoCategory("all");
-                    }
-                  }}
-                  className="bg-[#222124] border border-[#379777]/45 rounded-lg px-2.5 py-1.5 text-xs text-[#f0f2f0] focus:outline-none cursor-pointer"
-                  aria-label="Filter Bulan Berita"
-                >
-                  <option value="current">
-                    Bulan Ini {currentMonthKey ? `(${formatMonthLabel(currentMonthKey)})` : ""}
-                  </option>
-                  <option value="all">Semua Bulan</option>
-                  {availableMonths
-                    .filter((ym) => ym !== currentMonthKey)
-                    .map((ym) => (
-                      <option key={ym} value={ym}>
-                        {formatMonthLabel(ym)}
-                      </option>
+            {/* 3. UNIFIED SLEEK FILTER TOOLBAR */}
+            <section className="bg-[#29282c]/70 backdrop-blur-xl border border-white/10 rounded-2xl p-3.5 sm:p-4 space-y-3">
+              {/* Row 1: Compact Filters + Search on Right */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div className="flex items-center flex-wrap gap-2 text-xs">
+                  <div className="inline-flex items-center gap-0.5 bg-[#222124]/85 p-0.5 rounded-xl border border-white/10">
+                    {(["all", "lokal", "nasional"] as const).map((sc) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        onClick={() => {
+                          setScopeFilter(sc);
+                          if (selectedBentoCategory === "closed") {
+                            setSelectedBentoCategory("all");
+                          }
+                        }}
+                        className={`text-xs px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                          scopeFilter === sc
+                            ? "bg-[#f0f2f0] text-[#222124] font-medium"
+                            : "text-[#9a9ea8] hover:text-white"
+                        }`}
+                      >
+                        {sc === "all" ? "Semua Kanal" : sc === "lokal" ? "Lokal" : "Nasional"}
+                      </button>
                     ))}
-                </select>
+                  </div>
 
-                <select
-                  value={severityFilter}
-                  onChange={(e) => {
-                    setSeverityFilter(e.target.value);
-                    if (selectedBentoCategory === "closed") {
-                      setSelectedBentoCategory("all");
-                    }
-                  }}
-                  className="bg-[#222124] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-[#f0f2f0] focus:outline-none cursor-pointer"
-                  aria-label="Filter Tingkat Keparahan"
-                >
-                  <option value="all">Semua Atensi</option>
-                  <option value="tinggi">Atensi Tinggi</option>
-                  <option value="sedang">Sedang</option>
-                  <option value="rendah">Rendah</option>
-                </select>
+                  <div className="inline-flex items-center gap-0.5 bg-[#222124]/85 p-0.5 rounded-xl border border-white/10">
+                    {(["all", "negatif", "positif", "netral"] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => {
+                          setSentimentFilter(s);
+                          if (selectedBentoCategory === "closed") {
+                            setSelectedBentoCategory("all");
+                          }
+                        }}
+                        className={`text-xs px-2.5 py-1 rounded-lg transition-all capitalize cursor-pointer ${
+                          sentimentFilter === s
+                            ? "bg-[#f0f2f0] text-[#222124] font-medium"
+                            : "text-[#9a9ea8] hover:text-white"
+                        }`}
+                      >
+                        {s === "all" ? "Semua" : s}
+                      </button>
+                    ))}
+                  </div>
 
-                <select
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as "priority" | "latest")}
-                  className="bg-[#222124] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-[#f0f2f0] focus:outline-none cursor-pointer"
-                  aria-label="Urutan Tampilan Berita"
-                >
-                  <option value="priority">Urutan: Prioritas Tinggi</option>
-                  <option value="latest">Urutan: Terbaru</option>
-                </select>
+                  <select
+                    value={monthFilter}
+                    onChange={(e) => {
+                      setMonthFilter(e.target.value);
+                      if (selectedBentoCategory === "closed") {
+                        setSelectedBentoCategory("all");
+                      }
+                    }}
+                    className="bg-[#222124]/85 border border-white/10 hover:border-white/25 rounded-xl px-2.5 py-1.5 text-xs text-[#f0f2f0] focus:outline-none cursor-pointer transition-colors"
+                    aria-label="Filter Bulan Berita"
+                  >
+                    <option value="current">
+                      Bulan Ini {currentMonthKey ? `(${formatMonthLabel(currentMonthKey)})` : ""}
+                    </option>
+                    <option value="all">Semua Bulan</option>
+                    {availableMonths
+                      .filter((ym) => ym !== currentMonthKey)
+                      .map((ym) => (
+                        <option key={ym} value={ym}>
+                          {formatMonthLabel(ym)}
+                        </option>
+                      ))}
+                  </select>
+
+                  <select
+                    value={severityFilter}
+                    onChange={(e) => {
+                      setSeverityFilter(e.target.value);
+                      if (selectedBentoCategory === "closed") {
+                        setSelectedBentoCategory("all");
+                      }
+                    }}
+                    className="bg-[#222124]/85 border border-white/10 hover:border-white/25 rounded-xl px-2.5 py-1.5 text-xs text-[#f0f2f0] focus:outline-none cursor-pointer transition-colors"
+                    aria-label="Filter Tingkat Keparahan"
+                  >
+                    <option value="all">Semua Atensi</option>
+                    <option value="tinggi">Atensi Tinggi</option>
+                    <option value="sedang">Sedang</option>
+                    <option value="rendah">Rendah</option>
+                  </select>
+
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as "priority" | "latest")}
+                    className="bg-[#222124]/85 border border-white/10 hover:border-white/25 rounded-xl px-2.5 py-1.5 text-xs text-[#f0f2f0] focus:outline-none cursor-pointer transition-colors"
+                    aria-label="Urutan Tampilan Berita"
+                  >
+                    <option value="priority">Prioritas Tinggi</option>
+                    <option value="latest">Terbaru</option>
+                  </select>
+                </div>
+
+                <div className="relative w-full lg:w-72 shrink-0">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8b8f8c]" />
+                  <input
+                    type="text"
+                    placeholder="Cari judul, subjek, atau media..."
+                    value={searchTerm}
+                    onChange={(e) => {
+                      setSearchTerm(e.target.value);
+                      if (selectedBentoCategory === "closed") {
+                        setSelectedBentoCategory("all");
+                      }
+                    }}
+                    className="w-full bg-[#222124]/85 border border-white/10 focus:border-white/35 rounded-xl pl-8 pr-7 py-1.5 text-xs text-[#f0f2f0] placeholder:text-[#71717a] focus:outline-none transition-colors"
+                  />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm("")}
+                      aria-label="Hapus pencarian"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b8f8c] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
-            </section>
 
-            {/* 3B. SARINGAN WILAYAH PER KASI WILAYAH (KASWIL 1-6) */}
-            <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-xl p-3.5 space-y-2.5">
-              <div className="flex items-center flex-wrap gap-1.5">
-                <span className="inline-flex items-center gap-1.5 text-[10px] text-sky-200 font-mono uppercase px-2 py-1">
+              {/* Row 2: Kasi Wilayah Strip */}
+              <div className="pt-2.5 border-t border-white/8 flex items-center flex-wrap gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#8b8f8c] font-mono uppercase tracking-wider mr-1">
                   <MapPin className="w-3 h-3 text-sky-300" />
-                  Kasi Wilayah:
+                  Wilayah
                 </span>
                 <button
                   type="button"
@@ -1438,10 +1471,10 @@ export default function PortalWebPage() {
                   className={`text-xs px-2.5 py-1 rounded-full transition-all cursor-pointer border ${
                     kaswilFilter === "all"
                       ? "bg-[#f0f2f0] text-[#222124] border-[#f0f2f0] font-medium"
-                      : "bg-[#222124] text-[#b8b8c2] border-white/10 hover:text-white"
+                      : "bg-[#222124]/70 text-[#a6a6b0] border-white/10 hover:text-white hover:border-white/25"
                   }`}
                 >
-                  Semua Wilayah ({kaswilCounts.all})
+                  Semua <span className="opacity-65 font-mono">({kaswilCounts.all})</span>
                 </button>
                 {KASWIL_DEFINITIONS.map((def) => {
                   const key = String(def.id) as KaswilFilterValue;
@@ -1460,11 +1493,11 @@ export default function PortalWebPage() {
                       }}
                       className={`text-xs px-2.5 py-1 rounded-full transition-all cursor-pointer border ${
                         active
-                          ? "bg-sky-500 text-white border-sky-400 font-medium"
-                          : "bg-[#222124] text-[#c4c8d0] border-white/10 hover:border-sky-400/40 hover:text-white"
+                          ? "bg-sky-500/90 text-white border-sky-400 font-medium"
+                          : "bg-[#222124]/70 text-[#b8bcc4] border-white/10 hover:border-sky-400/40 hover:text-white"
                       }`}
                     >
-                      {def.code} ({count})
+                      {def.code} <span className="opacity-65 font-mono">({count})</span>
                     </button>
                   );
                 })}
@@ -1480,15 +1513,15 @@ export default function PortalWebPage() {
                   className={`text-xs px-2.5 py-1 rounded-full transition-all cursor-pointer border ${
                     kaswilFilter === "umum"
                       ? "bg-[#f0f2f0] text-[#222124] border-[#f0f2f0] font-medium"
-                      : "bg-[#222124] text-[#b8b8c2] border-white/10 hover:text-white"
+                      : "bg-[#222124]/70 text-[#a6a6b0] border-white/10 hover:text-white hover:border-white/25"
                   }`}
                 >
-                  Kota / Umum ({kaswilCounts.umum})
+                  Kota / Umum <span className="opacity-65 font-mono">({kaswilCounts.umum})</span>
                 </button>
               </div>
 
               {kaswilFilter !== "all" && (
-                <div className="text-[11px] text-[#b8bcc4] bg-[#222124]/80 border border-white/10 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] text-[#b8bcc4] bg-[#222124]/75 border border-white/10 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {kaswilFilter === "umum" ? (
                       <>
@@ -1564,16 +1597,12 @@ export default function PortalWebPage() {
                     </button>
                   </div>
                   <span className="font-medium text-[#d4d4dc]">
-                    {selectedBentoCategory === "google-reviews"
-                      ? `Audit Ulasan Bintang 1 Google Maps (${GOOGLE_REVIEWS_BINTANG_SATU.length} ulasan)`
-                      : `${statusView === "resolved" ? "Arsip Selesai" : "Daftar Pantauan"} ${activePeriodLabel} ${selectedBentoCategory === "closed" ? "(Tertutup)" : `(${sortedAndFilteredNews.length} artikel)`}`}
+                    {`${statusView === "resolved" ? "Arsip Selesai" : "Daftar Pantauan"} ${activePeriodLabel} ${selectedBentoCategory === "closed" ? "(Tertutup)" : `(${sortedAndFilteredNews.length} artikel)`}`}
                   </span>
                 </div>
                 <span className="text-[11px] font-mono">
                   {selectedBentoCategory === "closed"
                     ? "Pilih kategori di atas untuk menampilkan feed"
-                    : selectedBentoCategory === "google-reviews"
-                    ? "Tahun: 2026 s/d 2023"
                     : sortMode === "priority"
                     ? "Urutan: Kategori Tinggi di Atas -> Terbaru"
                     : "Urutan: Terbaru -> Terlama"}
@@ -1586,9 +1615,9 @@ export default function PortalWebPage() {
                     <Filter className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-medium text-[#f0f2f0]">Daftar Berita &amp; Ulasan Sedang Dilipat</h3>
+                    <h3 className="text-sm font-medium text-[#f0f2f0]">Daftar Berita Sedang Dilipat</h3>
                     <p className="text-xs text-[#8b8f8c] max-w-md mx-auto mt-1">
-                      Klik salah satu kartu kategori di atas atau pintasan cepat berikut untuk menampilkan feed berita maupun ulasan.
+                      Klik salah satu kartu kategori di atas atau pintasan cepat berikut untuk menampilkan feed berita.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 justify-center mt-2">
@@ -1611,13 +1640,6 @@ export default function PortalWebPage() {
                       Berita Positif ({stats.totalPositif})
                     </button>
                     <button
-                      onClick={() => setSelectedBentoCategory("google-reviews")}
-                      className="text-xs px-3 py-1.5 rounded-full bg-[#f4ce15]/15 border border-[#f4ce15]/40 hover:bg-[#f4ce15]/25 text-[#f4ce15] cursor-pointer transition-colors flex items-center gap-1"
-                    >
-                      <Star className="w-3.5 h-3.5 fill-[#f4ce15]" />
-                      Ulasan Bintang 1 ({GOOGLE_REVIEWS_BINTANG_SATU.length})
-                    </button>
-                    <button
                       onClick={() => setSelectedBentoCategory("all")}
                       className="text-xs px-3.5 py-1.5 rounded-full bg-[#f0f2f0] hover:bg-white text-[#222124] font-medium cursor-pointer transition-colors"
                     >
@@ -1625,8 +1647,6 @@ export default function PortalWebPage() {
                     </button>
                   </div>
                 </div>
-              ) : selectedBentoCategory === "google-reviews" ? (
-                <GoogleReviewAuditPanel variant="inline" />
               ) : isLoadingNews ? (
                 <div className="p-12 text-center rounded-xl border border-white/10 bg-[#29282c]/70">
                   <RefreshCw className="w-6 h-6 text-[#379777] mx-auto mb-2 animate-spin" />

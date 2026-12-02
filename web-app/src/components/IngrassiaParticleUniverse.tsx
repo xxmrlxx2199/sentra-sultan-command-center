@@ -102,8 +102,8 @@ const VERTEX_SHADER = `
     vec3 swirl = trigCurl(pos, uTime * 0.72, aSeed.z);
     pos += swirl * morphBurst * 0.58;
 
-    // Subtle living micro-breathing across all resting shapes
-    pos += swirl * 0.024;
+    // Subtle living micro-breathing across all resting shapes (keep crisp infinity lines tighter)
+    pos += swirl * mix(0.022, 0.008, step(0.7, aSeed.w));
 
     // Preloader convergence animation (uIntro 0 -> 1)
     float introDisp = (1.0 - smoothstep(0.0, 1.0, uIntro));
@@ -131,16 +131,16 @@ const VERTEX_SHADER = `
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPos;
 
-    // Ultra-fine stippled pin-point grains inspired by Ingrassia Daniel's high-resolution point clouds
+    // Ultra-fine stippled pin-point grains with heightened contrast on core infinity strokes
     float distScale = 6.2 / max(1.6, -mvPos.z);
-    float basePx = (0.72 + aSeed.x * 0.85 + aSeed.w * 0.45) * distScale;
+    float basePx = (0.68 + aSeed.x * 0.80 + aSeed.w * 0.68) * distScale;
     basePx *= (1.0 + morphBurst * 0.18 + influence * 0.65 + introDisp * 0.55);
-    gl_PointSize = clamp(basePx * uPixelRatio, 1.05, 3.6);
+    gl_PointSize = clamp(basePx * uPixelRatio, 1.0, 4.1);
 
-    vGlow = clamp(influence + morphBurst * 0.25 + aSeed.w * 0.45, 0.0, 1.0);
+    vGlow = clamp(influence + morphBurst * 0.25 + aSeed.w * 0.58, 0.0, 1.0);
     vSeedTint = aSeed.y;
     float fadeOut = 1.0 - uExplode * 0.85;
-    vAlpha = clamp((0.18 + aSeed.w * 0.52 + influence * 0.28) * fadeOut, 0.04, 0.78);
+    vAlpha = clamp((0.10 + aSeed.w * 0.74 + influence * 0.26) * fadeOut, 0.04, 0.92);
   }
 `;
 
@@ -400,7 +400,7 @@ export default function IngrassiaParticleUniverse({
     emblemImg.src = "/logo-badge-only.png";
     emblemImg.onload = () => {
       if (cancelled) return;
-      const sampleSize = 180;
+      const sampleSize = 220;
       const off = document.createElement("canvas");
       off.width = sampleSize;
       off.height = sampleSize;
@@ -411,66 +411,160 @@ export default function IngrassiaParticleUniverse({
       ctx.drawImage(emblemImg, 0, 0, sampleSize, sampleSize);
       const { data } = ctx.getImageData(0, 0, sampleSize, sampleSize);
 
-      const candidates: Array<{ nx: number; ny: number; lum: number; weight: number }> = [];
+      type ParticleCandidate = { nx: number; ny: number; lum: number; weight: number; zone: "inf" | "outer" | "grad" };
+      const infinityCandidates: ParticleCandidate[] = [];
+      const outerCandidates: ParticleCandidate[] = [];
+      const gradCandidates: ParticleCandidate[] = [];
+
       const lumAt = (x: number, y: number) => {
         const cx = Math.max(0, Math.min(sampleSize - 1, x));
         const cy = Math.max(0, Math.min(sampleSize - 1, y));
-        const off = (cy * sampleSize + cx) * 4;
-        if (data[off + 3] < 40) return 0;
-        return (0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2]) / 255;
+        const idx = (cy * sampleSize + cx) * 4;
+        if (data[idx + 3] < 40) return 0;
+        return (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
       };
 
       for (let py = 1; py < sampleSize - 1; py++) {
         for (let px = 1; px < sampleSize - 1; px++) {
           const offset = (py * sampleSize + px) * 4;
           const alpha = data[offset + 3];
-          if (alpha > 45) {
-            const lum = lumAt(px, py);
-            const gx = Math.abs(lumAt(px + 1, py) - lumAt(px - 1, py));
-            const gy = Math.abs(lumAt(px, py + 1) - lumAt(px, py - 1));
-            const edge = Math.min(1, (gx + gy) * 2.8);
-            const reliefLum = Math.min(1, 0.24 + lum * 0.45 + edge * 0.65);
-            candidates.push({
-              nx: (px / sampleSize) * 2 - 1,
-              ny: -((py / sampleSize) * 2 - 1),
+          if (alpha <= 45) continue;
+
+          const lum = lumAt(px, py);
+          const gx = Math.abs(lumAt(px + 1, py) - lumAt(px - 1, py));
+          const gy = Math.abs(lumAt(px, py + 1) - lumAt(px, py - 1));
+          const edge = Math.min(1, (gx + gy) * 2.8);
+
+          const nx = (px / sampleSize) * 2 - 1;
+          const ny = -((py / sampleSize) * 2 - 1);
+          const r = Math.hypot(nx, ny);
+          const inInfinityZone = (nx * nx) / 0.42 + (ny * ny) / 0.15 <= 1.0;
+
+          if (inInfinityZone) {
+            if (lum >= 0.36 || edge >= 0.28) {
+              // Crisp bright infinity strokes directly from the logo
+              const reliefLum = Math.min(1, 0.84 + lum * 0.16);
+              infinityCandidates.push({
+                nx,
+                ny,
+                lum: reliefLum,
+                weight: lum >= 0.54 ? 6 : 3,
+                zone: "inf",
+              });
+            } else {
+              // Very subtle dark interior inside infinity loops
+              gradCandidates.push({
+                nx,
+                ny,
+                lum: 0.08 + lum * 0.14,
+                weight: 1,
+                zone: "grad",
+              });
+            }
+          } else if (r >= 0.70) {
+            // Bold outer ring, border, and COMMAND CENTER / KANTAH TANGSEL typography
+            const isStroke = lum >= 0.28 || edge >= 0.22;
+            const reliefLum = isStroke
+              ? Math.min(0.92, 0.52 + lum * 0.34 + edge * 0.22)
+              : 0.18 + lum * 0.22;
+            outerCandidates.push({
+              nx,
+              ny,
               lum: reliefLum,
-              weight: edge > 0.28 ? 3 : 1,
+              weight: isStroke ? (edge > 0.28 || lum > 0.5 ? 4 : 2) : 1,
+              zone: "outer",
+            });
+          } else {
+            // Smooth radial gradient zone between outer ring (r=0.70) and infinity center
+            const gradT = Math.max(0, Math.min(1, (r - 0.34) / 0.36));
+            const base = 0.08 + gradT * 0.34;
+            const reliefLum = Math.min(0.54, base + (lum * 0.22 + edge * 0.14) * gradT);
+            gradCandidates.push({
+              nx,
+              ny,
+              lum: reliefLum,
+              weight: edge > 0.28 && gradT > 0.5 ? 2 : 1,
+              zone: "grad",
             });
           }
         }
       }
 
-      if (candidates.length > 100) {
-        // Weighted pool so logo contours & inner strokes read crisply like a sculpted bust
-        const pool: typeof candidates = [];
-        for (const c of candidates) {
-          for (let k = 0; k < c.weight; k++) pool.push(c);
+      if (infinityCandidates.length > 40 || outerCandidates.length > 80) {
+        const buildPool = (items: ParticleCandidate[]) => {
+          const pool: ParticleCandidate[] = [];
+          for (const c of items) {
+            for (let k = 0; k < c.weight; k++) pool.push(c);
+          }
+          return pool;
+        };
+
+        const infPool = buildPool(infinityCandidates);
+        const outerPool = buildPool(outerCandidates.length > 0 ? outerCandidates : infinityCandidates);
+        const gradPool = buildPool(gradCandidates.length > 0 ? gradCandidates : outerCandidates);
+
+        // 1. Bright crisp Infinity center (40% of particles)
+        const infEnd = infPool.length > 0 ? Math.floor(PARTICLE_COUNT * 0.40) : 0;
+        for (let i = 0; i < infEnd; i++) {
+          const c = infPool[Math.floor(Math.random() * infPool.length)];
+          const jx = c.nx + (Math.random() - 0.5) * 0.0045;
+          const jy = c.ny + (Math.random() - 0.5) * 0.0045;
+          const r2 = Math.min(0.98, jx * jx + jy * jy);
+          const depth =
+            Math.sqrt(Math.max(0, 1 - r2)) * 0.40 +
+            c.lum * 0.32 +
+            (Math.random() - 0.5) * 0.03;
+
+          shape0[i * 3] = jx * 1.30;
+          shape0[i * 3 + 1] = jy * 1.30;
+          shape0[i * 3 + 2] = depth;
+          seeds[i * 4 + 3] = c.lum;
         }
 
-        const coreCount = Math.floor(PARTICLE_COUNT * 0.9);
-        for (let i = 0; i < coreCount; i++) {
-          const c = pool[Math.floor(Math.random() * pool.length)];
+        // 2. Bold outer circle & ring (34% of particles)
+        const outerEnd = Math.floor(PARTICLE_COUNT * 0.74);
+        for (let i = infEnd; i < outerEnd; i++) {
+          const c = outerPool[Math.floor(Math.random() * outerPool.length)];
+          const jx = c.nx + (Math.random() - 0.5) * 0.0075;
+          const jy = c.ny + (Math.random() - 0.5) * 0.0075;
+          const r2 = Math.min(0.98, jx * jx + jy * jy);
+          const depth =
+            Math.sqrt(Math.max(0, 1 - r2)) * 0.30 +
+            c.lum * 0.22 +
+            (Math.random() - 0.5) * 0.05;
+
+          shape0[i * 3] = jx * 1.30;
+          shape0[i * 3 + 1] = jy * 1.30;
+          shape0[i * 3 + 2] = depth;
+          seeds[i * 4 + 3] = c.lum;
+        }
+
+        // 3. Soft gradient disc transition toward infinity (16% of particles)
+        const gradEnd = Math.floor(PARTICLE_COUNT * 0.90);
+        for (let i = outerEnd; i < gradEnd; i++) {
+          const c = gradPool[Math.floor(Math.random() * gradPool.length)];
           const jx = c.nx + (Math.random() - 0.5) * 0.011;
           const jy = c.ny + (Math.random() - 0.5) * 0.011;
           const r2 = Math.min(0.98, jx * jx + jy * jy);
           const depth =
-            Math.sqrt(Math.max(0, 1 - r2)) * 0.42 +
-            c.lum * 0.34 +
-            (Math.random() - 0.5) * 0.08;
+            Math.sqrt(Math.max(0, 1 - r2)) * 0.24 +
+            c.lum * 0.16 +
+            (Math.random() - 0.5) * 0.06;
 
-          shape0[i * 3] = jx * 1.28;
-          shape0[i * 3 + 1] = jy * 1.28;
+          shape0[i * 3] = jx * 1.30;
+          shape0[i * 3 + 1] = jy * 1.30;
           shape0[i * 3 + 2] = depth;
           seeds[i * 4 + 3] = c.lum;
         }
-        // Subtle outer stardust halo encircling the sculpted emblem
-        for (let i = coreCount; i < PARTICLE_COUNT; i++) {
+
+        // 4. Outer stardust halo encircling the badge (10% of particles)
+        for (let i = gradEnd; i < PARTICLE_COUNT; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const rad = 1.26 + Math.random() * 0.34;
+          const rad = 1.30 + Math.random() * 0.36;
           shape0[i * 3] = Math.cos(ang) * rad;
           shape0[i * 3 + 1] = Math.sin(ang) * rad;
-          shape0[i * 3 + 2] = (Math.random() - 0.5) * 0.32;
-          seeds[i * 4 + 3] = 0.18 + Math.random() * 0.25;
+          shape0[i * 3 + 2] = (Math.random() - 0.5) * 0.28;
+          seeds[i * 4 + 3] = 0.16 + Math.random() * 0.24;
         }
         posAttr.needsUpdate = true;
         seedAttr.needsUpdate = true;

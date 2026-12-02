@@ -3,36 +3,42 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
+  Activity,
   AlertTriangle,
+  ArrowLeft,
+  AtSign,
   Camera,
   CheckCircle2,
-  Database,
+  Clock,
   Eye,
   EyeOff,
   Globe,
+  Home,
   KeyRound,
-  MessageSquareText,
+  Menu,
   Radio,
   RefreshCw,
   Settings2,
   Share2,
   ShieldAlert,
   SlidersHorizontal,
+  Star,
+  Users,
   Video,
+  X,
 } from "lucide-react";
 import AmbientParticleBackdrop from "@/components/AmbientParticleBackdrop";
-import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
-import LiveNotificationFeed from "@/components/LiveNotificationFeed";
+import GoogleReviewAuditPanel from "@/components/GoogleReviewAuditPanel";
+import LiveNotificationFeed, { type NotifPlatformFilter } from "@/components/LiveNotificationFeed";
 import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
-import ArchiveIntelPanel from "@/components/social/ArchiveIntelPanel";
-import GeminiSentimentCard from "@/components/social/GeminiSentimentCard";
-import SocialWebSearchCard from "@/components/social/SocialWebSearchCard";
 import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
 import { resolveAdaptiveSocmedSyncPolicy } from "@/lib/socmed-sync-policy";
-import { formatWibLongDate } from "@/lib/wib-time";
+import { formatWibClockLabel, formatWibLongDate } from "@/lib/wib-time";
+import { GOOGLE_REVIEWS_BINTANG_SATU } from "@/types/news";
 import type { LiveChannelState } from "@/app/api/social-other/route";
 import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
 import type { YouTubeVideoItem, YouTubeCommentItem } from "@/app/api/youtube/route";
@@ -43,12 +49,36 @@ import type {
   InstagramProfileData,
 } from "@/app/api/instagram/route";
 
-type SocmedTab = "notifications" | "intel" | "channels";
+type SocmedTab = "notifications" | "google-review" | "channels";
 
 export default function SocmedPage() {
   const [activeTab, setActiveTab] = useState<SocmedTab>("notifications");
+  const [platformFilter, setPlatformFilter] = useState<NotifPlatformFilter>("all");
   const [userRole, setUserRole] = useState<ClientRole>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("channel") === "google-review") {
+      queueMicrotask(() => setActiveTab("google-review"));
+    }
+  }, []);
+
+  const handleSelectChannelCard = (target: Exclude<NotifPlatformFilter, "all">) => {
+    const wasGoogleReview = activeTab === "google-review";
+    setActiveTab("notifications");
+    setPlatformFilter((prev) => (!wasGoogleReview && prev === target ? "all" : target));
+  };
   const [autoLiveSync, setAutoLiveSync] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSidebarOpen]);
 
   // YouTube State
   const [ytLoading, setYtLoading] = useState(false);
@@ -324,21 +354,29 @@ export default function SocmedPage() {
     [otherThreads?.publicMentions]
   );
   const fbComments = useMemo(() => otherFb?.comments || [], [otherFb?.comments]);
-  const fbAlertCount = fbComments.filter((c) => c.isAlert).length;
-  const threadsAlertCount =
-    threadsComments.filter((c) => c.isAlert).length +
-    threadsPublicMentions.filter((m) => m.isAlert || m.sentiment === "Negatif").length;
-  const otherAlerts = trackedPosts.filter((p) => p.isAlert).length;
-  const totalAlerts = ytAlertCount + igAlertCount + fbAlertCount + threadsAlertCount + otherAlerts;
   const fbPosts = useMemo(() => otherFb?.posts ?? [], [otherFb?.posts]);
   const fbEngagementCount = fbPosts.reduce(
     (sum, p) => sum + (p.likes || 0) + (p.comments || 0) + (p.shares || 0),
     0
   );
+  const threadsPosts = useMemo(() => otherThreads?.posts ?? [], [otherThreads?.posts]);
+  const tiktokTracked = useMemo(
+    () => trackedPosts.filter((p) => p.platform === "tiktok"),
+    [trackedPosts]
+  );
+  const tiktokViews = tiktokTracked.reduce((sum, p) => sum + (p.views || 0), 0);
+  const tiktokAlerts = tiktokTracked.filter((p) => p.isAlert).length;
+  const xTracked = useMemo(
+    () => trackedPosts.filter((p) => p.platform === "twitter"),
+    [trackedPosts]
+  );
+  const xInteractions = xTracked.reduce(
+    (sum, p) => sum + (p.likes || 0) + (p.comments || 0),
+    0
+  );
+  const xAlerts = xTracked.filter((p) => p.isAlert).length;
   const totalLiveComments =
     igComments.length + fbComments.length + ytComments.length + threadsComments.length + threadsPublicMentions.length;
-  const totalNewDeltas =
-    igEvents.length + (otherThreads?.activityEvents?.length || 0) + ytEvents.length;
 
   const socmedWaBriefText = useMemo(() => {
     const today = todayString || "Hari Ini";
@@ -386,38 +424,47 @@ export default function SocmedPage() {
       <AmbientParticleBackdrop />
       <StardustCursor />
 
-      {/* MINIMAL HAIRLINE HEADER */}
-      <header className="border-b border-white/10 bg-[#222124]/85 backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 bg-white/5 shrink-0">
-              <Image
-                src="/logo-badge-only.png"
-                alt="Command Center"
-                fill
-                sizes="32px"
-                className="object-contain"
-              />
-            </div>
+      {/* STICKY MINIMAL DARK HEADER */}
+      <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(true)}
+              aria-label="Buka menu Command Center"
+              aria-expanded={isSidebarOpen}
+              title="Buka menu & kontrol Command Center"
+              className="group flex items-center gap-2.5 rounded-full pr-3 pl-1 py-1 bg-white/[0.04] hover:bg-white/[0.1] border border-white/12 hover:border-white/30 transition-all cursor-pointer shrink-0"
+            >
+              <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 bg-white/5 p-0.5 shrink-0">
+                <Image
+                  src="/logo-badge-only.png"
+                  alt="Logo SSCC"
+                  fill
+                  sizes="32px"
+                  className="object-contain"
+                />
+              </div>
+              <Menu className="w-3.5 h-3.5 text-[#a6a6b0] group-hover:text-white transition-colors" />
+            </button>
 
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#9898a2]">
-                  ATR / BPN TANGSEL
+                <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] truncate">
+                  KANTAH TANGSEL
                 </span>
-                <span className="text-[10px] font-mono text-fuchsia-300 flex items-center gap-1">
+                <span className="text-[10px] font-mono text-fuchsia-300 flex items-center gap-1 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400 animate-pulse" />
-                  NOTIFIKASI LIVE
+                  LIVE
                 </span>
               </div>
-              <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6]">
-                Command Center Notifikasi Media Sosial
+              <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
+                Sentra Sultan Command Center
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center flex-wrap gap-2 text-xs">
-            <CommandCenterTabSwitch activeTab="socmed" />
+          <div className="flex items-center gap-2 text-xs shrink-0">
             <button
               type="button"
               aria-pressed={autoLiveSync}
@@ -434,17 +481,6 @@ export default function SocmedPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setTodayString(formatWibLongDate());
-                setIsWaModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 font-medium bg-white/5 hover:bg-white/12 text-[#f0f2f0] border border-white/12 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
-              title="Salin rekap harian media sosial ke WhatsApp Pimpinan"
-            >
-              <Share2 className="w-3.5 h-3.5 text-[#379777]" />
-              <span>WA Pimpinan</span>
-            </button>
-            <button
               onClick={() => refreshAll(true)}
               disabled={isRefreshing}
               className="inline-flex items-center gap-1.5 font-medium bg-[#f4f4f6] hover:bg-white text-[#222124] px-3.5 py-1.5 rounded-full transition-all cursor-pointer disabled:opacity-50"
@@ -457,11 +493,170 @@ export default function SocmedPage() {
         </div>
       </header>
 
+      {/* SSCC LOGO SIDEBAR DRAWER */}
+      {isSidebarOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div
+            onClick={() => setIsSidebarOpen(false)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-label="Menu Sentra Sultan Command Center"
+            className="relative z-10 w-80 max-w-[88vw] h-full bg-[#222124]/95 backdrop-blur-2xl border-r border-white/12 shadow-2xl flex flex-col justify-between p-5 overflow-y-auto"
+          >
+            <div className="space-y-6">
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative w-9 h-9 rounded-full overflow-hidden border border-white/20 bg-white/5 p-0.5 shrink-0">
+                    <Image
+                      src="/logo-badge-only.png"
+                      alt="Logo SSCC"
+                      fill
+                      sizes="36px"
+                      className="object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold tracking-tight text-white truncate">
+                      Sentra Sultan
+                    </p>
+                    <p className="text-[10px] font-mono text-[#8b8f8c] truncate">
+                      HUMAS KANTAH TANGSEL
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(false)}
+                  aria-label="Tutup menu"
+                  className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 text-[#a6a6b0] hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Live Clock inside Drawer */}
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c]">
+                  Waktu Server
+                </span>
+                <span className="font-mono text-[#d4d4dc] flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-fuchsia-300" />
+                  {formatWibClockLabel()}
+                </span>
+              </div>
+
+              {/* Navigasi Modul */}
+              <div className="space-y-1.5">
+                <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                  Modul Command Center
+                </p>
+                <Link
+                  href="/"
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                >
+                  <Home className="w-4 h-4 text-[#8b8f8c]" />
+                  <span>Beranda Utama</span>
+                </Link>
+                <Link
+                  href="/portal"
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                >
+                  <Globe className="w-4 h-4 text-[#379777]" />
+                  <span>Portal Web</span>
+                </Link>
+                <Link
+                  href="/socmed"
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs bg-white/10 text-white font-medium border border-white/15"
+                >
+                  <Share2 className="w-4 h-4 text-fuchsia-300" />
+                  <span>Socmed</span>
+                </Link>
+                <Link
+                  href="/analytic"
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                >
+                  <Activity className="w-4 h-4 text-cyan-300" />
+                  <span>Analytic &amp; Intelijen</span>
+                </Link>
+                {userRole === "admin" && (
+                  <Link
+                    href="/akun"
+                    onClick={() => setIsSidebarOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
+                  >
+                    <Users className="w-4 h-4 text-amber-300" />
+                    <span>Manajemen Akun</span>
+                  </Link>
+                )}
+              </div>
+
+              {/* Kontrol & Laporan Socmed */}
+              <div className="space-y-1.5">
+                <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                  Kontrol &amp; Laporan
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSidebarOpen(false);
+                    setTodayString(formatWibLongDate());
+                    setIsWaModalOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4 text-[#379777]" />
+                  <span>Briefing WA Pimpinan</span>
+                </button>
+                {userRole === "admin" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSidebarOpen(false);
+                      setActiveTab((prev) => (prev === "channels" ? "notifications" : "channels"));
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer border ${
+                      activeTab === "channels"
+                        ? "bg-white/12 border-white/25 text-white font-medium"
+                        : "border-transparent text-[#d4d4dc] hover:bg-white/8 hover:text-white"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Settings2 className="w-4 h-4 text-amber-300" />
+                      <span>Kanal, Token &amp; Pantauan</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-[#8b8f8c]">
+                      {trackedPosts.length}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
-        {/* COMPACT LIVE CHANNEL STATUS STRIP */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {/* Instagram Card */}
-          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+        {/* 7 INTERACTIVE SOCIAL & REVIEW CHANNEL CARDS */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* 1. Instagram Card */}
+          <button
+            type="button"
+            onClick={() => handleSelectChannelCard("instagram")}
+            aria-pressed={platformFilter === "instagram"}
+            className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
+              platformFilter === "instagram"
+                ? "bg-fuchsia-500/12 border-fuchsia-400/70 shadow-[0_0_24px_rgba(217,70,239,0.14)]"
+                : "border-white/10 bg-[#29282c]/85 hover:border-white/25"
+            }`}
+          >
             <div className="flex items-start justify-between gap-2 mb-3.5">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 {igProfile?.profilePictureUrl ? (
@@ -510,10 +705,19 @@ export default function SocmedPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </button>
 
-          {/* YouTube Card */}
-          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+          {/* 2. YouTube Card */}
+          <button
+            type="button"
+            onClick={() => handleSelectChannelCard("youtube")}
+            aria-pressed={platformFilter === "youtube"}
+            className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
+              platformFilter === "youtube"
+                ? "bg-rose-500/12 border-rose-400/70 shadow-[0_0_24px_rgba(244,63,94,0.14)]"
+                : "border-white/10 bg-[#29282c]/85 hover:border-white/25"
+            }`}
+          >
             <div className="flex items-start justify-between gap-2 mb-3.5">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 {ytChannel?.thumbnail ? (
@@ -556,10 +760,19 @@ export default function SocmedPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </button>
 
-          {/* Facebook Page Card */}
-          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+          {/* 3. Facebook Page Card */}
+          <button
+            type="button"
+            onClick={() => handleSelectChannelCard("facebook")}
+            aria-pressed={platformFilter === "facebook"}
+            className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
+              platformFilter === "facebook"
+                ? "bg-sky-500/12 border-sky-400/70 shadow-[0_0_24px_rgba(56,189,248,0.14)]"
+                : "border-white/10 bg-[#29282c]/85 hover:border-white/25"
+            }`}
+          >
             <div className="flex items-start justify-between gap-2 mb-3.5">
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 {otherFb?.avatarUrl ? (
@@ -616,119 +829,211 @@ export default function SocmedPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </button>
 
-          {/* Threads & Multi-Platform Activity Summary Card */}
-          <div className="rounded-2xl p-4 sm:p-5 border border-white/10 bg-[#29282c]/85 backdrop-blur-xl">
+          {/* 4. Threads Card */}
+          <button
+            type="button"
+            onClick={() => handleSelectChannelCard("threads")}
+            aria-pressed={platformFilter === "threads"}
+            className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
+              platformFilter === "threads"
+                ? "bg-white/12 border-white/55 shadow-[0_0_24px_rgba(255,255,255,0.10)]"
+                : "border-white/10 bg-[#29282c]/85 hover:border-white/25"
+            }`}
+          >
             <div className="flex items-start justify-between gap-2 mb-3.5">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#f4f4f6] truncate">
-                  Threads &amp; Kanal Lainnya
-                </p>
-                <p className="text-[11px] font-mono text-[#9898a2] truncate">
-                  {otherThreads?.status === "connected"
-                    ? `Threads ${otherThreads.handle} LIVE • ${
-                        otherFb?.status === "connected" ? "FB Page LIVE" : "FB Profil Aktif"
-                      }`
-                    : "Threads + Facebook + TikTok + X"}
-                </p>
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                {otherThreads?.avatarUrl ? (
+                  <img
+                    src={otherThreads.avatarUrl}
+                    alt={otherThreads.accountName}
+                    className="w-10 h-10 rounded-full border border-white/30 object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-white/10 border border-white/25 flex items-center justify-center shrink-0">
+                    <AtSign className="w-4 h-4 text-white" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#f4f4f6] truncate">Threads</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">
+                    {otherThreads?.handle || "@kantahtangsel"}
+                  </p>
+                </div>
               </div>
               <span
                 className={`text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
-                  totalAlerts > 0
-                    ? "bg-rose-500/20 border-rose-400/50 text-rose-300"
-                    : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300"
+                  otherThreads?.status === "connected"
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
+                    : otherThreads?.status === "error"
+                      ? "bg-rose-500/15 text-rose-300 border-rose-400/35"
+                      : "bg-amber-500/15 text-amber-300 border-amber-400/35"
                 }`}
               >
-                {totalAlerts > 0 ? `${totalAlerts} ALERT` : "SEMUA AMAN"}
+                {otherThreads?.status === "connected"
+                  ? "TERHUBUNG"
+                  : otherThreads?.status === "error"
+                    ? "PERLU TOKEN"
+                    : "BELUM KONEK"}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Komentar Live</p>
-                <p className="text-base font-medium font-mono text-white">{totalLiveComments}</p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Utas</p>
+                <p className="text-base font-medium font-mono text-white">{threadsPosts.length}</p>
               </div>
-              <div title="Pertambahan like &amp; pengikut sejak sinkronisasi terakhir">
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Naik Baru</p>
-                <p className="text-base font-medium font-mono text-emerald-300">
-                  {totalNewDeltas > 0 ? `+${totalNewDeltas}` : "0"}
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Balasan</p>
+                <p className="text-base font-medium font-mono text-white">{threadsComments.length}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Mentions</p>
+                <p className="text-base font-medium font-mono text-cyan-300">{threadsPublicMentions.length}</p>
+              </div>
+            </div>
+          </button>
+
+          {/* 5. TikTok Card */}
+          <button
+            type="button"
+            onClick={() => handleSelectChannelCard("tiktok")}
+            aria-pressed={platformFilter === "tiktok"}
+            className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
+              platformFilter === "tiktok"
+                ? "bg-cyan-500/12 border-cyan-400/70 shadow-[0_0_24px_rgba(34,211,238,0.14)]"
+                : "border-white/10 bg-[#29282c]/85 hover:border-white/25"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2 mb-3.5">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-full bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center shrink-0">
+                  <Video className="w-4 h-4 text-cyan-300" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#f4f4f6] truncate">TikTok</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">@kantahtangsel</p>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 whitespace-nowrap shrink-0">
+                {tiktokTracked.length > 0 ? "TERPANTAU" : "MANUAL"}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Pantauan</p>
+                <p className="text-base font-medium font-mono text-white">{tiktokTracked.length}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Views</p>
+                <p className="text-base font-medium font-mono text-cyan-300">
+                  {tiktokViews.toLocaleString("id-ID")}
                 </p>
               </div>
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Balasan Threads</p>
-                <p className="text-base font-medium font-mono text-white">{threadsComments.length}</p>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Alert</p>
+                <p className={`text-base font-medium font-mono ${tiktokAlerts > 0 ? "text-rose-400" : "text-emerald-400"}`}>
+                  {tiktokAlerts}
+                </p>
               </div>
             </div>
-          </div>
-        </section>
+          </button>
 
-        {/* SUB-NAV TABS */}
-        <div
-          role="tablist"
-          aria-label="Submodul Media Sosial"
-          className="flex items-center overflow-x-auto gap-2 pb-1"
-        >
-          {(
-            [
-              {
-                key: "notifications",
-                label: `Komentar & Konten (${totalLiveComments})`,
-                Icon: MessageSquareText,
-              },
-              {
-                key: "intel",
-                label: "Intelijen & Arsip",
-                Icon: Database,
-              },
-              ...(userRole === "admin"
-                ? [
-                    {
-                      key: "channels" as SocmedTab,
-                      label: `Kanal, Token & Pantauan (${trackedPosts.length})`,
-                      Icon: Settings2,
-                    },
-                  ]
-                : []),
-            ] as Array<{
-              key: SocmedTab;
-              label: string;
-              Icon: React.ComponentType<{ className?: string }>;
-            }>
-          ).map(({ key, label, Icon }, idx, arr) => {
-            const selected = activeTab === key;
-            return (
-              <button
-                key={key}
-                id={`socmed-tab-${key}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setActiveTab(key)}
-                onKeyDown={(e) => {
-                  const tabs = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-                  if (!tabs?.length) return;
-                  let nextIdx = -1;
-                  if (e.key === "ArrowRight") nextIdx = (idx + 1) % arr.length;
-                  else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + arr.length) % arr.length;
-                  else if (e.key === "Home") nextIdx = 0;
-                  else if (e.key === "End") nextIdx = arr.length - 1;
-                  if (nextIdx >= 0) {
-                    e.preventDefault();
-                    tabs[nextIdx]?.focus();
-                  }
-                }}
-                className={`relative flex-none shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-mono transition-all cursor-pointer border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                  selected
-                    ? "bg-[#f4f4f6] text-[#222124] border-[#f4f4f6] border-b-2 font-semibold shadow-sm"
-                    : "bg-[#29282c]/80 hover:bg-[#313036] text-[#c2c2cc] border-white/12"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+          {/* 6. X / Twitter Card */}
+          <button
+            type="button"
+            onClick={() => handleSelectChannelCard("twitter")}
+            aria-pressed={platformFilter === "twitter"}
+            className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
+              platformFilter === "twitter"
+                ? "bg-white/12 border-white/55 shadow-[0_0_24px_rgba(255,255,255,0.10)]"
+                : "border-white/10 bg-[#29282c]/85 hover:border-white/25"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2 mb-3.5">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-full bg-slate-500/15 border border-white/25 flex items-center justify-center shrink-0">
+                  <Share2 className="w-4 h-4 text-[#e2e2ea]" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#f4f4f6] truncate">X / Twitter</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">@kantahtangsel</p>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-white/10 text-[#d4d4dc] border border-white/20 whitespace-nowrap shrink-0">
+                {xTracked.length > 0 ? "TERPANTAU" : "MANUAL"}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Pantauan</p>
+                <p className="text-base font-medium font-mono text-white">{xTracked.length}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Interaksi</p>
+                <p className="text-base font-medium font-mono text-white">
+                  {xInteractions.toLocaleString("id-ID")}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Alert</p>
+                <p className={`text-base font-medium font-mono ${xAlerts > 0 ? "text-rose-400" : "text-emerald-400"}`}>
+                  {xAlerts}
+                </p>
+              </div>
+            </div>
+          </button>
+
+          {/* 7. Google Review Card */}
+          <button
+            type="button"
+            onClick={() => {
+              setPlatformFilter("all");
+              setActiveTab((prev) => (prev === "google-review" ? "notifications" : "google-review"));
+            }}
+            aria-pressed={activeTab === "google-review"}
+            className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
+              activeTab === "google-review"
+                ? "bg-amber-400/12 border-amber-400/70 shadow-[0_0_24px_rgba(251,191,36,0.14)]"
+                : "border-white/10 bg-[#29282c]/85 hover:border-white/25"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2 mb-3.5">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-full bg-amber-400/15 border border-amber-400/35 flex items-center justify-center shrink-0">
+                  <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#f4f4f6] truncate">Google Review</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">Google Maps · Tangsel</p>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 whitespace-nowrap shrink-0">
+                ARSIP AUDIT
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Ulasan ★1</p>
+                <p className="text-base font-medium font-mono text-white">
+                  {GOOGLE_REVIEWS_BINTANG_SATU.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">2026</p>
+                <p className="text-base font-medium font-mono text-amber-300">
+                  {GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => String(r.year) === "2026").length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">2025</p>
+                <p className="text-base font-medium font-mono text-white">
+                  {GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => String(r.year) === "2025").length}
+                </p>
+              </div>
+            </div>
+          </button>
+        </section>
 
         {/* GLOBAL API ERRORS IF ANY */}
         {(igError || ytError) && (
@@ -748,16 +1053,19 @@ export default function SocmedPage() {
           </div>
         )}
 
-        {/* TAB 1 (DEFAULT): KOTAK MASUK KOMENTAR & PANTAUAN KONTEN SOSMED */}
-        {activeTab === "notifications" && (
-          <div role="tabpanel" aria-labelledby="socmed-tab-notifications" tabIndex={0}>
+        {/* DEFAULT VIEW: KOTAK MASUK KOMENTAR & PANTAUAN KONTEN SOSMED */}
+        {(activeTab === "notifications" || (activeTab === "channels" && userRole !== "admin")) && (
+          <div>
             <LiveNotificationFeed
+              platformFilter={platformFilter}
+              onResetPlatformFilter={() => setPlatformFilter("all")}
               igProfile={igProfile}
               igPosts={igPosts}
               igComments={igComments}
               igEvents={igEvents}
               facebook={otherFb}
               threads={otherThreads}
+              trackedPosts={trackedPosts}
               ytChannel={ytChannel}
               ytVideos={ytVideos}
               ytComments={ytComments}
@@ -766,16 +1074,39 @@ export default function SocmedPage() {
           </div>
         )}
 
-        {/* TAB 2: INTELIJEN TOPIK, SPIKE ALERT & ARSIP PENCARIAN FTS */}
-        {activeTab === "intel" && (
-          <div role="tabpanel" aria-labelledby="socmed-tab-intel" tabIndex={0}>
-            <ArchiveIntelPanel />
+        {/* GOOGLE REVIEW AUDIT VIEW (CLICKED VIA GOOGLE REVIEW CARD) */}
+        {activeTab === "google-review" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setActiveTab("notifications")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/12 border border-white/12 text-xs text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke Live Feed</span>
+              </button>
+            </div>
+            <GoogleReviewAuditPanel variant="inline" />
           </div>
         )}
 
-        {/* TAB 3 (ADMIN ONLY): KANAL, TOKEN API & PANTAUAN MANUAL (IG TOKEN + THREADS/FB/TIKTOK/X) */}
+        {/* ADMIN ONLY (VIA SIDEBAR): KANAL, TOKEN API & PANTAUAN MANUAL */}
         {activeTab === "channels" && userRole === "admin" && (
-          <div role="tabpanel" aria-labelledby="socmed-tab-channels" tabIndex={0} className="space-y-6">
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setActiveTab("notifications")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/12 border border-white/12 text-xs text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke Live Feed</span>
+              </button>
+              <span className="text-[11px] font-mono uppercase tracking-wider text-amber-300/90">
+                Pengaturan Kanal &amp; Token (Admin)
+              </span>
+            </div>
             {/* Admin Instagram Diagnostics & Token Card */}
             <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
@@ -936,12 +1267,6 @@ export default function SocmedPage() {
               onRefresh={() => void fetchOtherChannels(true)}
               onTrackedPostsChange={setTrackedPosts}
             />
-
-            {/* Public Social Web Search API Fallback (Threads, X, TikTok, IG) */}
-            <SocialWebSearchCard onSynced={() => void fetchOtherChannels(true)} />
-
-            {/* Google AI Studio Sentiment Queue Config */}
-            <GeminiSentimentCard />
           </div>
         )}
       </div>

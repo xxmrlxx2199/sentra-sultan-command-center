@@ -12,7 +12,7 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
-  Mail,
+  User,
   LogIn,
   UserPlus,
 } from "lucide-react";
@@ -45,8 +45,7 @@ function LoginFormInner() {
   const [introReady, setIntroReady] = useState(false);
 
   const [authMode, setAuthMode] = useState<"login" | "register">(initialMode);
-  const [useEmailField, setUseEmailField] = useState(false);
-  const [loginEmail, setLoginEmail] = useState("");
+  const [loginUsername, setLoginUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -130,22 +129,19 @@ function LoginFormInner() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!password.trim() || loading) return;
-    if (useEmailField && !loginEmail.trim()) {
-      setErrorMsg("Email akun wajib diisi saat masuk menggunakan akun tim.");
-      return;
-    }
     prepareWelcomeAudioContext();
     setLoading(true);
     setErrorMsg("");
     setSuccessMsg("");
 
     try {
+      const cleanUser = loginUsername.trim();
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(cleanUser ? { username: cleanUser } : {}),
           password,
-          ...(useEmailField && loginEmail.trim() ? { email: loginEmail.trim() } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -199,8 +195,7 @@ function LoginFormInner() {
   }) => {
     setAuthMode("login");
     setErrorMsg("");
-    setUseEmailField(true);
-    setLoginEmail(account.email);
+    setLoginUsername(account.username || account.email);
     setPassword(rawPassword);
     setSuccessMsg(
       `Akun "${account.name}" (${account.role.toUpperCase()}) aktif! Klik Masuk untuk mengakses sistem.`
@@ -238,6 +233,7 @@ function LoginFormInner() {
               src="/logo-atrbpn.png"
               alt="ATR/BPN"
               fill
+              sizes="32px"
               className="object-contain p-0.5"
               priority
             />
@@ -246,8 +242,8 @@ function LoginFormInner() {
             <span className="text-[11px] font-medium tracking-[0.18em] uppercase text-[#f0f2f0] whitespace-nowrap">
               KANTAH TANGSEL
             </span>
-            <span className="hidden sm:block text-[10px] font-mono text-[#8b8f8c] whitespace-nowrap">
-              ATR / BPN REPUBLIK INDONESIA
+            <span className="text-[10px] font-mono text-[#8b8f8c] whitespace-nowrap">
+              Kementerian ATR/BPN
             </span>
           </div>
         </div>
@@ -271,12 +267,12 @@ function LoginFormInner() {
               : "opacity-0 blur-[10px] translate-y-3"
           }`}
         >
-          <div className="text-center md:text-left shrink-0 rounded-2xl bg-[#222124]/70 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none px-4 py-1.5 md:p-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)]">
-            <h1 className="text-base sm:text-lg md:text-xl font-medium tracking-[0.04em] uppercase text-[#f0f2f0] md:whitespace-nowrap">
-              Command Center
+          <div className="text-center md:text-left shrink-0 rounded-2xl bg-[#222124]/70 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none px-4 py-1.5 md:p-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)] max-w-[290px] sm:max-w-[330px]">
+            <h1 className="text-sm sm:text-base md:text-lg font-medium tracking-[0.04em] uppercase text-[#f0f2f0] leading-snug">
+              Sentra Sultan Command Center
             </h1>
             <p className="text-xs font-mono text-[#b8bcc4] mt-1 tracking-wider whitespace-nowrap">
-              HUMAS KANTAH TANGSEL
+              by HUMAS KANTAH TANGSEL
             </p>
           </div>
 
@@ -290,15 +286,26 @@ function LoginFormInner() {
             }
           />
 
-          <div className="text-center md:text-right shrink-0 rounded-2xl bg-[#222124]/70 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none px-4 py-1.5 md:p-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)]">
-            <p className="text-base sm:text-lg md:text-xl font-normal tracking-tight text-[#f0f2f0] md:whitespace-nowrap">
-              {authMode === "register" ? "Daftar Akun Baru" : "Portal Autentikasi"}
-            </p>
-            <p className="text-xs font-mono text-[#b8bcc4] mt-1 tracking-wider whitespace-nowrap">
-              {authMode === "register"
-                ? "NAMA • EMAIL • NO HP • SANDI"
-                : "ADMIN / OPERATOR / PIMPINAN"}
-            </p>
+          <div className="text-center md:text-right shrink-0 rounded-2xl bg-[#222124]/70 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none px-4 py-1.5 md:p-0 [text-shadow:0_2px_18px_rgba(34,33,36,0.95)] max-w-[300px] sm:max-w-[330px]">
+            {authMode === "register" ? (
+              <>
+                <p className="text-base sm:text-lg md:text-xl font-normal tracking-tight text-[#f0f2f0] md:whitespace-nowrap">
+                  Daftar Akun Baru
+                </p>
+                <p className="text-xs font-mono text-[#b8bcc4] mt-1 tracking-wider whitespace-nowrap">
+                  NAMA • USERNAME • NO HP • SANDI
+                </p>
+              </>
+            ) : (
+              <>
+                <blockquote className="text-xs sm:text-sm font-normal italic tracking-tight text-[#f0f2f0]/95 leading-relaxed">
+                  &ldquo;Di era post-truth, fakta tak cukup hanya benar—ia harus dijaga agar tetap jernih melampaui gaduh emosi.&rdquo;
+                </blockquote>
+                <p className="text-[10px] font-mono text-[#b8bcc4] mt-1.5 tracking-[0.16em] uppercase whitespace-nowrap">
+                  POST-TRUTH • NARRATIVE CLARITY
+                </p>
+              </>
+            )}
           </div>
         </div>
 
@@ -385,24 +392,23 @@ function LoginFormInner() {
                   onSubmit={handleSubmit}
                   className="space-y-2.5"
                 >
-                  {useEmailField && (
-                    <div className="rounded-full border border-white/18 bg-[#222124]/88 focus-within:border-white/55 backdrop-blur-2xl px-3.5 py-2 flex items-center gap-2 shadow-lg transition-colors">
-                      <Mail className="w-4 h-4 text-[#a4a8b0] shrink-0" />
-                      <label htmlFor="login-email" className="sr-only">
-                        Email Akun Tim Terdaftar
-                      </label>
-                      <input
-                        id="login-email"
-                        type="email"
-                        autoComplete="email"
-                        required
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        placeholder="Email akun tim terdaftar..."
-                        className="flex-1 min-w-0 bg-transparent text-sm text-[#f0f2f0] placeholder:text-[#a4a8b0] focus:outline-none select-text"
-                      />
-                    </div>
-                  )}
+                  <div className="rounded-full border border-white/18 bg-[#222124]/88 focus-within:border-white/55 backdrop-blur-2xl px-3.5 py-2 flex items-center gap-2.5 shadow-lg transition-colors">
+                    <User className="w-4 h-4 text-[#a4a8b0] shrink-0" />
+                    <label htmlFor="login-username" className="sr-only">
+                      Username atau Nama Lengkap
+                    </label>
+                    <input
+                      id="login-username"
+                      type="text"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={loginUsername}
+                      onChange={(e) => setLoginUsername(e.target.value)}
+                      placeholder="Username / Nama Lengkap (kosongkan jika pakai sandi instansi)..."
+                      className="flex-1 min-w-0 bg-transparent text-sm text-[#f0f2f0] placeholder:text-[#a4a8b0] focus:outline-none select-text"
+                    />
+                  </div>
 
                   <div className="group relative rounded-full border border-white/20 bg-[#222124]/88 hover:border-white/35 focus-within:border-white/60 focus-within:bg-[#29282d]/95 backdrop-blur-2xl p-1 sm:p-1.5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] transition-all duration-300">
                     <div className="flex items-center gap-1 sm:gap-2">
@@ -411,9 +417,7 @@ function LoginFormInner() {
                       </div>
 
                       <label htmlFor="access-password" className="sr-only">
-                        {useEmailField
-                          ? "Kata Sandi Akun Tim"
-                          : "Kode Akses Instansi (Admin / Operator / Pimpinan)"}
+                        Kata Sandi
                       </label>
                       <input
                         id="access-password"
@@ -422,11 +426,7 @@ function LoginFormInner() {
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder={
-                          useEmailField
-                            ? "Kata sandi akun tim..."
-                            : "Masukkan kode akses instansi..."
-                        }
+                        placeholder="Kata sandi..."
                         className="flex-1 min-w-0 bg-transparent px-1.5 sm:px-2 py-2 text-sm text-[#f0f2f0] placeholder:text-[#a4a8b0] focus:outline-none select-text"
                       />
 
@@ -459,24 +459,9 @@ function LoginFormInner() {
                 </form>
 
                 <div className="rounded-2xl bg-[#222124]/65 backdrop-blur-sm px-3 py-2 text-center space-y-1">
-                  <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-[#b8bcc4]">
-                    <span>
-                      {useEmailField
-                        ? "Mode Akun Tim (Email + Sandi pribadi)"
-                        : "Mode Kode Instansi (Sandi bersama Admin / Operator / Pimpinan)"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUseEmailField((prev) => !prev);
-                        if (useEmailField) setLoginEmail("");
-                        setErrorMsg("");
-                      }}
-                      className="text-[#f4ce15] hover:text-amber-200 underline underline-offset-4 font-medium cursor-pointer"
-                    >
-                      {useEmailField ? "Pakai Kode Instansi" : "Masuk dengan Email Akun"}
-                    </button>
-                  </div>
+                  <p className="text-[11px] text-[#b8bcc4]">
+                    Masuk dengan <span className="text-[#f0f2f0] font-medium">Username / Nama Lengkap</span> akun tim, atau kosongkan username untuk memakai sandi instansi.
+                  </p>
                   <p className="text-[10px] text-[#9ea3ad]">
                     Anggota baru atau lupa sandi? Hubungi Admin Humas untuk dibuatkan/reset akun di menu Akun.
                   </p>

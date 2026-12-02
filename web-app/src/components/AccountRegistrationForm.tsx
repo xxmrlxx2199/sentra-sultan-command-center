@@ -4,12 +4,12 @@ import React, { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  AtSign,
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
-  Mail,
   Phone,
   Shield,
   User,
@@ -21,6 +21,7 @@ export type AccountRole = "admin" | "operator" | "viewer";
 export interface PublicAccountData {
   id: string;
   name: string;
+  username: string;
   email: string;
   phone: string;
   role: AccountRole;
@@ -49,7 +50,7 @@ export default function AccountRegistrationForm({
   onSuccess,
 }: AccountRegistrationFormProps) {
   const [nama, setNama] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [noHp, setNoHp] = useState("");
   const [password, setPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -77,7 +78,7 @@ export default function AccountRegistrationForm({
       const rawPassword = password;
       const payload: Record<string, string> = {
         nama: nama.trim(),
-        email: email.trim(),
+        username: username.trim().toLowerCase().replace(/^@+/, ""),
         noHp: noHp.trim(),
         password: rawPassword,
       };
@@ -106,7 +107,7 @@ export default function AccountRegistrationForm({
       }
 
       setNama("");
-      setEmail("");
+      setUsername("");
       setNoHp("");
       setPassword("");
       setInviteCode("");
@@ -184,26 +185,30 @@ export default function AccountRegistrationForm({
 
         <div>
           <label
-            htmlFor={`reg-email-${variant}`}
+            htmlFor={`reg-username-${variant}`}
             className={
               isFloating
                 ? "sr-only"
                 : "block text-[11px] font-mono uppercase tracking-[0.16em] text-[#a4a8a5] mb-1.5"
             }
           >
-            Email
+            Username
           </label>
           <div className={fieldShell}>
-            <Mail className="w-3.5 h-3.5 text-[#8b8f8c] shrink-0" />
+            <AtSign className="w-3.5 h-3.5 text-[#8b8f8c] shrink-0" />
             <input
-              id={`reg-email-${variant}`}
-              name="email"
-              type="email"
+              id={`reg-username-${variant}`}
+              name="username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               required
-              maxLength={120}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email aktif..."
+              minLength={3}
+              maxLength={40}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Username (cth: budi.humas)..."
               className={inputBase}
             />
           </div>
@@ -334,7 +339,7 @@ export default function AccountRegistrationForm({
         disabled={
           submitting ||
           !nama.trim() ||
-          !email.trim() ||
+          username.trim().length < 3 ||
           !noHp.trim() ||
           password.trim().length < 8 ||
           (requireInviteCode && inviteCode.trim().length < 8)
