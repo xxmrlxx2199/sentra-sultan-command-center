@@ -42,7 +42,8 @@ export async function proxy(request: NextRequest) {
     pathname === "/api/youtube" ||
     pathname === "/api/instagram" ||
     pathname === "/api/social-other" ||
-    pathname === "/api/mentions";
+    pathname === "/api/mentions" ||
+    pathname === "/api/intel";
   if (
     isBearerAllowedPath &&
     extractBearerToken(request, pathname.startsWith("/api/repost") ? "x-repost-token" : undefined)

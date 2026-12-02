@@ -74,7 +74,8 @@ export const NEGATIVE_KEYWORDS = [
   "tersangka", "kriminalisasi", "penyerobotan", "maladministrasi", "kejanggalan", "cacat prosedur",
   "pungli", "calo", "percaloan", "setoran", "setor uang", "pungutan", "suap",
   "disorot", "dipertanyakan", "berkedok", "main mata", "kecolongan", "sertifikat ganda", "sertipikat ganda",
-  "kecewa", "lambat", "antrean", "belum terima sertifikat", "belum selesai", "tidak selesai", "tunggakan", "residu ptsl",
+  "kecewa", "mengecewakan", "lambat", "antrean", "antri", "antre", "belum terima sertifikat", "belum selesai", "blm selesai", "belom selesai", "tidak selesai", "tunggakan", "residu ptsl",
+  "lama banget", "lama bet", "lemot", "ribet", "dipersulit", "persulit", "diputer", "diputar-putar", "oper sana sini", "gagal terus", "susah dihubungi", "ga jelas", "gak jelas", "nggak jelas", "parah", "oknum",
   "belum dimanfaatkan", "tak dimanfaatkan", "pembatalan",
   "korupsi", "kpk", "pungutan liar", "sengkarut", "tertunda", "disoal",
   "sidang", "polemik", "ganti rugi", "diperiksa", "sprindik", "tangkap", "ditahan",
@@ -85,8 +86,11 @@ export const NEGATIVE_INCIDENT_TITLE_KEYWORDS = [
   "digugat", "tergugat", "gugatan", "gugat", "didemo", "demo", "unjuk rasa", "geruduk", "digeruduk",
   "calo", "percaloan", "pungli", "pungutan liar", "setoran", "setor uang", "pungutan", "suap",
   "korupsi", "tersangka", "diperiksa", "sprindik", "ditahan", "tangkap", "kecolongan", "main mata",
-  "kejanggalan", "cacat prosedur", "maladministrasi", "keluhan", "mengeluh", "dikeluhkan", "kecewa",
-  "berkas lama", "mandek", "lambat", "buntu", "terasa buntu", "terhambat", "langka", "tidak selesai", "tunggakan", "residu ptsl",
+  "kejanggalan", "cacat prosedur", "maladministrasi", "keluhan", "mengeluh", "dikeluhkan", "kecewa", "mengecewakan",
+  "berkas lama", "mandek", "lambat", "lama banget", "lama bet", "lemot", "ribet", "dipersulit", "persulit",
+  "diputer", "diputar-putar", "oper sana sini", "antri", "blm selesai", "belom selesai", "gagal terus",
+  "susah dihubungi", "ga jelas", "gak jelas", "nggak jelas", "parah", "oknum",
+  "buntu", "terasa buntu", "terhambat", "langka", "tidak selesai", "tunggakan", "residu ptsl",
   "sengketa", "penyerobotan", "tumpang tindih", "sertifikat ganda", "sertipikat ganda",
   "disoal", "disorot", "dipertanyakan", "sengkarut", "polemik", "mafia tanah",
   "dugaan", "diduga", "pembatalan", "ganti rugi", "tunda eksekusi", "eksekusi lelang",
@@ -103,6 +107,8 @@ export const POSITIVE_KEYWORDS = [
   "berantas pungli", "berantas calo", "sikat mafia tanah", "basmi mafia tanah",
   "cegah pungli", "cegah calo", "cegah sengketa", "tuntaskan sengketa", "selesaikan sengketa",
   "berintegritas", "wbbm", "wbk", "perintis", "sisgita", "cepat", "makin cepat", "berjalan efektif",
+  "terbantu", "sangat membantu", "ramah", "gercep", "satset", "sat-set", "alhamdulillah selesai", "alhamdulillah beres",
+  "makasih min", "terima kasih banyak", "pelayanan bagus", "lancar", "mantap", "keren", "jempolan",
   "kepastian waktu", "pengukuran terjadwal", "sistem fifo", "pangkas", "layanan prioritas",
   "perkuat", "perkuat komitmen", "perlindungan aset", "isbat wakaf", "budaya antikorupsi",
   "raih penghargaan", "penghargaan", "diganjar penghargaan", "anugerah", "juara", "pemenang",
@@ -122,7 +128,10 @@ export const POSITIVE_PHRASE_REGEX =
   /\b(?:serahkan|menyerahkan|bagikan|membagikan|bagi-bagi|terima|menerima|terbitkan|menerbitkan|rampungkan|tuntaskan)\s+(?:(?:\d[\d.]*|puluhan|ratusan|ribuan)\s+)?(?:sertifikat|sertipikat|ptsl|wakaf|bmn)\b/i;
 
 export const POSITIVE_MITIGATION_REGEX =
-  /\b(?:(?:bebas|anti|zero|tanpa|tak perlu|tidak perlu|tak lagi bergantung|tidak lagi bergantung|jauh dari|hindari|menghindari|cegah|mencegah|pencegahan|berantas|memberantas|pemberantasan|basmi|membasmi|sikat|menyikat|atasi|mengatasi|perangi|memerangi|lawan|melawan|hapus|menghapus|pangkas|memangkas|tuntas|tuntaskan|menuntaskan|selesaikan|menyelesaikan|tidak ada|tak ada|nihil)(?:[\s-]+(?:dari|praktik|adanya|lewat|melalui|pada))?[\s-]+(?:pungli|pungutan liar|calo|percaloan|perantara|mafia tanah|korupsi|suap|sengketa|antrean|berkas lama|tunggakan|residu ptsl|masalah|hambatan)|(?:ungkap|mengungkap|pengungkapan|bongkar|membongkar|gulung|menggulung|bekuk|membekuk)(?:[\s-]+(?:kasus|sindikat|jaringan|komplotan|praktik))?[\s-]+(?:mafia tanah|pungli|pungutan liar|calo|percaloan|pemalsuan sertifikat|pemalsuan sertipikat)|(?:workshop|sosialisasi|edukasi|deklarasi|pembinaan|budaya|komitmen)[\s-]+(?:integritas[\s-]+(?:dan[\s-]+)?)?(?:anti[\s-]*korupsi|anti[\s-]*pungli|anti[\s-]*calo)(?:[\s-]+kpk)?)/gi;
+  /\b(?:(?:bebas|anti|zero|tanpa|tak perlu|tidak perlu|tak lagi bergantung|tidak lagi bergantung|jauh dari|hindari|menghindari|cegah|mencegah|pencegahan|berantas|memberantas|pemberantasan|basmi|membasmi|sikat|menyikat|atasi|mengatasi|perangi|memerangi|lawan|melawan|hapus|menghapus|pangkas|memangkas|tuntas|tuntaskan|menuntaskan|selesaikan|menyelesaikan|tidak ada|tak ada|nihil)(?:[\s-]+(?:dari|praktik|adanya|lewat|melalui|pada))?[\s-]+(?:pungli|pungutan liar|calo|percaloan|perantara|mafia tanah|korupsi|suap|sengketa|antrean|berkas lama|tunggakan|residu ptsl|masalah|hambatan)|(?:tidak|tak|gak|ga|nggak|ndak|bukan|tanpa)[\s-]+(?:ribet|lama|lemot|lambat|dipersulit|diputer|oknum|antre|antri|antrean|susah|mengecewakan)|(?:ungkap|mengungkap|pengungkapan|bongkar|membongkar|gulung|menggulung|bekuk|membekuk)(?:[\s-]+(?:kasus|sindikat|jaringan|komplotan|praktik))?[\s-]+(?:mafia tanah|pungli|pungutan liar|calo|percaloan|pemalsuan sertifikat|pemalsuan sertipikat)|(?:workshop|sosialisasi|edukasi|deklarasi|pembinaan|budaya|komitmen)[\s-]+(?:integritas[\s-]+(?:dan[\s-]+)?)?(?:anti[\s-]*korupsi|anti[\s-]*pungli|anti[\s-]*calo)(?:[\s-]+kpk)?)/gi;
+
+export const NEGATED_POSITIVE_REGEX =
+  /\b(?:tidak|tak|kurang|belum|blm|belom|bukan|gak|ga|nggak|ndak|susah|sulit|jangan)[\s-]+(?:cepat|makin cepat|mudah|makin mudah|permudah|mempermudah|ramah|lancar|beres|rampung|tuntas|selesai|efektif|transparan|pasti|maksimal|memuaskan|terbantu|bagus|gercep|satset)\b/gi;
 
 export const TANGSEL_SCOPE_REGEX =
   /(^|[^a-z0-9])(tangsel|tangerang selatan|ciputat|serpong|pamulang|pondok aren|pondok ranji|jurang mangu|cirendeu|cempaka putih|cipayung|jelupang|situ rompong|serua|bukit nusa indah|benda baru|pondok benda|rawa buntu|bxc|bintaro jaya xchange)([^a-z0-9]|$)/i;
@@ -187,6 +196,10 @@ export function stripPositiveMitigations(text: string): string {
   return text.replace(POSITIVE_MITIGATION_REGEX, " ");
 }
 
+export function stripNegatedPositives(text: string): string {
+  return text.replace(NEGATED_POSITIVE_REGEX, " ");
+}
+
 /** Klasifikasi sentimen judul-dulu serta tingkat keparahan dan rekomendasi tindak lanjut. */
 export function classifyArticleSentiment(
   title: string,
@@ -198,19 +211,26 @@ export function classifyArticleSentiment(
 } {
   const titleLower = title.toLowerCase();
   const fullText = `${titleLower} ${description.toLowerCase()}`;
+  const titleForPosCheck = stripNegatedPositives(titleLower);
+  const fullTextForPosCheck = stripNegatedPositives(fullText);
   const titleForNegCheck = stripPositiveMitigations(titleLower);
   const fullTextForNegCheck = stripPositiveMitigations(fullText);
 
   const isPositiveTitle =
-    hasWordMatch(titleLower, POSITIVE_KEYWORDS) || POSITIVE_PHRASE_REGEX.test(titleLower);
+    hasWordMatch(titleForPosCheck, POSITIVE_KEYWORDS) ||
+    POSITIVE_PHRASE_REGEX.test(titleForPosCheck);
   const isPositiveFull =
-    hasWordMatch(fullText, POSITIVE_KEYWORDS) || POSITIVE_PHRASE_REGEX.test(fullText);
-  const hasNegativeIncidentInTitle = hasWordMatch(
-    titleForNegCheck,
-    NEGATIVE_INCIDENT_TITLE_KEYWORDS
-  );
-  const isNegativeTitle = hasWordMatch(titleForNegCheck, NEGATIVE_KEYWORDS);
-  const isNegativeFull = hasWordMatch(fullTextForNegCheck, NEGATIVE_KEYWORDS);
+    hasWordMatch(fullTextForPosCheck, POSITIVE_KEYWORDS) ||
+    POSITIVE_PHRASE_REGEX.test(fullTextForPosCheck);
+  const hasNegatedPositiveInTitle = titleForPosCheck !== titleLower;
+  const hasNegatedPositiveInFull = fullTextForPosCheck !== fullText;
+  const hasNegativeIncidentInTitle =
+    hasWordMatch(titleForNegCheck, NEGATIVE_INCIDENT_TITLE_KEYWORDS) ||
+    hasNegatedPositiveInTitle;
+  const isNegativeTitle =
+    hasWordMatch(titleForNegCheck, NEGATIVE_KEYWORDS) || hasNegatedPositiveInTitle;
+  const isNegativeFull =
+    hasWordMatch(fullTextForNegCheck, NEGATIVE_KEYWORDS) || hasNegatedPositiveInFull;
 
   if ((isPositiveTitle && !hasNegativeIncidentInTitle) || (isPositiveFull && !isNegativeFull)) {
     return { sentiment: "positif", severity: "none" };

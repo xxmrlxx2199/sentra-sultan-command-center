@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  Database,
   Eye,
   EyeOff,
   Globe,
@@ -24,6 +25,7 @@ import AmbientParticleBackdrop from "@/components/AmbientParticleBackdrop";
 import CommandCenterTabSwitch from "@/components/CommandCenterTabSwitch";
 import LiveNotificationFeed from "@/components/LiveNotificationFeed";
 import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
+import ArchiveIntelPanel from "@/components/social/ArchiveIntelPanel";
 import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
@@ -38,7 +40,7 @@ import type {
   InstagramProfileData,
 } from "@/app/api/instagram/route";
 
-type SocmedTab = "notifications" | "channels";
+type SocmedTab = "notifications" | "intel" | "channels";
 
 export default function SocmedPage() {
   const [activeTab, setActiveTab] = useState<SocmedTab>("notifications");
@@ -635,13 +637,22 @@ export default function SocmedPage() {
         </section>
 
         {/* SUB-NAV TABS */}
-        <div className="flex items-center flex-wrap gap-2">
+        <div
+          role="tablist"
+          aria-label="Submodul Media Sosial"
+          className="flex items-center overflow-x-auto gap-2 pb-1"
+        >
           {(
             [
               {
                 key: "notifications",
                 label: `Komentar & Konten (${totalLiveComments})`,
                 Icon: MessageSquareText,
+              },
+              {
+                key: "intel",
+                label: "Intelijen & Arsip",
+                Icon: Database,
               },
               ...(userRole === "admin"
                 ? [
@@ -657,20 +668,36 @@ export default function SocmedPage() {
               label: string;
               Icon: React.ComponentType<{ className?: string }>;
             }>
-          ).map(({ key, label, Icon }) => {
+          ).map(({ key, label, Icon }, idx, arr) => {
             const selected = activeTab === key;
             return (
               <button
                 key={key}
+                id={`socmed-tab-${key}`}
                 type="button"
+                role="tab"
+                aria-selected={selected}
                 onClick={() => setActiveTab(key)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono transition-all cursor-pointer border ${
+                onKeyDown={(e) => {
+                  const tabs = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                  if (!tabs?.length) return;
+                  let nextIdx = -1;
+                  if (e.key === "ArrowRight") nextIdx = (idx + 1) % arr.length;
+                  else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + arr.length) % arr.length;
+                  else if (e.key === "Home") nextIdx = 0;
+                  else if (e.key === "End") nextIdx = arr.length - 1;
+                  if (nextIdx >= 0) {
+                    e.preventDefault();
+                    tabs[nextIdx]?.focus();
+                  }
+                }}
+                className={`relative flex-none shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-mono transition-all cursor-pointer border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                   selected
-                    ? "bg-[#f4f4f6] text-[#222124] border-[#f4f4f6] font-semibold shadow-sm"
+                    ? "bg-[#f4f4f6] text-[#222124] border-[#f4f4f6] border-b-2 font-semibold shadow-sm"
                     : "bg-[#29282c]/80 hover:bg-[#313036] text-[#c2c2cc] border-white/12"
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{label}</span>
               </button>
             );
@@ -697,23 +724,32 @@ export default function SocmedPage() {
 
         {/* TAB 1 (DEFAULT): KOTAK MASUK KOMENTAR & PANTAUAN KONTEN SOSMED */}
         {activeTab === "notifications" && (
-          <LiveNotificationFeed
-            igProfile={igProfile}
-            igPosts={igPosts}
-            igComments={igComments}
-            igEvents={igEvents}
-            facebook={otherFb}
-            threads={otherThreads}
-            ytChannel={ytChannel}
-            ytVideos={ytVideos}
-            ytComments={ytComments}
-            ytEvents={ytEvents}
-          />
+          <div role="tabpanel" aria-labelledby="socmed-tab-notifications" tabIndex={0}>
+            <LiveNotificationFeed
+              igProfile={igProfile}
+              igPosts={igPosts}
+              igComments={igComments}
+              igEvents={igEvents}
+              facebook={otherFb}
+              threads={otherThreads}
+              ytChannel={ytChannel}
+              ytVideos={ytVideos}
+              ytComments={ytComments}
+              ytEvents={ytEvents}
+            />
+          </div>
         )}
 
-        {/* TAB 2 (ADMIN ONLY): KANAL, TOKEN API & PANTAUAN MANUAL (IG TOKEN + THREADS/FB/TIKTOK/X) */}
+        {/* TAB 2: INTELIJEN TOPIK, SPIKE ALERT & ARSIP PENCARIAN FTS */}
+        {activeTab === "intel" && (
+          <div role="tabpanel" aria-labelledby="socmed-tab-intel" tabIndex={0}>
+            <ArchiveIntelPanel />
+          </div>
+        )}
+
+        {/* TAB 3 (ADMIN ONLY): KANAL, TOKEN API & PANTAUAN MANUAL (IG TOKEN + THREADS/FB/TIKTOK/X) */}
         {activeTab === "channels" && userRole === "admin" && (
-          <div className="space-y-6">
+          <div role="tabpanel" aria-labelledby="socmed-tab-channels" tabIndex={0} className="space-y-6">
             {/* Admin Instagram Diagnostics & Token Card */}
             <section className="bg-[#29282c]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">

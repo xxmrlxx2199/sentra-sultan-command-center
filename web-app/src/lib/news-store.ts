@@ -172,6 +172,44 @@ export async function listNewsItems(): Promise<NewsItem[]> {
   return res.rows.map(rowToNewsItem);
 }
 
+/** Cari arsip berita memakai indeks Full-Text Search bahasa Indonesia (`idx_news_items_fts`). */
+export async function searchNewsItems(options: {
+  sentiment?: SentimentType;
+  query?: string;
+  limit?: number;
+} = {}): Promise<NewsItem[]> {
+  await ensureNewsAndDomainsSeeded();
+  const clauses: string[] = ["published_at >= '2026-01-01'"];
+  const params: unknown[] = [];
+
+  if (options.sentiment) {
+    params.push(options.sentiment);
+    clauses.push(`sentiment = $${params.length}`);
+  }
+  const cleanQuery = (options.query || "").trim();
+  if (cleanQuery) {
+    params.push(cleanQuery);
+    clauses.push(
+      `to_tsvector('indonesian', title || ' ' || summary) @@ plainto_tsquery('indonesian', $${params.length})`
+    );
+  }
+
+  const limit = Math.max(1, Math.min(200, Math.round(options.limit || 50)));
+  params.push(limit);
+
+  const res = await queryDb<NewsRow>(
+    `SELECT id, title, summary, source_name, source_url, platform, media_scope,
+            sentiment, severity, published_at, detected_at, likes, shares, comments,
+            status, follow_up_note, kaswil_override
+     FROM news_items
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY published_at DESC, created_at DESC
+     LIMIT $${params.length}`,
+    params
+  );
+  return res.rows.map(rowToNewsItem);
+}
+
 export async function listPortalDomains(): Promise<string[]> {
   await ensureNewsAndDomainsSeeded();
   const res = await queryDb<{ domain: string }>(

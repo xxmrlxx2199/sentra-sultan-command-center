@@ -632,3 +632,27 @@ test("portal report summary & OpenXML Excel builder aggregate sentiments, Kaswil
   // Leading formula neutralized with single quote (XML-escaped as &apos;)
   assert.equal(decodedText.includes("&apos;=HYPERLINK("), true);
 });
+
+test("Indonesian social slang and negation rules classify praise, complaints, and negated positives accurately", () => {
+  const slangComplaint = classifyArticleSentiment(
+    "Lama bet proses balik nama, antri pagi masih lemot min"
+  );
+  assert.equal(slangComplaint.sentiment, "negatif");
+
+  const praiseSlang = classifyArticleSentiment(
+    "Alhamdulillah selesai berkas PTSL, admin gercep dan ramah!"
+  );
+  assert.equal(praiseSlang.sentiment, "positif");
+  assert.equal(praiseSlang.severity, "none");
+
+  const negatedPositive = classifyArticleSentiment(
+    "Pelayanan loket tidak cepat dan kurang ramah ke pemohon"
+  );
+  assert.equal(negatedPositive.sentiment, "negatif");
+
+  const mitigatedSlang = classifyArticleSentiment(
+    "Urus sertipikat mandiri ternyata gak ribet dan tanpa antri, sangat membantu"
+  );
+  assert.equal(mitigatedSlang.sentiment, "positif");
+  assert.equal(mitigatedSlang.severity, "none");
+});

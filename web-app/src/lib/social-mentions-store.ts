@@ -188,6 +188,9 @@ export async function upsertSocialMentions(
           reply_to_handle = CASE WHEN EXCLUDED.reply_to_handle <> '' THEN EXCLUDED.reply_to_handle ELSE social_mentions.reply_to_handle END,
           text = EXCLUDED.text,
           url = EXCLUDED.url,
+          sentiment = EXCLUDED.sentiment,
+          severity = EXCLUDED.severity,
+          is_alert = EXCLUDED.is_alert,
           likes = GREATEST(social_mentions.likes, EXCLUDED.likes),
           comments = GREATEST(social_mentions.comments, EXCLUDED.comments),
           shares = GREATEST(social_mentions.shares, EXCLUDED.shares),
@@ -260,6 +263,7 @@ interface MentionRow {
 export async function listSocialMentions(options: {
   platform?: SocialMentionPlatform;
   itemKind?: SocialMentionKind;
+  sentiment?: SentimentType;
   query?: string;
   limit?: number;
 } = {}): Promise<StoredSocialMention[]> {
@@ -274,6 +278,10 @@ export async function listSocialMentions(options: {
   if (options.itemKind) {
     params.push(options.itemKind);
     clauses.push(`item_kind = $${params.length}`);
+  }
+  if (options.sentiment) {
+    params.push(options.sentiment);
+    clauses.push(`sentiment = $${params.length}`);
   }
   const cleanQuery = (options.query || "").trim();
   if (cleanQuery) {

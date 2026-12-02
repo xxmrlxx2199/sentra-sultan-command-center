@@ -118,3 +118,88 @@ body {
     transform: translate3d(5px, 8px, 0px);
   }
 }
+
+.intel-table-wrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 75vh);
+  container-type: inline-size;
+}
+
+.intel-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  inline-size: 100%;
+  --label-2: "Platform";
+  --label-3: "Sentimen";
+  --label-4: "Konten & Konteks";
+  --label-5: "Waktu WIB";
+}
+
+.intel-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: #222124;
+}
+
+.intel-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: #29282c;
+}
+
+@container (width < 640px) {
+  .intel-table,
+  .intel-table thead,
+  .intel-table tbody,
+  .intel-table tr,
+  .intel-table th,
+  .intel-table td {
+    display: block;
+  }
+
+  .intel-table thead {
+    display: none;
+  }
+
+  .intel-table tbody tr {
+    margin-block-end: 0.875rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0.75rem;
+    overflow: hidden;
+    background: rgba(34, 33, 36, 0.75);
+  }
+
+  .intel-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: #313036;
+  }
+
+  .intel-table td:nth-child(2)::before {
+    content: var(--label-2) ": ";
+    font-weight: 600;
+    color: #9e9ea9;
+  }
+
+  .intel-table td:nth-child(3)::before {
+    content: var(--label-3) ": ";
+    font-weight: 600;
+    color: #9e9ea9;
+  }
+
+  .intel-table td:nth-child(4)::before {
+    content: var(--label-4) ": ";
+    font-weight: 600;
+    color: #9e9ea9;
+  }
+
+  .intel-table td:nth-child(5)::before {
+    content: var(--label-5) ": ";
+    font-weight: 600;
+    color: #9e9ea9;
+  }
+}
