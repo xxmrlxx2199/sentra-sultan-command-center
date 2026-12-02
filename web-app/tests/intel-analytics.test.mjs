@@ -227,7 +227,31 @@ test("Fase 3 analyzeIntelDocuments ranks Top Media, Top Voices, duplicate cluste
       publishedAt: "2026-12-02 08:05",
       sentiment: "positif",
     },
-    // Placeholder handle repeats must NOT trigger frequency spike
+    // Placeholder handle repeats must NOT trigger frequency spike; @popular directories must NOT trigger copy-paste
+    {
+      id: "s-pop-1",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "mention",
+      sourceType: "public",
+      actorName: "@popular",
+      url: "https://www.instagram.com/popular/bpn-tangsel/",
+      text: "Watch short videos about bpn tangsel from people around the world on Instagram",
+      publishedAt: "2026-12-02 10:50",
+      sentiment: "netral",
+    },
+    {
+      id: "s-pop-2",
+      sourceGroup: "social",
+      platform: "instagram",
+      itemKind: "mention",
+      sourceType: "public",
+      actorName: "@popular",
+      url: "https://www.instagram.com/popular/tangsel/",
+      text: "Watch short videos about tangsel from people around the world on Instagram",
+      publishedAt: "2026-12-02 10:55",
+      sentiment: "netral",
+    },
     {
       id: "s-ph-1",
       sourceGroup: "social",

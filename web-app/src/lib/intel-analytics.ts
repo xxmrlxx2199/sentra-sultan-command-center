@@ -544,10 +544,12 @@ export function analyzeIntelDocuments(
         const actor = resolveSocialActor(doc);
         const isOfficial = isOfficialSocialDoc(doc, actor);
         const lowerActor = actor.toLowerCase();
+        const isDirectoryNoise =
+          lowerActor === "@popular" || /instagram\.com\/popular\//i.test(doc.url || "");
         if (!isOfficial && !PLACEHOLDER_SOCIAL_ACTORS.has(lowerActor)) {
           recordActorStats(voiceMap, actor, doc.sentiment, isAlert, doc.platform);
         }
-        if (!isOfficial) {
+        if (!isOfficial && !isDirectoryNoise) {
           socialPatternItems.push({
             doc,
             actor,
