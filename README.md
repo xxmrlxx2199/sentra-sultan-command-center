@@ -52,14 +52,11 @@ Dashboard monitoring media lokal/nasional, analisis sentimen publik, pemantauan 
 
    Pastikan `DATABASE_URL`, `AUTH_SESSION_SECRET`, dan `COMMAND_CENTER_ADMIN_PASSWORD` sudah terisi.
 
-4. Jalankan server pengembangan:
-   - **Dari root repo (macOS / Linux):** `./JALANKAN_COMMAND_CENTER.sh`
-   - **Dari root repo (Windows):** klik ganda / jalankan `JALANKAN_COMMAND_CENTER.bat`
-   - **Manual (di dalam folder `web-app/`):**
+4. Jalankan server pengembangan (di dalam folder `web-app/`):
 
-     ```bash
-     npm run dev
-     ```
+   ```bash
+   npm run dev
+   ```
 
    Buka [http://localhost:3000](http://localhost:3000).
 
