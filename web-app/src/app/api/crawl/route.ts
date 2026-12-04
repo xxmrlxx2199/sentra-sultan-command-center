@@ -93,6 +93,7 @@ interface RawCandidate {
   title: string;
   url: string;
   summary: string;
+  bodyTextForScope?: string;
   sourceName: string;
   publishedDate: Date;
   defaultScope: MediaScopeType;
@@ -174,6 +175,9 @@ function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): N
     .trim();
   const titleLower = decodedTitle.toLowerCase();
   const fullText = `${titleLower} ${cleanDesc.toLowerCase()}`;
+  const scopeText = candidate.bodyTextForScope
+    ? `${fullText} ${candidate.bodyTextForScope.toLowerCase()}`
+    : fullText;
 
   const lowerSource = candidate.sourceName.toLowerCase();
   const lowerUrl = candidate.url.toLowerCase();
@@ -195,14 +199,14 @@ function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): N
     );
 
   // Strict Tangsel scope: MUST match pertanahan/BPN keyword AND explicitly mention Tangerang Selatan area
-  const isLandIssue = hasWordMatch(titleLower, LAND_KEYWORDS) || hasWordMatch(fullText, LAND_KEYWORDS);
-  const isTangselArea = hasWordMatch(fullText, TANGSEL_KEYWORDS);
+  const isLandIssue = hasWordMatch(titleLower, LAND_KEYWORDS) || hasWordMatch(scopeText, LAND_KEYWORDS);
+  const isTangselArea = hasWordMatch(scopeText, TANGSEL_KEYWORDS);
   const explicitlyMentionsTangsel =
-    hasWordMatch(fullText, ["tangsel", "tangerang selatan", "kantah tangsel", "bpn tangsel", "situ rompong"]);
-  const hasOutOfScopeMarker = OUT_OF_SCOPE_MARKERS.some((m) => titleLower.includes(m) || fullText.includes(m));
+    hasWordMatch(scopeText, ["tangsel", "tangerang selatan", "kantah tangsel", "bpn tangsel", "situ rompong"]);
+  const hasOutOfScopeMarker = OUT_OF_SCOPE_MARKERS.some((m) => titleLower.includes(m) || scopeText.includes(m));
   const isNonLandCertificate =
-    /(sertifikat halal|sertifikasi halal|halal gratis|sertifikat vaksin|sertifikat laik|sertifikat kompetensi|sertifikat profesi)/i.test(fullText) &&
-    !hasWordMatch(fullText, ["bpn", "kantah", "kantor pertanahan", "atr/bpn", "tanah", "lahan", "ptsl", "shgb", "shm"]);
+    /(sertifikat halal|sertifikasi halal|halal gratis|sertifikat vaksin|sertifikat laik|sertifikat kompetensi|sertifikat profesi)/i.test(scopeText) &&
+    !hasWordMatch(scopeText, ["bpn", "kantah", "kantor pertanahan", "atr/bpn", "tanah", "lahan", "ptsl", "shgb", "shm"]);
 
   if (!isLandIssue || !isTangselArea || isNonLandCertificate) return null;
   if (hasOutOfScopeMarker && !explicitlyMentionsTangsel) return null;
@@ -899,7 +903,7 @@ export async function POST(req: NextRequest) {
     const htmlProbeTask = withTimeout(
       runWithConcurrency(
         nonRssDomains,
-        10,
+        15,
         async (domain) => {
           // 5A. Blogspot indie blogs
           if (domain.endsWith(".blogspot.com")) {
@@ -953,11 +957,11 @@ export async function POST(req: NextRequest) {
             : [`https://${domain}`, `https://www.${domain}`];
 
           for (const baseOrigin of baseOrigins) {
-            if (discoveredLinks.size >= 4) break;
+            if (discoveredLinks.size >= 6) break;
             let hostReachable = false;
             let hostBlocked = false;
             for (const probePath of probePaths) {
-              if (discoveredLinks.size >= 4 || hostBlocked) break;
+              if (discoveredLinks.size >= 6 || hostBlocked) break;
               try {
                 const res = await safeCrawlFetch(`${baseOrigin}${probePath}`, {
                   signal: AbortSignal.timeout(3500),
@@ -975,7 +979,7 @@ export async function POST(req: NextRequest) {
                 const html = await readBoundedText(res, 512 * 1024);
                 const $ = cheerio.load(html);
                 $("a[href]").each((_, el) => {
-                  if (discoveredLinks.size >= 4) return false;
+                  if (discoveredLinks.size >= 6) return false;
                   const rawHref = ($(el).attr("href") || "").trim();
                   if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:") || rawHref.startsWith("mailto:")) {
                     return;
@@ -1061,7 +1065,7 @@ export async function POST(req: NextRequest) {
           }
 
           // Fetch metadata (real published date & summary via Cheerio) for matched article pages
-          for (const [articleUrl, anchorTitle] of Array.from(discoveredLinks.entries()).slice(0, 3)) {
+          for (const [articleUrl, anchorTitle] of Array.from(discoveredLinks.entries()).slice(0, 6)) {
             const normTitle = anchorTitle.toLowerCase();
             if (seenKeys.has(normTitle)) continue;
             try {
@@ -1086,13 +1090,14 @@ export async function POST(req: NextRequest) {
                 $art('meta[name="description"]').attr("content") ||
                 "";
 
-              const paragraphs = $art("article p, .entry-content p, .read__content p, .post-content p, main p, p")
-                .slice(0, 5)
+              const fullParagraphText = $art("article p, .entry-content p, .read__content p, .post-content p, main p, p")
+                .slice(0, 20)
                 .map((_, el) => decodeHtmlEntities($art(el).text()).replace(/\s+/g, " ").trim())
                 .get()
                 .filter((p) => p.length > 30)
-                .join(" ")
-                .slice(0, 450);
+                .join(" ");
+              const paragraphs = fullParagraphText.slice(0, 450);
+              const bodyTextForScope = fullParagraphText.slice(0, 3500);
 
               const finalTitle = decodeHtmlEntities(rawTitle).replace(/\s+/g, " ").trim() || anchorTitle;
               const finalNorm = finalTitle.toLowerCase();
@@ -1107,6 +1112,7 @@ export async function POST(req: NextRequest) {
                 title: finalTitle,
                 url: articleUrl,
                 summary: finalSummary,
+                bodyTextForScope,
                 sourceName: domain,
                 publishedDate: parsedDate,
                 defaultScope: "lokal",
@@ -1117,9 +1123,9 @@ export async function POST(req: NextRequest) {
             }
           }
         },
-        13_000
+        18_000
       ),
-      14_000,
+      19_000,
       "html_probe_deadline"
     ).catch(() => {});
 
