@@ -4,6 +4,7 @@ import React from "react";
 import { Building2, Check, Copy, PlusCircle, Printer, Share2, Trash2 } from "lucide-react";
 import type { KaswilOverrideValue, PlatformType, SentimentType, SeverityType } from "@/types/news";
 import { KASWIL_DEFINITIONS } from "@/lib/kaswil-classification";
+import { MAX_CUSTOM_DOMAINS } from "@/lib/news-classification";
 
 export interface PortalManualFormState {
   title: string;
@@ -457,7 +458,7 @@ export function ManageSourcesModal({
 
           <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
             <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] block">
-              Portal Terdaftar ({domains.length} / maks. 100):
+              Portal Terdaftar ({domains.length} / maks. {MAX_CUSTOM_DOMAINS}):
             </span>
             {domains.map((dom) => (
               <div
