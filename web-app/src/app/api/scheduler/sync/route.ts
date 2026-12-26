@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeApiRequest } from "@/lib/auth";
 import { getKvJson, hasDatabaseConfig, setKvJson } from "@/lib/db";
 import { getAiQueueStatus, processAiSentimentQueue } from "@/lib/gemini-sentiment";
+import { syncGoogleReviewsFromSerper } from "@/lib/google-reviews-serper";
 import { checkRateLimitAsync, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { getSocialMentionsStats } from "@/lib/social-mentions-store";
 import { syncPublicSocialWebSearch } from "@/lib/social-web-search";
@@ -233,12 +234,21 @@ export async function POST(req: NextRequest) {
           searchRes.error ||
           `${searchRes.savedCount} tersimpan (${searchRes.threadsCount} Threads)`,
       };
+      const grStart = Date.now();
+      const grRes = await syncGoogleReviewsFromSerper({ force });
+      summary.googleReviews = {
+        ran: true,
+        ok: !grRes.error && grRes.mode === "live",
+        durationMs: Date.now() - grStart,
+        summary: grRes.error || `${grRes.reviews.length} ulasan ★1 (${grRes.mode})`,
+      };
     } else {
       const skipped: SchedulerTaskResult = { ran: false, skippedReason: "cooldown" };
       summary.youtube = skipped;
       summary.instagram = skipped;
       summary.socialOther = skipped;
       summary.socialSearch = skipped;
+      summary.googleReviews = skipped;
     }
 
     if (aiDue) {
@@ -262,7 +272,8 @@ export async function POST(req: NextRequest) {
       summary.youtube.ok ||
         summary.instagram.ok ||
         summary.socialOther.ok ||
-        summary.socialSearch?.ok
+        summary.socialSearch?.ok ||
+        summary.googleReviews?.ok
     );
     const nextState: SchedulerState = {
       lastRunAt: nowIso,

@@ -45,7 +45,11 @@ import {
   type SocmedReportInput,
 } from "@/lib/portal-report-export";
 import { formatWibDateKey, formatWibLongDate } from "@/lib/wib-time";
-import { GOOGLE_REVIEWS_BINTANG_SATU } from "@/types/news";
+import {
+  GOOGLE_MAPS_DIRECT_PLACE_URL,
+  GOOGLE_REVIEWS_BINTANG_SATU,
+  type GoogleReviewItem,
+} from "@/types/news";
 import type { LiveChannelState } from "@/app/api/social-other/route";
 import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
 import type { YouTubeVideoItem, YouTubeCommentItem } from "@/app/api/youtube/route";
@@ -135,6 +139,17 @@ function SocmedPageInner() {
   const [otherLoading, setOtherLoading] = useState(false);
   const [otherError, setOtherError] = useState("");
   const [otherServerless, setOtherServerless] = useState(false);
+
+  // Google Reviews Live State (Serper.dev)
+  const [googleReviews, setGoogleReviews] = useState<GoogleReviewItem[]>(GOOGLE_REVIEWS_BINTANG_SATU);
+  const [grLoading, setGrLoading] = useState(false);
+  const [grError, setGrError] = useState("");
+  const [grMode, setGrMode] = useState<"live" | "fallback">("fallback");
+  const [grLastSyncedWib, setGrLastSyncedWib] = useState<string | null>(null);
+  const [grPlaceRating, setGrPlaceRating] = useState<number | null>(null);
+  const [grPlaceRatingCount, setGrPlaceRatingCount] = useState<number | null>(null);
+  const [grMapsUrl, setGrMapsUrl] = useState<string>(GOOGLE_MAPS_DIRECT_PLACE_URL);
+
   const [isWaModalOpen, setIsWaModalOpen] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [todayString, setTodayString] = useState("Hari Ini");
@@ -305,13 +320,56 @@ function SocmedPageInner() {
     }
   };
 
+  const fetchGoogleReviews = useCallback(async (forceRefresh = false) => {
+    setGrLoading(true);
+    setGrError("");
+    try {
+      const url = forceRefresh ? "/api/google-reviews?refresh=1" : "/api/google-reviews";
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.status === 401) {
+        window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        mode?: "live" | "fallback";
+        reviews?: GoogleReviewItem[];
+        lastSyncedAtWib?: string | null;
+        place?: {
+          rating?: number | null;
+          ratingCount?: number | null;
+          mapsUrl?: string;
+        };
+        error?: string;
+      };
+      if (!res.ok || data.success === false) {
+        setGrError(data.error || "Gagal memuat Google Review dari Serper.");
+        return;
+      }
+      if (Array.isArray(data.reviews)) setGoogleReviews(data.reviews);
+      setGrMode(data.mode === "live" ? "live" : "fallback");
+      setGrLastSyncedWib(data.lastSyncedAtWib ?? null);
+      setGrPlaceRating(typeof data.place?.rating === "number" ? data.place.rating : null);
+      setGrPlaceRatingCount(
+        typeof data.place?.ratingCount === "number" ? data.place.ratingCount : null
+      );
+      if (data.place?.mapsUrl) setGrMapsUrl(data.place.mapsUrl);
+      if (data.error) setGrError(data.error);
+    } catch {
+      setGrError("Koneksi ke endpoint /api/google-reviews gagal.");
+    } finally {
+      setGrLoading(false);
+    }
+  }, []);
+
   const refreshAll = useCallback(
     (forceRefresh = true) => {
       void fetchInstagram(forceRefresh);
       void fetchYouTube(forceRefresh);
       void fetchOtherChannels(forceRefresh);
+      void fetchGoogleReviews(forceRefresh);
     },
-    [fetchInstagram, fetchYouTube, fetchOtherChannels]
+    [fetchInstagram, fetchYouTube, fetchOtherChannels, fetchGoogleReviews]
   );
 
   useEffect(() => {
@@ -322,12 +380,13 @@ function SocmedPageInner() {
       void fetchInstagram(false);
       void fetchYouTube(false);
       void fetchOtherChannels();
+      void fetchGoogleReviews(false);
     };
     void initFetch();
     return () => {
       active = false;
     };
-  }, [fetchInstagram, fetchYouTube, fetchOtherChannels]);
+  }, [fetchInstagram, fetchYouTube, fetchOtherChannels, fetchGoogleReviews]);
 
   const syncPolicy = useMemo(
     () =>
@@ -363,7 +422,7 @@ function SocmedPageInner() {
     fetchOtherChannels,
   ]);
 
-  const isRefreshing = ytLoading || igLoading || otherLoading;
+  const isRefreshing = ytLoading || igLoading || otherLoading || grLoading;
   const threadsComments = useMemo(() => otherThreads?.comments || [], [otherThreads?.comments]);
   const threadsPublicMentions = useMemo(
     () => otherThreads?.publicMentions || [],
@@ -395,12 +454,12 @@ function SocmedPageInner() {
     igComments.length + fbComments.length + ytComments.length + threadsComments.length + threadsPublicMentions.length;
 
   const googleReviews2026 = useMemo(
-    () => GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => String(r.year) === "2026").length,
-    []
+    () => googleReviews.filter((r) => String(r.year) === "2026").length,
+    [googleReviews]
   );
   const googleReviewsFollowUp = useMemo(
-    () => GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => r.status === "perlu_tindak_lanjut"),
-    []
+    () => googleReviews.filter((r) => r.status === "perlu_tindak_lanjut"),
+    [googleReviews]
   );
 
   const socmedWaBriefText = useMemo(() => {
@@ -425,7 +484,7 @@ function SocmedPageInner() {
     text += `• Threads (${otherThreads?.handle || "@kantahtangsel"}): ${otherThreads?.status === "connected" ? `${threadsPosts.length} utas | ${threadsComments.length} balasan | ${threadsPublicMentions.length} mention` : "Belum terhubung"}\n`;
     text += `• TikTok (@kantahtangsel): ${tiktokTracked.length} pantauan | ${tiktokViews.toLocaleString("id-ID")} views | ${tiktokAlerts} alert\n`;
     text += `• X / Twitter (@kantahtangsel): ${xTracked.length} pantauan | ${xInteractions.toLocaleString("id-ID")} interaksi | ${xAlerts} alert\n`;
-    text += `• Google Review ★1: ${GOOGLE_REVIEWS_BINTANG_SATU.length} ulasan (2026: ${googleReviews2026} | Perlu Tindak Lanjut: ${googleReviewsFollowUp.length})\n\n`;
+    text += `• Google Review ★1: ${googleReviews.length} ulasan (2026: ${googleReviews2026} | Belum Dibalas: ${googleReviewsFollowUp.length})\n\n`;
 
     const alertLines: string[] = [];
     for (const c of igComments.filter((x) => x.isAlert)) {
@@ -481,6 +540,7 @@ function SocmedPageInner() {
     xInteractions,
     xAlerts,
     trackedPosts,
+    googleReviews,
     googleReviews2026,
     googleReviewsFollowUp,
     totalLiveComments,
@@ -547,11 +607,14 @@ function SocmedPageInner() {
       {
         channel: "Google Review",
         account: "Google Maps · Tangsel",
-        status: "ARSIP AUDIT",
-        audienceOrTotal: GOOGLE_REVIEWS_BINTANG_SATU.length,
+        status: grMode === "live" ? "LIVE SERPER" : "ARSIP AUDIT",
+        audienceOrTotal: googleReviews.length,
         commentOrTrackedCount: googleReviews2026,
         alertCount: googleReviewsFollowUp.length,
-        note: "Total ulasan ★1 | Kolom Tengah: ulasan 2026",
+        note:
+          grPlaceRating !== null
+            ? `${grPlaceRating.toFixed(1)}★ (${(grPlaceRatingCount ?? 0).toLocaleString("id-ID")} total ulasan) | Kolom Tengah: ulasan 2026`
+            : "Total ulasan ★1 | Kolom Tengah: ulasan 2026",
       },
     ];
 
@@ -645,7 +708,7 @@ function SocmedPageInner() {
       filterLabel,
       channelRows,
       feedRows: scopedFeed,
-      googleReviews: GOOGLE_REVIEWS_BINTANG_SATU,
+      googleReviews,
     };
   }, [
     activeTab,
@@ -675,8 +738,12 @@ function SocmedPageInner() {
     xInteractions,
     xAlerts,
     trackedPosts,
+    googleReviews,
     googleReviews2026,
     googleReviewsFollowUp.length,
+    grMode,
+    grPlaceRating,
+    grPlaceRatingCount,
   ]);
 
   const handleExportSocmedExcel = () => {
@@ -819,7 +886,7 @@ function SocmedPageInner() {
                   }`}
                 >
                   <Star className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-                  <span>Google Review ({GOOGLE_REVIEWS_BINTANG_SATU.length})</span>
+                  <span>Google Review ({googleReviews.length})</span>
                 </button>
               </div>
             ) : (
@@ -1226,30 +1293,44 @@ function SocmedPageInner() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-[#f4f4f6] truncate">Google Review</p>
-                  <p className="text-[11px] font-mono text-[#9898a2] truncate">Google Maps · Tangsel</p>
+                  <p className="text-[11px] font-mono text-[#9898a2] truncate">
+                    {grPlaceRating !== null
+                      ? `${grPlaceRating.toFixed(1)}★ · ${(grPlaceRatingCount ?? 0).toLocaleString("id-ID")} ulasan`
+                      : "Google Maps · Tangsel"}
+                  </p>
                 </div>
               </div>
-              <span className="text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 whitespace-nowrap shrink-0">
-                ARSIP AUDIT
+              <span
+                className={`text-[10px] font-mono tracking-wider px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
+                  grMode === "live"
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
+                    : "bg-amber-400/15 text-amber-300 border-amber-400/30"
+                }`}
+              >
+                {grMode === "live" ? "LIVE SERPER" : "ARSIP AUDIT"}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
               <div>
                 <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Ulasan ★1</p>
                 <p className="text-base font-medium font-mono text-white">
-                  {GOOGLE_REVIEWS_BINTANG_SATU.length}
+                  {googleReviews.length}
                 </p>
               </div>
               <div>
                 <p className="text-[10px] text-[#8f8f99] font-mono uppercase">2026</p>
                 <p className="text-base font-medium font-mono text-amber-300">
-                  {GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => String(r.year) === "2026").length}
+                  {googleReviews2026}
                 </p>
               </div>
               <div>
-                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">2025</p>
-                <p className="text-base font-medium font-mono text-white">
-                  {GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => String(r.year) === "2025").length}
+                <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Belum Balas</p>
+                <p
+                  className={`text-base font-medium font-mono ${
+                    googleReviewsFollowUp.length > 0 ? "text-rose-400" : "text-emerald-400"
+                  }`}
+                >
+                  {googleReviewsFollowUp.length}
                 </p>
               </div>
             </div>
@@ -1297,7 +1378,19 @@ function SocmedPageInner() {
 
         {/* GOOGLE REVIEW AUDIT VIEW (CLICKED VIA TAB OR GOOGLE REVIEW CARD) */}
         {activeTab === "google-review" && (
-          <GoogleReviewAuditPanel variant="inline" />
+          <GoogleReviewAuditPanel
+            variant="inline"
+            reviews={googleReviews}
+            loading={grLoading}
+            error={grError}
+            mode={grMode}
+            lastSyncedAtWib={grLastSyncedWib}
+            placeRating={grPlaceRating}
+            placeRatingCount={grPlaceRatingCount}
+            mapsUrl={grMapsUrl}
+            canRefresh={userRole === "admin" || userRole === "operator"}
+            onRefresh={() => void fetchGoogleReviews(true)}
+          />
         )}
 
         {/* KANAL, TOKEN API & PANTAUAN MANUAL (token tetap khusus Admin) */}

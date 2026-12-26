@@ -9,15 +9,24 @@ export interface GoogleReviewItem {
   id: string;
   author: string;
   authorDetails?: string;
-  year: number; // 2026 | 2025 | 2024 | 2023
+  year: number; // 2026 | 2025 | 2024 | 2023 | ...
   rating: number; // 1
   dateStr: string;
-  category: "Antrean & Loket" | "Waktu Berkas (Roya/Balik Nama)" | "PTSL & Sengketa" | "Petugas & Komunikasi" | "Oknum / Calo";
+  isoDate?: string;
+  likes?: number;
+  category:
+    | "Antrean & Loket"
+    | "Waktu Berkas (Roya/Balik Nama)"
+    | "PTSL & Sengketa"
+    | "Petugas & Komunikasi"
+    | "Oknum / Calo"
+    | "Pelayanan Umum";
   reviewText: string;
   officialReply?: string;
+  hasOwnerReply?: boolean;
   status: "perlu_tindak_lanjut" | "terverifikasi" | "selesai";
   recommendedAction: string;
-  reviewUrl: string; // Tautan langsung popout ke ulasan / pencarian pengulas di Google Maps
+  reviewUrl: string; // Tautan langsung popout ke ulasan / lokasi Google Maps
 }
 
 export interface NewsItem {
@@ -627,7 +636,8 @@ export const INITIAL_NEWS_DATA: NewsItem[] = [
   }
 ];
 
-export const GOOGLE_MAPS_DIRECT_PLACE_URL = "https://www.google.com/search?q=kantah+tangsel&oq=kantah+tangsel&gs_lcrp=EgZjaHJvbWUyBggAEEUYOTIPCAEQLhgnGK8BGMcBGI4FMgYIAhAjGCcyCAgDEAAYFhgeMggIBBAAGBYYHjIGCAUQRRg8MgYIBhBFGDwyBggHEEUYPNIBCDI3OTZqMGo3qAIAsAIA&sourceid=chrome&source=chrome.ob&ie=UTF-8#mpd=~3085413475207009524/customers/reviews?p%3DCgZyYXRpbmcSA2FsbA";
+export const GOOGLE_MAPS_DIRECT_PLACE_URL =
+  "https://www.google.com/maps/place/?q=place_id:ChIJ8SMKvi3laS4RwBG2VQKfr6I";
 
 export const GOOGLE_REVIEWS_BINTANG_SATU: GoogleReviewItem[] = [
   // ================= 2026 =================

@@ -53,6 +53,7 @@ export async function proxy(request: NextRequest) {
     pathname === "/api/instagram" ||
     pathname === "/api/social-other" ||
     pathname === "/api/social-search" ||
+    pathname === "/api/google-reviews" ||
     pathname === "/api/mentions" ||
     pathname === "/api/intel" ||
     pathname.startsWith("/api/ai/");
