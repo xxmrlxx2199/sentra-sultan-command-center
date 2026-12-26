@@ -15,7 +15,6 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
-  Star,
   Users,
   X,
 } from "lucide-react";
@@ -28,7 +27,6 @@ export type CommandCenterNavKey =
   | "portal-active"
   | "portal-resolved"
   | "socmed-feed"
-  | "socmed-review"
   | "socmed-channels"
   | "analytic-radar"
   | "analytic-actors"
@@ -99,17 +97,10 @@ const NAV_GROUPS: Array<{
     items: [
       {
         key: "socmed-feed",
-        label: "Live Feed & Komentar",
+        label: "Socmed & Review",
         href: "/socmed",
         iconClass: "text-fuchsia-300",
         Icon: Share2,
-      },
-      {
-        key: "socmed-review",
-        label: "Google Review",
-        href: "/socmed?channel=google-review",
-        iconClass: "text-amber-300",
-        Icon: Star,
       },
       {
         key: "socmed-channels",

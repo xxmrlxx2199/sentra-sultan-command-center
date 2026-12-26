@@ -426,13 +426,7 @@ function SocmedPageInner() {
 
       <CommandCenterSidebar
         activeModule="socmed"
-        activeNavKey={
-          activeTab === "google-review"
-            ? "socmed-review"
-            : activeTab === "channels"
-            ? "socmed-channels"
-            : "socmed-feed"
-        }
+        activeNavKey={activeTab === "channels" ? "socmed-channels" : "socmed-feed"}
         userRole={userRole}
       >
         {/* STICKY MINIMAL DARK HEADER */}
@@ -452,11 +446,11 @@ function SocmedPageInner() {
                   </span>
                 </div>
                 <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
-                  {activeTab === "google-review"
-                    ? "Google Review"
-                    : activeTab === "channels"
+                  {activeTab === "channels"
                     ? "Kanal, Token & Pantauan"
-                    : "Live Feed & Komentar"}
+                    : activeTab === "google-review"
+                    ? "Socmed & Review — Google Review"
+                    : "Socmed & Review"}
                 </h1>
               </div>
             </div>
@@ -912,6 +906,49 @@ function SocmedPageInner() {
           </div>
         )}
 
+        {/* IN-PAGE SWITCHER: LIVE FEED & GOOGLE REVIEW */}
+        {activeTab !== "channels" && (
+          <div className="flex items-center flex-wrap gap-2">
+            <div
+              role="tablist"
+              aria-label="Tampilan Socmed dan Review"
+              className="inline-flex items-center gap-1 bg-[#222124] p-1 rounded-xl border border-white/10"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "notifications"}
+                onClick={() => setActiveTab("notifications")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  activeTab === "notifications"
+                    ? "bg-[#f4f4f6] text-[#222124] font-semibold"
+                    : "text-[#a6a6b0] hover:text-white"
+                }`}
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Live Feed &amp; Komentar</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "google-review"}
+                onClick={() => {
+                  setPlatformFilter("all");
+                  setActiveTab("google-review");
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  activeTab === "google-review"
+                    ? "bg-amber-400/20 text-amber-200 border border-amber-400/40 font-medium"
+                    : "text-[#a6a6b0] hover:text-white"
+                }`}
+              >
+                <Star className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                <span>Google Review ({GOOGLE_REVIEWS_BINTANG_SATU.length})</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* DEFAULT VIEW: KOTAK MASUK KOMENTAR & PANTAUAN KONTEN SOSMED */}
         {activeTab === "notifications" && (
           <div>
@@ -933,21 +970,9 @@ function SocmedPageInner() {
           </div>
         )}
 
-        {/* GOOGLE REVIEW AUDIT VIEW (CLICKED VIA GOOGLE REVIEW CARD) */}
+        {/* GOOGLE REVIEW AUDIT VIEW (CLICKED VIA TAB OR GOOGLE REVIEW CARD) */}
         {activeTab === "google-review" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setActiveTab("notifications")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/12 border border-white/12 text-xs text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Kembali ke Live Feed</span>
-              </button>
-            </div>
-            <GoogleReviewAuditPanel variant="inline" />
-          </div>
+          <GoogleReviewAuditPanel variant="inline" />
         )}
 
         {/* KANAL, TOKEN API & PANTAUAN MANUAL (token tetap khusus Admin) */}
