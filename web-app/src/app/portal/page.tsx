@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { Suspense, useState, useEffect, useMemo, useCallback } from "react";
 import dynamic from "next/dynamic";
+import { useRouter, useSearchParams } from "next/navigation";
 import CommandCenterSidebar, {
   SidebarMobileTrigger,
 } from "@/components/CommandCenterSidebar";
@@ -81,10 +82,23 @@ function formatMonthLabel(ym: string): string {
   }).format(new Date(Date.UTC(year, monthIndex, 1)));
 }
 
-export default function PortalWebPage() {
+function PortalWebPageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const statusView: "active" | "resolved" =
+    searchParams.get("status") === "resolved" ? "resolved" : "active";
+  const setStatusView = useCallback(
+    (next: "active" | "resolved") => {
+      router.replace(
+        next === "resolved" ? "/portal?status=resolved" : "/portal",
+        { scroll: false }
+      );
+    },
+    [router]
+  );
+
   // Data & Operational Workspace State
   const [newsList, setNewsList] = useState<NewsItem[]>([]);
-  const [statusView, setStatusView] = useState<"active" | "resolved">("active");
   const [searchTerm, setSearchTerm] = useState("");
   const [sentimentFilter, setSentimentFilter] = useState<string>("all");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
@@ -912,6 +926,7 @@ export default function PortalWebPage() {
 
           <CommandCenterSidebar
             activeModule="portal"
+            activeNavKey={statusView === "resolved" ? "portal-resolved" : "portal-active"}
             userRole={userRole}
             sidebarContent={(closeMobile) => (
               <>
@@ -1028,7 +1043,7 @@ export default function PortalWebPage() {
                       </span>
                     </div>
                     <h1 className="text-sm font-medium tracking-tight text-[#f0f2f0] truncate">
-                      Portal Web
+                      {statusView === "resolved" ? "Portal Web — Arsip Selesai" : "Portal Web"}
                     </h1>
                   </div>
                 </div>
@@ -1632,5 +1647,13 @@ export default function PortalWebPage() {
 
       <PortalPrintReport items={reportItems} meta={reportMeta} />
     </div>
+  );
+}
+
+export default function PortalWebPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#222124]" />}>
+      <PortalWebPageInner />
+    </Suspense>
   );
 }

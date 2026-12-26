@@ -1,7 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,7 +15,6 @@ import {
   KeyRound,
   Radio,
   RefreshCw,
-  Settings2,
   Share2,
   ShieldAlert,
   SlidersHorizontal,
@@ -46,17 +46,29 @@ import type {
 
 type SocmedTab = "notifications" | "google-review" | "channels";
 
-export default function SocmedPage() {
-  const [activeTab, setActiveTab] = useState<SocmedTab>("notifications");
+function SocmedPageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawChannel = searchParams.get("channel");
+  const activeTab: SocmedTab =
+    rawChannel === "google-review"
+      ? "google-review"
+      : rawChannel === "channels"
+      ? "channels"
+      : "notifications";
+
+  const setActiveTab = useCallback(
+    (next: SocmedTab) => {
+      router.replace(
+        next === "notifications" ? "/socmed" : `/socmed?channel=${next}`,
+        { scroll: false }
+      );
+    },
+    [router]
+  );
+
   const [platformFilter, setPlatformFilter] = useState<NotifPlatformFilter>("all");
   const [userRole, setUserRole] = useState<ClientRole>(null);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("channel") === "google-review") {
-      queueMicrotask(() => setActiveTab("google-review"));
-    }
-  }, []);
 
   const handleSelectChannelCard = (target: Exclude<NotifPlatformFilter, "all">) => {
     const wasGoogleReview = activeTab === "google-review";
@@ -411,11 +423,18 @@ export default function SocmedPage() {
 
       <CommandCenterSidebar
         activeModule="socmed"
+        activeNavKey={
+          activeTab === "google-review"
+            ? "socmed-review"
+            : activeTab === "channels"
+            ? "socmed-channels"
+            : "socmed-feed"
+        }
         userRole={userRole}
         sidebarContent={(closeMobile) => (
           <div className="space-y-1.5">
             <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
-              Kontrol &amp; Laporan
+              Laporan
             </p>
             <button
               type="button"
@@ -424,33 +443,11 @@ export default function SocmedPage() {
                 setTodayString(formatWibLongDate());
                 setIsWaModalOpen(true);
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
             >
-              <Share2 className="w-4 h-4 text-[#379777]" />
+              <Share2 className="w-3.5 h-3.5 text-[#379777]" />
               <span>Briefing WA Pimpinan</span>
             </button>
-            {userRole === "admin" && (
-              <button
-                type="button"
-                onClick={() => {
-                  closeMobile();
-                  setActiveTab((prev) => (prev === "channels" ? "notifications" : "channels"));
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer border ${
-                  activeTab === "channels"
-                    ? "bg-white/12 border-white/25 text-white font-medium"
-                    : "border-transparent text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Settings2 className="w-4 h-4 text-amber-300" />
-                  <span>Kanal, Token &amp; Pantauan</span>
-                </span>
-                <span className="text-[11px] font-mono text-[#8b8f8c]">
-                  {trackedPosts.length}
-                </span>
-              </button>
-            )}
           </div>
         )}
       >
@@ -471,7 +468,11 @@ export default function SocmedPage() {
                   </span>
                 </div>
                 <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
-                  Socmed
+                  {activeTab === "google-review"
+                    ? "Google Review"
+                    : activeTab === "channels"
+                    ? "Kanal, Token & Pantauan"
+                    : "Live Feed & Komentar"}
                 </h1>
               </div>
             </div>
@@ -851,7 +852,7 @@ export default function SocmedPage() {
             type="button"
             onClick={() => {
               setPlatformFilter("all");
-              setActiveTab((prev) => (prev === "google-review" ? "notifications" : "google-review"));
+              setActiveTab(activeTab === "google-review" ? "notifications" : "google-review");
             }}
             aria-pressed={activeTab === "google-review"}
             className={`text-left rounded-2xl p-4 sm:p-5 border backdrop-blur-xl transition-all cursor-pointer ${
@@ -916,7 +917,7 @@ export default function SocmedPage() {
         )}
 
         {/* DEFAULT VIEW: KOTAK MASUK KOMENTAR & PANTAUAN KONTEN SOSMED */}
-        {(activeTab === "notifications" || (activeTab === "channels" && userRole !== "admin")) && (
+        {activeTab === "notifications" && (
           <div>
             <LiveNotificationFeed
               platformFilter={platformFilter}
@@ -953,8 +954,8 @@ export default function SocmedPage() {
           </div>
         )}
 
-        {/* ADMIN ONLY (VIA SIDEBAR): KANAL, TOKEN API & PANTAUAN MANUAL */}
-        {activeTab === "channels" && userRole === "admin" && (
+        {/* KANAL, TOKEN API & PANTAUAN MANUAL (token tetap khusus Admin) */}
+        {activeTab === "channels" && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <button
@@ -966,7 +967,9 @@ export default function SocmedPage() {
                 <span>Kembali ke Live Feed</span>
               </button>
               <span className="text-[11px] font-mono uppercase tracking-wider text-amber-300/90">
-                Pengaturan Kanal &amp; Token (Admin)
+                {userRole === "admin"
+                  ? "Pengaturan Kanal & Token (Admin)"
+                  : "Daftar Kanal & Pantauan"}
               </span>
             </div>
             {/* Admin Instagram Diagnostics & Token Card */}
@@ -1142,5 +1145,13 @@ export default function SocmedPage() {
         onClose={() => setIsWaModalOpen(false)}
       />
     </main>
+  );
+}
+
+export default function SocmedPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#222124]" />}>
+      <SocmedPageInner />
+    </Suspense>
   );
 }

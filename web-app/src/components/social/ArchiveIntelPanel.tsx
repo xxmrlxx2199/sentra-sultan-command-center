@@ -62,7 +62,7 @@ interface ArchiveQueryParams {
 type IntelWindowDays = 1 | 14 | 30;
 const INTEL_WINDOW_OPTIONS: IntelWindowDays[] = [1, 14, 30];
 
-type IntelSubTab = "radar" | "actors" | "network" | "archive";
+export type IntelSubTab = "radar" | "actors" | "network" | "archive";
 const INTEL_SUB_TABS: Array<{
   id: IntelSubTab;
   label: string;
@@ -125,7 +125,15 @@ async function requestArchiveRows(params: ArchiveQueryParams): Promise<ArchiveSe
   return Array.isArray(data.archive) ? data.archive : [];
 }
 
-export default function ArchiveIntelPanel() {
+interface ArchiveIntelPanelProps {
+  activeTab?: IntelSubTab;
+  onTabChange?: (tab: IntelSubTab) => void;
+}
+
+export default function ArchiveIntelPanel({
+  activeTab: controlledTab,
+  onTabChange,
+}: ArchiveIntelPanelProps = {}) {
   const formHeadingId = useId();
   const tableCaptionId = useId();
   const qInputId = useId();
@@ -134,7 +142,12 @@ export default function ArchiveIntelPanel() {
   const kindSelectId = useId();
   const sentimentSelectId = useId();
 
-  const [subTab, setSubTab] = useState<IntelSubTab>("radar");
+  const [internalSubTab, setInternalSubTab] = useState<IntelSubTab>("radar");
+  const subTab = controlledTab ?? internalSubTab;
+  const setSubTab = (tab: IntelSubTab) => {
+    setInternalSubTab(tab);
+    onTabChange?.(tab);
+  };
   const [days, setDays] = useState<IntelWindowDays>(14);
   const [intelLoading, setIntelLoading] = useState(true);
   const [intelError, setIntelError] = useState("");
