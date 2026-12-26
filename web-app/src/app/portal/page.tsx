@@ -929,7 +929,6 @@ function PortalWebPageInner() {
 
           <CommandCenterSidebar
             activeModule="portal"
-            activeNavKey={statusView === "resolved" ? "portal-resolved" : "portal-active"}
             userRole={userRole}
           >
             {/* STICKY MINIMAL DARK HEADER */}

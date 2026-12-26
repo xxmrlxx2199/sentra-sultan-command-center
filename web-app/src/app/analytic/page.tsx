@@ -6,7 +6,6 @@ import { ArrowLeft } from "lucide-react";
 import AmbientParticleBackdrop from "@/components/AmbientParticleBackdrop";
 import CommandCenterSidebar, {
   SidebarMobileTrigger,
-  type CommandCenterNavKey,
 } from "@/components/CommandCenterSidebar";
 import ArchiveIntelPanel, {
   type IntelSubTab,
@@ -38,9 +37,7 @@ function AnalyticPageInner() {
   };
 
   const showingAiOsint = isAiOsint && userRole === "admin";
-  const activeNavKey: CommandCenterNavKey = showingAiOsint
-    ? "analytic-ai"
-    : (`analytic-${intelTab}` as CommandCenterNavKey);
+  const activeNavKey = showingAiOsint ? "analytic-ai" : "analytic";
 
   return (
     <main className="relative min-h-screen overflow-x-clip bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">

@@ -5,17 +5,13 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   Activity,
-  Archive,
   Clock,
-  Database,
+  Globe,
   Menu,
-  Radio,
   ScanSearch,
   Settings2,
   Share2,
   ShieldCheck,
-  Sparkles,
-  Users,
   X,
 } from "lucide-react";
 import type { ClientRole } from "@/components/SessionControls";
@@ -24,14 +20,10 @@ import { formatWibClockLabel } from "@/lib/wib-time";
 export type CommandCenterModule = "portal" | "socmed" | "analytic" | "akun";
 
 export type CommandCenterNavKey =
-  | "portal-active"
-  | "portal-resolved"
-  | "socmed-feed"
+  | "portal"
+  | "socmed"
   | "socmed-channels"
-  | "analytic-radar"
-  | "analytic-actors"
-  | "analytic-network"
-  | "analytic-archive"
+  | "analytic"
   | "analytic-ai"
   | "akun";
 
@@ -53,9 +45,9 @@ const MODULE_ACCENTS: Record<CommandCenterModule, string> = {
 };
 
 const DEFAULT_ACTIVE_KEY: Record<CommandCenterModule, CommandCenterNavKey> = {
-  portal: "portal-active",
-  socmed: "socmed-feed",
-  analytic: "analytic-radar",
+  portal: "portal",
+  socmed: "socmed",
+  analytic: "analytic",
   akun: "akun",
 };
 
@@ -74,73 +66,40 @@ const NAV_GROUPS: Array<{
   items: NavItem[];
 }> = [
   {
-    title: "Portal Web",
+    title: "Modul Utama",
     items: [
       {
-        key: "portal-active",
-        label: "Pantauan Aktif",
+        key: "portal",
+        label: "Portal Web",
         href: "/portal",
         iconClass: "text-[#379777]",
-        Icon: Radio,
+        Icon: Globe,
       },
       {
-        key: "portal-resolved",
-        label: "Arsip Selesai",
-        href: "/portal?status=resolved",
-        iconClass: "text-emerald-300",
-        Icon: Archive,
-      },
-    ],
-  },
-  {
-    title: "Socmed & Review",
-    items: [
-      {
-        key: "socmed-feed",
+        key: "socmed",
         label: "Socmed & Review",
         href: "/socmed",
         iconClass: "text-fuchsia-300",
         Icon: Share2,
       },
       {
+        key: "analytic",
+        label: "Analytic & Intelijen",
+        href: "/analytic",
+        iconClass: "text-cyan-300",
+        Icon: Activity,
+      },
+    ],
+  },
+  {
+    title: "Pengaturan & Tools",
+    items: [
+      {
         key: "socmed-channels",
         label: "Kanal, Token & Pantauan",
         href: "/socmed?channel=channels",
         iconClass: "text-sky-300",
         Icon: Settings2,
-      },
-    ],
-  },
-  {
-    title: "Analytic & Intelijen",
-    items: [
-      {
-        key: "analytic-radar",
-        label: "Tren & Isu Ramai",
-        href: "/analytic",
-        iconClass: "text-[#f4ce15]",
-        Icon: Sparkles,
-      },
-      {
-        key: "analytic-actors",
-        label: "Aktor & Akun Aktif",
-        href: "/analytic?tab=actors",
-        iconClass: "text-cyan-300",
-        Icon: Users,
-      },
-      {
-        key: "analytic-network",
-        label: "Peta Jejaring (SNA)",
-        href: "/analytic?tab=network",
-        iconClass: "text-cyan-300",
-        Icon: Activity,
-      },
-      {
-        key: "analytic-archive",
-        label: "Cari Arsip",
-        href: "/analytic?tab=archive",
-        iconClass: "text-sky-300",
-        Icon: Database,
       },
       {
         key: "analytic-ai",
@@ -150,12 +109,6 @@ const NAV_GROUPS: Array<{
         Icon: ScanSearch,
         adminOnly: true,
       },
-    ],
-  },
-  {
-    title: "Administrasi",
-    adminOnly: true,
-    items: [
       {
         key: "akun",
         label: "Manajemen Akun",

@@ -426,7 +426,7 @@ function SocmedPageInner() {
 
       <CommandCenterSidebar
         activeModule="socmed"
-        activeNavKey={activeTab === "channels" ? "socmed-channels" : "socmed-feed"}
+        activeNavKey={activeTab === "channels" ? "socmed-channels" : "socmed"}
         userRole={userRole}
       >
         {/* STICKY MINIMAL DARK HEADER */}
