@@ -21,7 +21,10 @@ import CommandCenterSidebar, {
   SidebarMobileTrigger,
 } from "@/components/CommandCenterSidebar";
 import StardustCursor from "@/components/StardustCursor";
-import SessionControls, { ClientRole } from "@/components/SessionControls";
+import SessionControls, {
+  ClientRole,
+  getCachedClientRole,
+} from "@/components/SessionControls";
 import AccountRegistrationForm, {
   AccountRole,
   PublicAccountData,
@@ -39,7 +42,7 @@ const ROLE_BADGE_CLASSES: Record<AccountRole, string> = {
 };
 
 export default function AkunManagementPage() {
-  const [role, setRole] = useState<ClientRole>(null);
+  const [role, setRole] = useState<ClientRole>(() => getCachedClientRole());
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [accounts, setAccounts] = useState<PublicAccountData[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);

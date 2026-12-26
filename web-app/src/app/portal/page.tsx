@@ -7,7 +7,10 @@ import CommandCenterSidebar, {
   SidebarMobileTrigger,
 } from "@/components/CommandCenterSidebar";
 import StardustCursor from "@/components/StardustCursor";
-import SessionControls, { ClientRole } from "@/components/SessionControls";
+import SessionControls, {
+  ClientRole,
+  getCachedClientRole,
+} from "@/components/SessionControls";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import {
   DEFAULT_LOCAL_DOMAINS as DEFAULT_LOCAL_PORTALS,
@@ -120,7 +123,7 @@ function PortalWebPageInner() {
   const [crawlMessage, setCrawlMessage] = useState("");
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
-  const [userRole, setUserRole] = useState<ClientRole>(null);
+  const [userRole, setUserRole] = useState<ClientRole>(() => getCachedClientRole());
   const didAutoMonthFallbackRef = React.useRef(false);
   const canMutate = userRole === "admin" || userRole === "operator";
 
@@ -928,104 +931,6 @@ function PortalWebPageInner() {
             activeModule="portal"
             activeNavKey={statusView === "resolved" ? "portal-resolved" : "portal-active"}
             userRole={userRole}
-            sidebarContent={(closeMobile) => (
-              <>
-                {/* Alat & Aksi Portal */}
-                {canMutate && (
-                  <div className="space-y-1.5">
-                    <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
-                      Alat &amp; Input Data
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFormData((prev) => ({
-                          ...prev,
-                          publishedDate: prev.publishedDate || formatWibDateKey(),
-                        }));
-                        closeMobile();
-                        setIsAddModalOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
-                    >
-                      <PlusCircle className="w-4 h-4 text-[#8b8f8c]" />
-                      <span>Input Berita Manual</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeMobile();
-                        setIsManageSourcesOpen(true);
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Building2 className="w-4 h-4 text-[#8b8f8c]" />
-                        <span>Kelola Portal Lokal</span>
-                      </span>
-                      <span className="text-[11px] font-mono text-[#8b8f8c]">
-                        {customLocalDomains.length}
-                      </span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Laporan & Ekspor */}
-                <div className="space-y-1.5">
-                  <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
-                    Laporan &amp; Ekspor
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeMobile();
-                      setIsReportModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
-                  >
-                    <Share2 className="w-4 h-4 text-[#379777]" />
-                    <span>Briefing WA Pimpinan</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeMobile();
-                      handleExportExcel();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                    <span>Ekspor Excel (.xlsx)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeMobile();
-                      handlePrintPdfReport();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
-                  >
-                    <Printer className="w-4 h-4 text-sky-300" />
-                    <span>Cetak / Simpan PDF</span>
-                  </button>
-                </div>
-              </>
-            )}
-            sidebarFooter={(closeMobile) =>
-              canMutate ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeMobile();
-                    setConfirmResetOpen(true);
-                  }}
-                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 text-rose-200 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Data Sampel 2026</span>
-                </button>
-              ) : null
-            }
           >
             {/* STICKY MINIMAL DARK HEADER */}
             <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
@@ -1068,6 +973,76 @@ function PortalWebPageInner() {
 
             {/* DASHBOARD BODY */}
             <main className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 py-7 space-y-6">
+            {/* Page-level Portal Actions Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#29282c]/70 backdrop-blur-xl px-3.5 py-2.5">
+              {canMutate && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormData((prev) => ({
+                        ...prev,
+                        publishedDate: prev.publishedDate || formatWibDateKey(),
+                      }));
+                      setIsAddModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/8 hover:bg-white/15 border border-white/12 text-[#f0f2f0] transition-colors cursor-pointer"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 text-[#f4ce15]" />
+                    <span>Input Berita Manual</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsManageSourcesOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-[#8b8f8c]" />
+                    <span>Portal Lokal</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-white/10 text-[#b8bcc4]">
+                      {customLocalDomains.length}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsReportModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-[#379777]" />
+                  <span>Briefing WA</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintPdfReport}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-sky-300" />
+                  <span>Cetak PDF</span>
+                </button>
+                {canMutate && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 text-rose-200 transition-colors cursor-pointer"
+                    title="Reset data pantauan ke sampel awal 2026"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Sampel</span>
+                  </button>
+                )}
+              </div>
+            </div>
             {/* Notification Toast */}
             {crawlMessage && (
               <div className="p-3.5 bg-[#29282c]/95 border border-[#379777]/50 text-[#f0f2f0] rounded-xl text-xs flex items-center justify-between shadow-2xl backdrop-blur-md">

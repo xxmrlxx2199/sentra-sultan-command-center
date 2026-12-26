@@ -30,7 +30,10 @@ import LiveNotificationFeed, { type NotifPlatformFilter } from "@/components/Liv
 import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
 import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
-import SessionControls, { ClientRole } from "@/components/SessionControls";
+import SessionControls, {
+  ClientRole,
+  getCachedClientRole,
+} from "@/components/SessionControls";
 import { resolveAdaptiveSocmedSyncPolicy } from "@/lib/socmed-sync-policy";
 import { formatWibLongDate } from "@/lib/wib-time";
 import { GOOGLE_REVIEWS_BINTANG_SATU } from "@/types/news";
@@ -68,7 +71,7 @@ function SocmedPageInner() {
   );
 
   const [platformFilter, setPlatformFilter] = useState<NotifPlatformFilter>("all");
-  const [userRole, setUserRole] = useState<ClientRole>(null);
+  const [userRole, setUserRole] = useState<ClientRole>(() => getCachedClientRole());
 
   const handleSelectChannelCard = (target: Exclude<NotifPlatformFilter, "all">) => {
     const wasGoogleReview = activeTab === "google-review";
@@ -431,25 +434,6 @@ function SocmedPageInner() {
             : "socmed-feed"
         }
         userRole={userRole}
-        sidebarContent={(closeMobile) => (
-          <div className="space-y-1.5">
-            <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
-              Laporan
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                closeMobile();
-                setTodayString(formatWibLongDate());
-                setIsWaModalOpen(true);
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
-            >
-              <Share2 className="w-3.5 h-3.5 text-[#379777]" />
-              <span>Briefing WA Pimpinan</span>
-            </button>
-          </div>
-        )}
       >
         {/* STICKY MINIMAL DARK HEADER */}
         <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
@@ -478,6 +462,18 @@ function SocmedPageInner() {
             </div>
 
             <div className="flex items-center gap-2 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setTodayString(formatWibLongDate());
+                  setIsWaModalOpen(true);
+                }}
+                title="Briefing WA Pimpinan"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-[#f4f4f6] transition-colors cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 text-[#379777]" />
+                <span className="hidden md:inline">Briefing WA</span>
+              </button>
               <button
                 type="button"
                 aria-pressed={autoLiveSync}

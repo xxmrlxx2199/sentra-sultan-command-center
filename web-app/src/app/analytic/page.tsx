@@ -13,7 +13,10 @@ import ArchiveIntelPanel, {
 } from "@/components/social/ArchiveIntelPanel";
 import GeminiSentimentCard from "@/components/social/GeminiSentimentCard";
 import SocialWebSearchCard from "@/components/social/SocialWebSearchCard";
-import SessionControls, { ClientRole } from "@/components/SessionControls";
+import SessionControls, {
+  ClientRole,
+  getCachedClientRole,
+} from "@/components/SessionControls";
 import StardustCursor from "@/components/StardustCursor";
 
 const INTEL_TABS = new Set<IntelSubTab>(["radar", "actors", "network", "archive"]);
@@ -26,7 +29,7 @@ function AnalyticPageInner() {
   const intelTab: IntelSubTab =
     rawTab && INTEL_TABS.has(rawTab as IntelSubTab) ? (rawTab as IntelSubTab) : "radar";
 
-  const [userRole, setUserRole] = useState<ClientRole>(null);
+  const [userRole, setUserRole] = useState<ClientRole>(() => getCachedClientRole());
 
   const selectIntelTab = (next: IntelSubTab) => {
     router.replace(next === "radar" ? "/analytic" : `/analytic?tab=${next}`, {

@@ -7,6 +7,15 @@ import HandoverGuideModal from "@/components/HandoverGuideModal";
 
 export type ClientRole = "admin" | "operator" | "viewer" | null;
 
+// In-memory session cache prevents sidebar role items from flickering across SPA navigations.
+// Always null on SSR & first page load (hydration-safe) and revalidated on mount.
+let cachedRole: ClientRole = null;
+let cachedUserName: string | null = null;
+
+export function getCachedClientRole(): ClientRole {
+  return cachedRole;
+}
+
 const ROLE_LABELS: Record<Exclude<ClientRole, null>, string> = {
   admin: "ADMIN",
   operator: "OPERATOR",
@@ -19,8 +28,8 @@ interface SessionControlsProps {
 }
 
 export default function SessionControls({ onRoleChange, compact = false }: SessionControlsProps) {
-  const [role, setRole] = useState<ClientRole>(null);
-  const [userName, setUserName] = useState<string | null>(null);
+  const [role, setRole] = useState<ClientRole>(() => cachedRole);
+  const [userName, setUserName] = useState<string | null>(() => cachedUserName);
   const [loggingOut, setLoggingOut] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -36,6 +45,8 @@ export default function SessionControls({ onRoleChange, compact = false }: Sessi
         const res = await fetch("/api/auth/session", { cache: "no-store" });
         if (!active) return;
         if (res.status === 401) {
+          cachedRole = null;
+          cachedUserName = null;
           window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
           return;
         }
@@ -46,6 +57,8 @@ export default function SessionControls({ onRoleChange, compact = false }: Sessi
         } | null;
         if (!active) return;
         if (data && data.authenticated === false) {
+          cachedRole = null;
+          cachedUserName = null;
           window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
           return;
         }
@@ -54,8 +67,12 @@ export default function SessionControls({ onRoleChange, compact = false }: Sessi
           (data.role === "admin" || data.role === "operator" || data.role === "viewer")
             ? data.role
             : null;
+        const nextName =
+          typeof data?.user?.name === "string" && data.user.name ? data.user.name : null;
+        cachedRole = nextRole;
+        cachedUserName = nextName;
         setRole(nextRole);
-        setUserName(typeof data?.user?.name === "string" && data.user.name ? data.user.name : null);
+        setUserName(nextName);
         onRoleChangeRef.current?.(nextRole);
       } catch {
         // Ignore transient network errors during initial mount
@@ -72,6 +89,8 @@ export default function SessionControls({ onRoleChange, compact = false }: Sessi
       setLoggingOut(true);
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
+      cachedRole = null;
+      cachedUserName = null;
       try {
         sessionStorage.removeItem("kantah_welcome_seamless");
       } catch {

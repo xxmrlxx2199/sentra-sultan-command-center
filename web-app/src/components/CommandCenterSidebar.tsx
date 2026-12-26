@@ -197,8 +197,6 @@ interface CommandCenterSidebarProps {
   activeModule: CommandCenterModule;
   activeNavKey?: CommandCenterNavKey;
   userRole: ClientRole;
-  sidebarContent?: (closeMobile: () => void) => React.ReactNode;
-  sidebarFooter?: (closeMobile: () => void) => React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -206,8 +204,6 @@ export default function CommandCenterSidebar({
   activeModule,
   activeNavKey,
   userRole,
-  sidebarContent,
-  sidebarFooter,
   children,
 }: CommandCenterSidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -341,19 +337,7 @@ export default function CommandCenterSidebar({
                 );
               })}
             </nav>
-
-            {sidebarContent ? (
-              <div className="pt-3 border-t border-white/10 space-y-3">
-                {sidebarContent(closeMobile)}
-              </div>
-            ) : null}
           </div>
-
-          {sidebarFooter ? (
-            <div className="pt-3 mt-4 border-t border-white/10">
-              {sidebarFooter(closeMobile)}
-            </div>
-          ) : null}
         </aside>
 
         {/* No z-index here so page modals (z-50) always stack above the docked sidebar (lg:z-30) */}
