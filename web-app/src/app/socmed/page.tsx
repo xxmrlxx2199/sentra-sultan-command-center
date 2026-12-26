@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   Globe,
   KeyRound,
+  Printer,
   Radio,
   RefreshCw,
   Share2,
@@ -29,6 +30,7 @@ import CommandCenterSidebar, {
 import GoogleReviewAuditPanel from "@/components/GoogleReviewAuditPanel";
 import LiveNotificationFeed, { type NotifPlatformFilter } from "@/components/LiveNotificationFeed";
 import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
+import SocmedPrintReport from "@/components/social/SocmedPrintReport";
 import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, {
@@ -40,6 +42,7 @@ import {
   generateSocmedExcelBytes,
   type SocmedChannelSummaryRow,
   type SocmedFeedExportRow,
+  type SocmedReportInput,
 } from "@/lib/portal-report-export";
 import { formatWibDateKey, formatWibLongDate } from "@/lib/wib-time";
 import { GOOGLE_REVIEWS_BINTANG_SATU } from "@/types/news";
@@ -483,7 +486,7 @@ function SocmedPageInner() {
     totalLiveComments,
   ]);
 
-  const handleExportSocmedExcel = () => {
+  const socmedReportInput = useMemo<SocmedReportInput>(() => {
     const channelRows: SocmedChannelSummaryRow[] = [
       {
         channel: "Instagram",
@@ -637,12 +640,49 @@ function SocmedPageInner() {
         ? `Filter Kanal: ${platformFilter.toUpperCase()}`
         : "Semua Kanal & Google Review";
 
-    const bytes = generateSocmedExcelBytes({
-      generatedAtLabel: todayString || formatWibLongDate(),
+    return {
+      generatedAtLabel: todayString || "Hari Ini",
       filterLabel,
       channelRows,
       feedRows: scopedFeed,
       googleReviews: GOOGLE_REVIEWS_BINTANG_SATU,
+    };
+  }, [
+    activeTab,
+    platformFilter,
+    todayString,
+    igProfile,
+    igDiagnostics,
+    igPosts.length,
+    igComments,
+    igAlertCount,
+    ytChannel,
+    ytVideos.length,
+    ytComments,
+    ytAlertCount,
+    otherFb,
+    fbPosts.length,
+    fbComments,
+    fbEngagementCount,
+    otherThreads,
+    threadsPosts.length,
+    threadsComments,
+    threadsPublicMentions,
+    tiktokTracked.length,
+    tiktokViews,
+    tiktokAlerts,
+    xTracked.length,
+    xInteractions,
+    xAlerts,
+    trackedPosts,
+    googleReviews2026,
+    googleReviewsFollowUp.length,
+  ]);
+
+  const handleExportSocmedExcel = () => {
+    const bytes = generateSocmedExcelBytes({
+      ...socmedReportInput,
+      generatedAtLabel: todayString || formatWibLongDate(),
     });
     const copy = new Uint8Array(bytes.length);
     copy.set(bytes);
@@ -659,6 +699,14 @@ function SocmedPageInner() {
     URL.revokeObjectURL(objectUrl);
   };
 
+  const handlePrintSocmedPdf = () => {
+    setTodayString(formatWibLongDate());
+    setIsWaModalOpen(false);
+    window.setTimeout(() => {
+      window.print();
+    }, 60);
+  };
+
   const handleCopySocmedWa = () => {
     navigator.clipboard?.writeText(socmedWaBriefText).catch(() => {});
     setCopiedWa(true);
@@ -666,7 +714,9 @@ function SocmedPageInner() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">
+    <div className="min-h-screen bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124] print:bg-white print:text-slate-900">
+      <div className="print:hidden">
+      <main className="relative min-h-screen overflow-x-clip bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">
       <AmbientParticleBackdrop />
       <StardustCursor />
 
@@ -803,6 +853,14 @@ function SocmedPageInner() {
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
               <span>Excel (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintSocmedPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5 text-sky-300" />
+              <span>Cetak PDF</span>
             </button>
           </div>
         </div>
@@ -1422,9 +1480,14 @@ function SocmedPageInner() {
         waBriefText={socmedWaBriefText}
         copiedWA={copiedWa}
         onCopy={handleCopySocmedWa}
+        onPrintPdf={handlePrintSocmedPdf}
         onClose={() => setIsWaModalOpen(false)}
       />
-    </main>
+      </main>
+      </div>
+
+      <SocmedPrintReport report={socmedReportInput} />
+    </div>
   );
 }
 
