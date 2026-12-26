@@ -41,6 +41,7 @@ import { extractLeadArticleText } from "../src/lib/article-location-enrichment.t
 import {
   buildPortalReportSummary,
   generatePortalExcelBytes,
+  generateSocmedExcelBytes,
 } from "../src/lib/portal-report-export.ts";
 import { proxy } from "../src/proxy.ts";
 
@@ -632,6 +633,65 @@ test("portal report summary & OpenXML Excel builder aggregate sentiments, Kaswil
   assert.equal(decodedText.includes("https://bidiktangsel.com/berita-1"), true);
   // Leading formula neutralized with single quote (XML-escaped as &apos;)
   assert.equal(decodedText.includes("&apos;=HYPERLINK("), true);
+});
+
+test("socmed 3-sheet OpenXML Excel builder includes all sheets, safe URLs, and formula neutralization", () => {
+  const xlsxBytes = generateSocmedExcelBytes({
+    generatedAtLabel: "26 Desember 2026",
+    filterLabel: "Semua Kanal",
+    channelRows: [
+      {
+        channel: "Instagram",
+        account: "@kantahtangsel",
+        status: "TERHUBUNG",
+        audienceOrTotal: 12000,
+        commentOrTrackedCount: 5,
+        alertCount: 1,
+        note: "Live Meta Graph API",
+      },
+    ],
+    feedRows: [
+      {
+        timestamp: "2026-12-26 10:00",
+        platform: "Instagram",
+        kind: "Komentar",
+        actor: "@warga_tangsel",
+        isAlert: true,
+        text: '=CMD("calc") Mohon info berkas',
+        context: "Post layanan",
+        url: "https://www.instagram.com/p/ABC123/",
+      },
+    ],
+    googleReviews: [
+      {
+        id: "gr-1",
+        author: "Pengulas Uji",
+        year: 2026,
+        rating: 1,
+        dateStr: "Desember 2026",
+        category: "Antrean & Loket",
+        reviewText: "Antrean panjang pagi ini",
+        officialReply: "Mohon maaf atas ketidaknyamanan.",
+        status: "perlu_tindak_lanjut",
+        recommendedAction: "Koordinasi loket",
+        reviewUrl: "https://maps.google.com/?q=Kantah+Tangsel",
+      },
+    ],
+  });
+
+  // Standard ZIP PK\x03\x04 signature
+  assert.equal(xlsxBytes[0], 0x50);
+  assert.equal(xlsxBytes[1], 0x4b);
+  assert.equal(xlsxBytes[2], 0x03);
+  assert.equal(xlsxBytes[3], 0x04);
+
+  const decodedText = new TextDecoder().decode(xlsxBytes);
+  assert.equal(decodedText.includes("Rekap Kanal &amp; Review"), true);
+  assert.equal(decodedText.includes("Komentar &amp; Pantauan"), true);
+  assert.equal(decodedText.includes("Google Review"), true);
+  assert.equal(decodedText.includes("https://www.instagram.com/p/ABC123/"), true);
+  assert.equal(decodedText.includes("https://maps.google.com/?q=Kantah+Tangsel"), true);
+  assert.equal(decodedText.includes("&apos;=CMD("), true);
 });
 
 test("Indonesian social slang and negation rules classify praise, complaints, and negated positives accurately", () => {

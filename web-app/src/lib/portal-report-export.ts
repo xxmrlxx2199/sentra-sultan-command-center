@@ -4,7 +4,7 @@ import {
   type KaswilNumber,
 } from "@/lib/kaswil-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
-import type { NewsItem } from "@/types/news";
+import type { GoogleReviewItem, NewsItem } from "@/types/news";
 
 export interface KaswilSentimentRow {
   key: string;
@@ -36,6 +36,35 @@ export interface PortalReportMeta {
   scopeLabel: string;
   statusLabel: string;
   generatedAtLabel: string;
+}
+
+export interface SocmedChannelSummaryRow {
+  channel: string;
+  account: string;
+  status: string;
+  audienceOrTotal: number;
+  commentOrTrackedCount: number;
+  alertCount: number;
+  note: string;
+}
+
+export interface SocmedFeedExportRow {
+  timestamp: string;
+  platform: string;
+  kind: string;
+  actor: string;
+  isAlert: boolean;
+  text: string;
+  context: string;
+  url: string;
+}
+
+export interface SocmedReportInput {
+  generatedAtLabel: string;
+  filterLabel: string;
+  channelRows: SocmedChannelSummaryRow[];
+  feedRows: SocmedFeedExportRow[];
+  googleReviews: GoogleReviewItem[];
 }
 
 export function buildPortalReportSummary(items: NewsItem[]): PortalReportSummary {
@@ -259,6 +288,109 @@ function buildStoredZip(files: Array<{ name: string; content: string }>): Uint8A
   return out;
 }
 
+const SHARED_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="4">
+    <font><sz val="10"/><name val="Calibri"/></font>
+    <font><b/><sz val="12"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="4">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="6">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+  </cellXfs>
+</styleSheet>`;
+
+function buildXlsxZip(
+  sheets: Array<{ name: string; xml: string; linkRelsXml?: string }>
+): Uint8Array {
+  const sheetOverrides = sheets
+    .map(
+      (_, i) =>
+        `  <Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    )
+    .join("\n");
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+${sheetOverrides}
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const sheetNodes = sheets
+    .map(
+      (s, i) =>
+        `    <sheet name="${escapeXmlText(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`
+    )
+    .join("\n");
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+${sheetNodes}
+  </sheets>
+</workbook>`;
+
+  const sheetRels = sheets
+    .map(
+      (_, i) =>
+        `  <Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
+    )
+    .join("\n");
+
+  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+${sheetRels}
+  <Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  const zipFiles: Array<{ name: string; content: string }> = [
+    { name: "[Content_Types].xml", content: contentTypesXml },
+    { name: "_rels/.rels", content: rootRelsXml },
+    { name: "xl/workbook.xml", content: workbookXml },
+    { name: "xl/_rels/workbook.xml.rels", content: workbookRelsXml },
+    { name: "xl/styles.xml", content: SHARED_STYLES_XML },
+  ];
+
+  sheets.forEach((s, i) => {
+    zipFiles.push({ name: `xl/worksheets/sheet${i + 1}.xml`, content: s.xml });
+    if (s.linkRelsXml) {
+      zipFiles.push({
+        name: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`,
+        content: s.linkRelsXml,
+      });
+    }
+  });
+
+  return buildStoredZip(zipFiles);
+}
+
 /**
  * Generates a genuine 2-sheet OpenXML `.xlsx` workbook:
  * - Sheet 1: Rekap Sentimen (totals by sentiment & breakdown by Kaswil 1-6)
@@ -410,86 +542,256 @@ export function generatePortalExcelBytes(
   ${hyperlinksXml.length > 0 ? `<hyperlinks>${hyperlinksXml.join("")}</hyperlinks>` : ""}
 </worksheet>`;
 
-  const sheet2RelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${linkRelsXml.join("")}</Relationships>`;
+  const sheet2RelsXml =
+    linkRelsXml.length > 0
+      ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${linkRelsXml.join("")}</Relationships>`
+      : undefined;
 
-  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="4">
-    <font><sz val="10"/><name val="Calibri"/></font>
-    <font><b/><sz val="12"/><name val="Calibri"/></font>
-    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-    <font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/></font>
-  </fonts>
-  <fills count="4">
-    <fill><patternFill patternType="none"/></fill>
-    <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
-  </fills>
-  <borders count="2">
-    <border><left/><right/><top/><bottom/><diagonal/></border>
-    <border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>
-  </borders>
-  <cellStyleXfs count="1">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
-  </cellStyleXfs>
-  <cellXfs count="6">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
-    <xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
-    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
-  </cellXfs>
-</styleSheet>`;
+  return buildXlsxZip([
+    { name: "Rekap Sentimen", xml: sheet1Xml },
+    { name: "Daftar & Link Berita", xml: sheet2Xml, linkRelsXml: sheet2RelsXml },
+  ]);
+}
 
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>`;
+/**
+ * Generates a genuine 3-sheet OpenXML `.xlsx` workbook for Socmed & Google Review:
+ * - Sheet 1: Rekap Kanal & Review (channel totals + overall summary)
+ * - Sheet 2: Komentar & Pantauan (feed rows with clickable external URLs)
+ * - Sheet 3: Google Review (1-star audit rows with clickable external URLs)
+ */
+export function generateSocmedExcelBytes(input: SocmedReportInput): Uint8Array {
+  const totalAlerts = input.feedRows.filter((r) => r.isAlert).length;
+  const followUpReviews = input.googleReviews.filter(
+    (r) => r.status === "perlu_tindak_lanjut"
+  ).length;
 
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`;
+  // Sheet 1: Rekap Kanal & Review
+  const s1Rows: string[] = [];
+  const pushS1 = (rowIdx: number, cellsXml: string) => {
+    s1Rows.push(`<row r="${rowIdx}">${cellsXml}</row>`);
+  };
 
-  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>
-    <sheet name="Rekap Sentimen" sheetId="1" r:id="rId1"/>
-    <sheet name="Daftar &amp; Link Berita" sheetId="2" r:id="rId2"/>
-  </sheets>
-</workbook>`;
+  pushS1(1, strCell("A1", "REKAPITULASI PANTAUAN MEDIA SOSIAL & GOOGLE REVIEW", 1));
+  pushS1(2, strCell("A2", "Kantor Pertanahan Kota Tangerang Selatan (ATR/BPN)", 1));
+  pushS1(
+    3,
+    `${strCell("A3", "Dicetak", 5)}${strCell("B3", input.generatedAtLabel, 3)}${strCell("C3", "Cakupan Filter", 5)}${strCell("D3", input.filterLabel, 3)}`
+  );
 
-  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`;
+  pushS1(5, strCell("A5", "A. RINGKASAN KANAL SOSMED & GOOGLE REVIEW", 1));
+  pushS1(
+    6,
+    `${strCell("A6", "Kanal", 2)}${strCell("B6", "Akun / Sumber", 2)}${strCell("C6", "Status", 2)}${strCell("D6", "Pengikut / Total", 2)}${strCell("E6", "Komentar / Pantauan", 2)}${strCell("F6", "Alert / Atensi", 2)}${strCell("G6", "Keterangan", 2)}`
+  );
+  input.channelRows.forEach((row, idx) => {
+    const r = 7 + idx;
+    pushS1(
+      r,
+      `${strCell(`A${r}`, row.channel, 3)}${strCell(`B${r}`, row.account, 3)}${strCell(`C${r}`, row.status, 3)}${numCell(`D${r}`, row.audienceOrTotal, 3)}${numCell(`E${r}`, row.commentOrTrackedCount, 3)}${numCell(`F${r}`, row.alertCount, 3)}${strCell(`G${r}`, row.note, 3)}`
+    );
+  });
 
-  const zipFiles = [
-    { name: "[Content_Types].xml", content: contentTypesXml },
-    { name: "_rels/.rels", content: rootRelsXml },
-    { name: "xl/workbook.xml", content: workbookXml },
-    { name: "xl/_rels/workbook.xml.rels", content: workbookRelsXml },
-    { name: "xl/styles.xml", content: stylesXml },
-    { name: "xl/worksheets/sheet1.xml", content: sheet1Xml },
-    { name: "xl/worksheets/sheet2.xml", content: sheet2Xml },
+  const sumStart = 8 + input.channelRows.length;
+  pushS1(sumStart, strCell(`A${sumStart}`, "B. TOTAL KESELURUHAN", 1));
+  pushS1(
+    sumStart + 1,
+    `${strCell(`A${sumStart + 1}`, "Indikator", 2)}${strCell(`B${sumStart + 1}`, "Jumlah", 2)}${strCell(`C${sumStart + 1}`, "Keterangan", 2)}`
+  );
+  pushS1(
+    sumStart + 2,
+    `${strCell(`A${sumStart + 2}`, "Total Komentar / Pantauan", 3)}${numCell(`B${sumStart + 2}`, input.feedRows.length, 3)}${strCell(`C${sumStart + 2}`, "Sesuai cakupan filter ekspor aktif", 3)}`
+  );
+  pushS1(
+    sumStart + 3,
+    `${strCell(`A${sumStart + 3}`, "Total Alert / Perhatian", 3)}${numCell(`B${sumStart + 3}`, totalAlerts, 3)}${strCell(`C${sumStart + 3}`, "Komentar / mention / postingan bertanda alert", 3)}`
+  );
+  pushS1(
+    sumStart + 4,
+    `${strCell(`A${sumStart + 4}`, "Total Ulasan Google Review ★1", 3)}${numCell(`B${sumStart + 4}`, input.googleReviews.length, 3)}${strCell(`C${sumStart + 4}`, "Arsip audit ulasan bintang 1 lintas tahun", 3)}`
+  );
+  pushS1(
+    sumStart + 5,
+    `${strCell(`A${sumStart + 5}`, "Ulasan Perlu Tindak Lanjut", 5)}${numCell(`B${sumStart + 5}`, followUpReviews, 5)}${strCell(`C${sumStart + 5}`, "Status perlu_tindak_lanjut pada Google Review", 5)}`
+  );
+
+  const sheet1Xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <cols>
+    <col min="1" max="1" width="28" customWidth="1"/>
+    <col min="2" max="2" width="28" customWidth="1"/>
+    <col min="3" max="3" width="20" customWidth="1"/>
+    <col min="4" max="4" width="18" customWidth="1"/>
+    <col min="5" max="5" width="20" customWidth="1"/>
+    <col min="6" max="6" width="16" customWidth="1"/>
+    <col min="7" max="7" width="38" customWidth="1"/>
+  </cols>
+  <sheetData>${s1Rows.join("")}</sheetData>
+</worksheet>`;
+
+  // Sheet 2: Komentar & Pantauan
+  const s2Headers = [
+    "No",
+    "Waktu",
+    "Platform",
+    "Jenis",
+    "Akun / Pengirim",
+    "Status Atensi",
+    "Isi Komentar / Konten",
+    "Konteks / Judul",
+    "Link (URL)",
   ];
+  const s2Rows: string[] = [];
+  const s2Links: string[] = [];
+  const s2LinkRels: string[] = [];
 
-  if (linkRelsXml.length > 0) {
-    zipFiles.push({
-      name: "xl/worksheets/_rels/sheet2.xml.rels",
-      content: sheet2RelsXml,
-    });
-  }
+  s2Rows.push(
+    `<row r="1">${s2Headers
+      .map((h, ci) => strCell(`${colLetters(ci)}1`, h, 2))
+      .join("")}</row>`
+  );
 
-  return buildStoredZip(zipFiles);
+  input.feedRows.forEach((row, idx) => {
+    const r = idx + 2;
+    const safeUrl = sanitizeExternalHttpUrl(row.url) || "";
+    const cells = [
+      numCell(`A${r}`, idx + 1, 3),
+      strCell(`B${r}`, row.timestamp || "-", 3),
+      strCell(`C${r}`, row.platform, 3),
+      strCell(`D${r}`, row.kind, 3),
+      strCell(`E${r}`, row.actor || "-", 3),
+      strCell(`F${r}`, row.isAlert ? "Perlu Perhatian" : "Normal", 3),
+      strCell(`G${r}`, row.text || "-", 3),
+      strCell(`H${r}`, row.context || "-", 3),
+      strCell(`I${r}`, safeUrl || "-", safeUrl ? 4 : 3, Boolean(safeUrl)),
+    ];
+    s2Rows.push(`<row r="${r}">${cells.join("")}</row>`);
+
+    if (safeUrl) {
+      const rId = `rIdFeed${idx + 1}`;
+      s2Links.push(`<hyperlink ref="I${r}" r:id="${rId}"/>`);
+      s2LinkRels.push(
+        `<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escapeXmlText(safeUrl)}" TargetMode="External"/>`
+      );
+    }
+  });
+
+  const sheet2Xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetViews>
+    <sheetView workbookViewId="0">
+      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+    </sheetView>
+  </sheetViews>
+  <cols>
+    <col min="1" max="1" width="6" customWidth="1"/>
+    <col min="2" max="2" width="18" customWidth="1"/>
+    <col min="3" max="3" width="14" customWidth="1"/>
+    <col min="4" max="4" width="16" customWidth="1"/>
+    <col min="5" max="5" width="24" customWidth="1"/>
+    <col min="6" max="6" width="16" customWidth="1"/>
+    <col min="7" max="7" width="48" customWidth="1"/>
+    <col min="8" max="8" width="36" customWidth="1"/>
+    <col min="9" max="9" width="44" customWidth="1"/>
+  </cols>
+  <sheetData>${s2Rows.join("")}</sheetData>
+  ${s2Links.length > 0 ? `<hyperlinks>${s2Links.join("")}</hyperlinks>` : ""}
+</worksheet>`;
+
+  const sheet2RelsXml =
+    s2LinkRels.length > 0
+      ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${s2LinkRels.join("")}</Relationships>`
+      : undefined;
+
+  // Sheet 3: Google Review
+  const s3Headers = [
+    "No",
+    "Tahun",
+    "Tanggal",
+    "Pengulas",
+    "Kategori",
+    "Status",
+    "Ulasan Bintang 1",
+    "Rekomendasi Tindak Lanjut",
+    "Draf Balasan Resmi",
+    "Link Ulasan (URL)",
+  ];
+  const s3Rows: string[] = [];
+  const s3Links: string[] = [];
+  const s3LinkRels: string[] = [];
+
+  s3Rows.push(
+    `<row r="1">${s3Headers
+      .map((h, ci) => strCell(`${colLetters(ci)}1`, h, 2))
+      .join("")}</row>`
+  );
+
+  input.googleReviews.forEach((rev, idx) => {
+    const r = idx + 2;
+    const safeUrl = sanitizeExternalHttpUrl(rev.reviewUrl) || "";
+    const statusLabel =
+      rev.status === "perlu_tindak_lanjut"
+        ? "Perlu Tindak Lanjut"
+        : rev.status === "terverifikasi"
+          ? "Terverifikasi"
+          : "Selesai";
+
+    const cells = [
+      numCell(`A${r}`, idx + 1, 3),
+      numCell(`B${r}`, rev.year, 3),
+      strCell(`C${r}`, rev.dateStr, 3),
+      strCell(`D${r}`, rev.author, 3),
+      strCell(`E${r}`, rev.category, 3),
+      strCell(`F${r}`, statusLabel, 3),
+      strCell(`G${r}`, rev.reviewText, 3),
+      strCell(`H${r}`, rev.recommendedAction || "-", 3),
+      strCell(`I${r}`, rev.officialReply || "-", 3),
+      strCell(`J${r}`, safeUrl || "-", safeUrl ? 4 : 3, Boolean(safeUrl)),
+    ];
+    s3Rows.push(`<row r="${r}">${cells.join("")}</row>`);
+
+    if (safeUrl) {
+      const rId = `rIdRev${idx + 1}`;
+      s3Links.push(`<hyperlink ref="J${r}" r:id="${rId}"/>`);
+      s3LinkRels.push(
+        `<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escapeXmlText(safeUrl)}" TargetMode="External"/>`
+      );
+    }
+  });
+
+  const sheet3Xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetViews>
+    <sheetView workbookViewId="0">
+      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+    </sheetView>
+  </sheetViews>
+  <cols>
+    <col min="1" max="1" width="6" customWidth="1"/>
+    <col min="2" max="2" width="8" customWidth="1"/>
+    <col min="3" max="3" width="16" customWidth="1"/>
+    <col min="4" max="4" width="22" customWidth="1"/>
+    <col min="5" max="5" width="24" customWidth="1"/>
+    <col min="6" max="6" width="20" customWidth="1"/>
+    <col min="7" max="7" width="46" customWidth="1"/>
+    <col min="8" max="8" width="38" customWidth="1"/>
+    <col min="9" max="9" width="44" customWidth="1"/>
+    <col min="10" max="10" width="44" customWidth="1"/>
+  </cols>
+  <sheetData>${s3Rows.join("")}</sheetData>
+  ${s3Links.length > 0 ? `<hyperlinks>${s3Links.join("")}</hyperlinks>` : ""}
+</worksheet>`;
+
+  const sheet3RelsXml =
+    s3LinkRels.length > 0
+      ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${s3LinkRels.join("")}</Relationships>`
+      : undefined;
+
+  return buildXlsxZip([
+    { name: "Rekap Kanal & Review", xml: sheet1Xml },
+    { name: "Komentar & Pantauan", xml: sheet2Xml, linkRelsXml: sheet2RelsXml },
+    { name: "Google Review", xml: sheet3Xml, linkRelsXml: sheet3RelsXml },
+  ]);
 }

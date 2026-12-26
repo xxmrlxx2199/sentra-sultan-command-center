@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   Globe,
   KeyRound,
   Radio,
@@ -35,7 +36,12 @@ import SessionControls, {
   getCachedClientRole,
 } from "@/components/SessionControls";
 import { resolveAdaptiveSocmedSyncPolicy } from "@/lib/socmed-sync-policy";
-import { formatWibLongDate } from "@/lib/wib-time";
+import {
+  generateSocmedExcelBytes,
+  type SocmedChannelSummaryRow,
+  type SocmedFeedExportRow,
+} from "@/lib/portal-report-export";
+import { formatWibDateKey, formatWibLongDate } from "@/lib/wib-time";
 import { GOOGLE_REVIEWS_BINTANG_SATU } from "@/types/news";
 import type { LiveChannelState } from "@/app/api/social-other/route";
 import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
@@ -129,6 +135,13 @@ function SocmedPageInner() {
   const [isWaModalOpen, setIsWaModalOpen] = useState(false);
   const [copiedWa, setCopiedWa] = useState(false);
   const [todayString, setTodayString] = useState("Hari Ini");
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setTodayString(formatWibLongDate());
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const fetchYouTube = useCallback(async (forceRefresh = false) => {
     setYtLoading(true);
@@ -378,20 +391,45 @@ function SocmedPageInner() {
   const totalLiveComments =
     igComments.length + fbComments.length + ytComments.length + threadsComments.length + threadsPublicMentions.length;
 
+  const googleReviews2026 = useMemo(
+    () => GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => String(r.year) === "2026").length,
+    []
+  );
+  const googleReviewsFollowUp = useMemo(
+    () => GOOGLE_REVIEWS_BINTANG_SATU.filter((r) => r.status === "perlu_tindak_lanjut"),
+    []
+  );
+
   const socmedWaBriefText = useMemo(() => {
     const today = todayString || "Hari Ini";
-    let text = `*LAPORAN PANTAUAN MEDIA SOSIAL RESMI*\n`;
+    const totalAlerts =
+      igAlertCount +
+      ytAlertCount +
+      fbComments.filter((x) => x.isAlert).length +
+      threadsComments.filter((x) => x.isAlert).length +
+      threadsPublicMentions.filter((x) => x.isAlert).length +
+      tiktokAlerts +
+      xAlerts;
+
+    let text = `*LAPORAN MONITORING MEDIA SOSIAL & ULASAN PUBLIK*\n`;
     text += `*Kantor Pertanahan Kota Tangerang Selatan*\n`;
     text += `Tanggal: ${today}\n\n`;
-    text += `*RINGKASAN KANAL RESMI:*\n`;
-    text += `• Instagram (@${igProfile?.username || "kantahtangsel"}): ${(igProfile?.followersCount ?? 0).toLocaleString("id-ID")} pengikut | ${igComments.length} komentar terbaru\n`;
-    text += `• YouTube (${ytChannel?.customUrl || "@kantahtangsel"}): ${(ytChannel?.subscriberCount ?? 0).toLocaleString("id-ID")} subscriber | ${ytComments.length} komentar terbaru\n`;
+    text += `*RINGKASAN EKSEKUTIF:*\n`;
+    text += `• Total Komentar / Mention Terpantau: ${totalLiveComments} (Perlu Perhatian: ${totalAlerts})\n`;
+    text += `• Instagram (@${igProfile?.username || "kantahtangsel"}): ${(igProfile?.followersCount ?? 0).toLocaleString("id-ID")} pengikut | ${igComments.length} komentar | ${igAlertCount} alert\n`;
+    text += `• YouTube (${ytChannel?.customUrl || "@kantahtangsel"}): ${(ytChannel?.subscriberCount ?? 0).toLocaleString("id-ID")} subscriber | ${ytComments.length} komentar | ${ytAlertCount} alert\n`;
     text += `• Facebook Page: ${otherFb?.status === "connected" ? `${(otherFb.followersCount ?? 0).toLocaleString("id-ID")} pengikut | ${fbPosts.length} unggahan | ${fbComments.length} komentar` : "Belum terhubung"}\n`;
-    text += `• Threads (${otherThreads?.handle || "@kantahtangsel"}): ${otherThreads?.status === "connected" ? `${otherThreads.posts.length} utas | ${threadsComments.length} balasan` : "Belum terhubung"}\n\n`;
+    text += `• Threads (${otherThreads?.handle || "@kantahtangsel"}): ${otherThreads?.status === "connected" ? `${threadsPosts.length} utas | ${threadsComments.length} balasan | ${threadsPublicMentions.length} mention` : "Belum terhubung"}\n`;
+    text += `• TikTok (@kantahtangsel): ${tiktokTracked.length} pantauan | ${tiktokViews.toLocaleString("id-ID")} views | ${tiktokAlerts} alert\n`;
+    text += `• X / Twitter (@kantahtangsel): ${xTracked.length} pantauan | ${xInteractions.toLocaleString("id-ID")} interaksi | ${xAlerts} alert\n`;
+    text += `• Google Review ★1: ${GOOGLE_REVIEWS_BINTANG_SATU.length} ulasan (2026: ${googleReviews2026} | Perlu Tindak Lanjut: ${googleReviewsFollowUp.length})\n\n`;
 
     const alertLines: string[] = [];
     for (const c of igComments.filter((x) => x.isAlert)) {
       alertLines.push(`- [IG] ${c.username}: "${c.text.slice(0, 120)}" (${c.postUrl})`);
+    }
+    for (const c of ytComments.filter((x) => x.isAlert)) {
+      alertLines.push(`- [YouTube] ${c.author}: "${c.text.slice(0, 120)}" (${c.videoUrl})`);
     }
     for (const c of fbComments.filter((x) => x.isAlert)) {
       alertLines.push(`- [FB] ${c.username}: "${c.text.slice(0, 120)}" (${c.postUrl})`);
@@ -399,19 +437,227 @@ function SocmedPageInner() {
     for (const c of threadsComments.filter((x) => x.isAlert)) {
       alertLines.push(`- [Threads] ${c.username}: "${c.text.slice(0, 120)}" (${c.postUrl})`);
     }
-    for (const c of ytComments.filter((x) => x.isAlert)) {
-      alertLines.push(`- [YouTube] ${c.author}: "${c.text.slice(0, 120)}" (${c.videoUrl})`);
+    for (const m of threadsPublicMentions.filter((x) => x.isAlert)) {
+      alertLines.push(`- [Threads Mention] ${m.username}: "${m.text.slice(0, 120)}" (${m.permalink})`);
+    }
+    for (const p of trackedPosts.filter((x) => x.isAlert)) {
+      const label = p.platform === "tiktok" ? "TikTok" : p.platform === "twitter" ? "X" : p.platform.toUpperCase();
+      alertLines.push(`- [${label}] ${p.authorHandle || p.authorName}: "${(p.title || p.caption).slice(0, 120)}" (${p.url})`);
+    }
+    for (const r of googleReviewsFollowUp.slice(0, 3)) {
+      alertLines.push(`- [Google Review ★1 ${r.year}] ${r.author} (${r.category}): "${r.reviewText.slice(0, 100)}" (${r.reviewUrl})`);
     }
 
     if (alertLines.length > 0) {
-      text += `🚨 *KOMENTAR PERLU PERHATIAN (${alertLines.length}):*\n`;
-      text += alertLines.slice(0, 8).join("\n") + "\n\n";
+      text += `🚨 *ATENSI KHUSUS / PERLU PERHATIAN (${alertLines.length}):*\n`;
+      text += alertLines.slice(0, 10).join("\n") + "\n\n";
     } else {
-      text += `✅ Tidak ada komentar berkategori peringatan pada pantauan terbaru (${totalLiveComments} komentar terpantau).\n\n`;
+      text += `✅ Tidak ada komentar atau ulasan berkategori peringatan pada pantauan terbaru (${totalLiveComments} komentar terpantau).\n\n`;
     }
-    text += `_Disusun melalui Command Center Humas Kantah Tangsel_`;
+    text += `_Disusun otomatis melalui Command Center Humas Kantah Tangsel_`;
     return text;
-  }, [todayString, igProfile, igComments, ytChannel, ytComments, otherFb, fbPosts, fbComments, otherThreads, threadsComments, totalLiveComments]);
+  }, [
+    todayString,
+    igProfile,
+    igComments,
+    igAlertCount,
+    ytChannel,
+    ytComments,
+    ytAlertCount,
+    otherFb,
+    fbPosts,
+    fbComments,
+    otherThreads,
+    threadsPosts,
+    threadsComments,
+    threadsPublicMentions,
+    tiktokTracked,
+    tiktokViews,
+    tiktokAlerts,
+    xTracked,
+    xInteractions,
+    xAlerts,
+    trackedPosts,
+    googleReviews2026,
+    googleReviewsFollowUp,
+    totalLiveComments,
+  ]);
+
+  const handleExportSocmedExcel = () => {
+    const channelRows: SocmedChannelSummaryRow[] = [
+      {
+        channel: "Instagram",
+        account: `@${igProfile?.username || "kantahtangsel"}`,
+        status: igDiagnostics?.mode === "live" ? "TERHUBUNG" : igDiagnostics?.mode?.toUpperCase() || "API",
+        audienceOrTotal: igProfile?.followersCount ?? 0,
+        commentOrTrackedCount: igComments.length,
+        alertCount: igAlertCount,
+        note: `${igPosts.length} postingan terbaru`,
+      },
+      {
+        channel: "YouTube",
+        account: ytChannel?.customUrl || "@kantahtangsel",
+        status: ytChannel ? "TERHUBUNG" : "API",
+        audienceOrTotal: ytChannel?.subscriberCount ?? 0,
+        commentOrTrackedCount: ytComments.length,
+        alertCount: ytAlertCount,
+        note: `${ytVideos.length} video terpantau`,
+      },
+      {
+        channel: "Facebook Page",
+        account: otherFb?.status === "connected" ? otherFb.accountName : otherFb?.handle || "Kantah Tangsel",
+        status: otherFb?.status === "connected" ? "TERHUBUNG" : otherFb?.status === "error" ? "PERLU TOKEN" : "BELUM KONEK",
+        audienceOrTotal: otherFb?.followersCount ?? 0,
+        commentOrTrackedCount: fbComments.length,
+        alertCount: fbComments.filter((x) => x.isAlert).length,
+        note: `${fbPosts.length} unggahan | ${fbEngagementCount} interaksi`,
+      },
+      {
+        channel: "Threads",
+        account: otherThreads?.handle || "@kantahtangsel",
+        status: otherThreads?.status === "connected" ? "TERHUBUNG" : otherThreads?.status === "error" ? "PERLU TOKEN" : "BELUM KONEK",
+        audienceOrTotal: threadsPosts.length,
+        commentOrTrackedCount: threadsComments.length + threadsPublicMentions.length,
+        alertCount:
+          threadsComments.filter((x) => x.isAlert).length +
+          threadsPublicMentions.filter((x) => x.isAlert).length,
+        note: `${threadsComments.length} balasan | ${threadsPublicMentions.length} mention`,
+      },
+      {
+        channel: "TikTok",
+        account: "@kantahtangsel",
+        status: tiktokTracked.length > 0 ? "TERPANTAU" : "MANUAL",
+        audienceOrTotal: tiktokViews,
+        commentOrTrackedCount: tiktokTracked.length,
+        alertCount: tiktokAlerts,
+        note: "Angka Pengikut/Total berisi total views",
+      },
+      {
+        channel: "X / Twitter",
+        account: "@kantahtangsel",
+        status: xTracked.length > 0 ? "TERPANTAU" : "MANUAL",
+        audienceOrTotal: xInteractions,
+        commentOrTrackedCount: xTracked.length,
+        alertCount: xAlerts,
+        note: "Angka Pengikut/Total berisi total interaksi",
+      },
+      {
+        channel: "Google Review",
+        account: "Google Maps · Tangsel",
+        status: "ARSIP AUDIT",
+        audienceOrTotal: GOOGLE_REVIEWS_BINTANG_SATU.length,
+        commentOrTrackedCount: googleReviews2026,
+        alertCount: googleReviewsFollowUp.length,
+        note: "Total ulasan ★1 | Kolom Tengah: ulasan 2026",
+      },
+    ];
+
+    const allFeedRows: Array<SocmedFeedExportRow & { platformKey: Exclude<NotifPlatformFilter, "all"> }> = [
+      ...igComments.map((c) => ({
+        platformKey: "instagram" as const,
+        timestamp: c.publishedAt,
+        platform: "Instagram",
+        kind: "Komentar",
+        actor: c.username,
+        isAlert: c.isAlert,
+        text: c.text,
+        context: c.postCaption || "-",
+        url: c.postUrl,
+      })),
+      ...ytComments.map((c) => ({
+        platformKey: "youtube" as const,
+        timestamp: c.publishedAt,
+        platform: "YouTube",
+        kind: c.sourceType === "public_news" ? "Komentar Publik" : "Komentar Resmi",
+        actor: c.author,
+        isAlert: c.isAlert,
+        text: c.text,
+        context: c.videoTitle || "-",
+        url: c.videoUrl,
+      })),
+      ...fbComments.map((c) => ({
+        platformKey: "facebook" as const,
+        timestamp: c.publishedAt,
+        platform: "Facebook",
+        kind: "Komentar",
+        actor: c.username,
+        isAlert: c.isAlert,
+        text: c.text,
+        context: c.postText || "-",
+        url: c.postUrl,
+      })),
+      ...threadsComments.map((c) => ({
+        platformKey: "threads" as const,
+        timestamp: c.publishedAt,
+        platform: "Threads",
+        kind: "Balasan",
+        actor: c.username,
+        isAlert: c.isAlert,
+        text: c.text,
+        context: c.postText || "-",
+        url: c.postUrl,
+      })),
+      ...threadsPublicMentions.map((m) => ({
+        platformKey: "threads" as const,
+        timestamp: m.publishedAt,
+        platform: "Threads",
+        kind: "Mention Publik",
+        actor: m.username,
+        isAlert: m.isAlert,
+        text: m.text,
+        context: `Kata kunci: ${m.matchedQuery}`,
+        url: m.permalink,
+      })),
+      ...trackedPosts.map((p) => ({
+        platformKey: p.platform,
+        timestamp: p.publishedAt,
+        platform:
+          p.platform === "tiktok"
+            ? "TikTok"
+            : p.platform === "twitter"
+            ? "X / Twitter"
+            : p.platform === "facebook"
+            ? "Facebook"
+            : "Threads",
+        kind: "Pantauan Post",
+        actor: p.authorHandle || p.authorName,
+        isAlert: p.isAlert,
+        text: p.caption || p.title,
+        context: p.note || p.title || "-",
+        url: p.url,
+      })),
+    ];
+
+    const scopedFeed =
+      activeTab === "notifications" && platformFilter !== "all"
+        ? allFeedRows.filter((r) => r.platformKey === platformFilter)
+        : allFeedRows;
+    const filterLabel =
+      activeTab === "notifications" && platformFilter !== "all"
+        ? `Filter Kanal: ${platformFilter.toUpperCase()}`
+        : "Semua Kanal & Google Review";
+
+    const bytes = generateSocmedExcelBytes({
+      generatedAtLabel: todayString || formatWibLongDate(),
+      filterLabel,
+      channelRows,
+      feedRows: scopedFeed,
+      googleReviews: GOOGLE_REVIEWS_BINTANG_SATU,
+    });
+    const copy = new Uint8Array(bytes.length);
+    copy.set(bytes);
+    const blob = new Blob([copy.buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", objectUrl);
+    link.setAttribute("download", `Rekap_Socmed_Review_Kantah_Tangsel_${formatWibDateKey()}.xlsx`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+  };
 
   const handleCopySocmedWa = () => {
     navigator.clipboard?.writeText(socmedWaBriefText).catch(() => {});
@@ -458,18 +704,6 @@ function SocmedPageInner() {
             <div className="flex items-center gap-2 text-xs shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setTodayString(formatWibLongDate());
-                  setIsWaModalOpen(true);
-                }}
-                title="Briefing WA Pimpinan"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-[#f4f4f6] transition-colors cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5 text-[#379777]" />
-                <span className="hidden md:inline">Briefing WA</span>
-              </button>
-              <button
-                type="button"
                 aria-pressed={autoLiveSync}
                 onClick={() => setAutoLiveSync((v) => !v)}
                 className={`inline-flex items-center gap-1.5 font-mono px-3 py-1.5 rounded-full border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
@@ -497,6 +731,82 @@ function SocmedPageInner() {
         </header>
 
         <div className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
+        {/* Page-level Socmed & Review Actions Toolbar (matching Portal Web) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#29282c]/70 backdrop-blur-xl px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab !== "channels" ? (
+              <div
+                role="tablist"
+                aria-label="Tampilan Socmed dan Review"
+                className="inline-flex items-center gap-1 bg-[#222124] p-0.5 rounded-xl border border-white/10"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "notifications"}
+                  onClick={() => setActiveTab("notifications")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs transition-colors cursor-pointer ${
+                    activeTab === "notifications"
+                      ? "bg-[#f4f4f6] text-[#222124] font-semibold"
+                      : "text-[#a6a6b0] hover:text-white"
+                  }`}
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Live Feed &amp; Komentar</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "google-review"}
+                  onClick={() => {
+                    setPlatformFilter("all");
+                    setActiveTab("google-review");
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs transition-colors cursor-pointer ${
+                    activeTab === "google-review"
+                      ? "bg-amber-400/20 text-amber-200 border border-amber-400/40 font-medium"
+                      : "text-[#a6a6b0] hover:text-white"
+                  }`}
+                >
+                  <Star className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                  <span>Google Review ({GOOGLE_REVIEWS_BINTANG_SATU.length})</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab("notifications")}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/12 border border-white/12 text-xs text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke Live Feed</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTodayString(formatWibLongDate());
+                setIsWaModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5 text-[#379777]" />
+              <span>Briefing WA</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportSocmedExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Excel (.xlsx)</span>
+            </button>
+          </div>
+        </div>
+
         {/* 7 INTERACTIVE SOCIAL & REVIEW CHANNEL CARDS */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* 1. Instagram Card */}
@@ -906,49 +1216,6 @@ function SocmedPageInner() {
           </div>
         )}
 
-        {/* IN-PAGE SWITCHER: LIVE FEED & GOOGLE REVIEW */}
-        {activeTab !== "channels" && (
-          <div className="flex items-center flex-wrap gap-2">
-            <div
-              role="tablist"
-              aria-label="Tampilan Socmed dan Review"
-              className="inline-flex items-center gap-1 bg-[#222124] p-1 rounded-xl border border-white/10"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "notifications"}
-                onClick={() => setActiveTab("notifications")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                  activeTab === "notifications"
-                    ? "bg-[#f4f4f6] text-[#222124] font-semibold"
-                    : "text-[#a6a6b0] hover:text-white"
-                }`}
-              >
-                <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Live Feed &amp; Komentar</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "google-review"}
-                onClick={() => {
-                  setPlatformFilter("all");
-                  setActiveTab("google-review");
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                  activeTab === "google-review"
-                    ? "bg-amber-400/20 text-amber-200 border border-amber-400/40 font-medium"
-                    : "text-[#a6a6b0] hover:text-white"
-                }`}
-              >
-                <Star className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-                <span>Google Review ({GOOGLE_REVIEWS_BINTANG_SATU.length})</span>
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* DEFAULT VIEW: KOTAK MASUK KOMENTAR & PANTAUAN KONTEN SOSMED */}
         {activeTab === "notifications" && (
           <div>
@@ -978,15 +1245,7 @@ function SocmedPageInner() {
         {/* KANAL, TOKEN API & PANTAUAN MANUAL (token tetap khusus Admin) */}
         {activeTab === "channels" && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setActiveTab("notifications")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/12 border border-white/12 text-xs text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Kembali ke Live Feed</span>
-              </button>
+            <div className="flex items-center justify-end">
               <span className="text-[11px] font-mono uppercase tracking-wider text-amber-300/90">
                 {userRole === "admin"
                   ? "Pengaturan Kanal & Token (Admin)"
