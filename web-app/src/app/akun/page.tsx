@@ -5,7 +5,6 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
-  ArrowLeft,
   AtSign,
   CheckCircle2,
   KeyRound,
@@ -18,6 +17,9 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
+import CommandCenterSidebar, {
+  SidebarMobileTrigger,
+} from "@/components/CommandCenterSidebar";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
 import AccountRegistrationForm, {
@@ -206,32 +208,27 @@ export default function AkunManagementPage() {
       <StardustCursor />
       <AmbientParticleBackdrop />
 
-      {/* Top Sticky Minimal Header */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#222124]/85 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="p-2 rounded-full border border-white/15 hover:border-white/40 bg-white/5 text-[#f0f2f0] hover:bg-white/15 transition-all flex items-center gap-1.5 text-xs"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline font-mono text-[11px]">COMMAND CENTER</span>
-            </Link>
-            <div>
-              <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#8b8f8c] block">
-                ATR / BPN KANTAH TANGSEL
-              </span>
-              <h1 className="text-sm sm:text-base font-medium tracking-tight text-[#f0f2f0]">
-                Tools Daftar &amp; Manajemen Akun
-              </h1>
+      <CommandCenterSidebar activeModule="akun" userRole={role}>
+        {/* Top Sticky Minimal Header */}
+        <header className="sticky top-0 z-40 border-b border-white/10 bg-[#222124]/85 backdrop-blur-xl">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <SidebarMobileTrigger />
+              <div className="min-w-0">
+                <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#8b8f8c] block truncate">
+                  ATR / BPN KANTAH TANGSEL
+                </span>
+                <h1 className="text-sm sm:text-base font-medium tracking-tight text-[#f0f2f0] truncate">
+                  Tools Daftar &amp; Manajemen Akun
+                </h1>
+              </div>
             </div>
+
+            <SessionControls compact onRoleChange={setRole} />
           </div>
+        </header>
 
-          <SessionControls onRoleChange={setRole} />
-        </div>
-      </header>
-
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
+        <main className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 py-7 space-y-6">
         {toast && (
           <div
             role="status"
@@ -270,10 +267,10 @@ export default function AkunManagementPage() {
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <Link
-                href="/"
+                href="/portal"
                 className="px-4 py-2 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-xs transition-colors"
               >
-                Kembali ke Beranda
+                Kembali ke Portal Web
               </Link>
               <Link
                 href="/login"
@@ -570,7 +567,8 @@ export default function AkunManagementPage() {
             </div>
           </>
         )}
-      </main>
+        </main>
+      </CommandCenterSidebar>
     </div>
   );
 }

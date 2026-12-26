@@ -2,22 +2,16 @@
 /* eslint-disable @next/next/no-img-element */
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
 import {
-  Activity,
   AlertTriangle,
   ArrowLeft,
   AtSign,
   Camera,
   CheckCircle2,
-  Clock,
   Eye,
   EyeOff,
   Globe,
-  Home,
   KeyRound,
-  Menu,
   Radio,
   RefreshCw,
   Settings2,
@@ -25,11 +19,12 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Star,
-  Users,
   Video,
-  X,
 } from "lucide-react";
 import AmbientParticleBackdrop from "@/components/AmbientParticleBackdrop";
+import CommandCenterSidebar, {
+  SidebarMobileTrigger,
+} from "@/components/CommandCenterSidebar";
 import GoogleReviewAuditPanel from "@/components/GoogleReviewAuditPanel";
 import LiveNotificationFeed, { type NotifPlatformFilter } from "@/components/LiveNotificationFeed";
 import OtherSocialChannelsPanel from "@/components/OtherSocialChannelsPanel";
@@ -37,7 +32,7 @@ import { WhatsAppBriefModal } from "@/components/portal/PortalModals";
 import StardustCursor from "@/components/StardustCursor";
 import SessionControls, { ClientRole } from "@/components/SessionControls";
 import { resolveAdaptiveSocmedSyncPolicy } from "@/lib/socmed-sync-policy";
-import { formatWibClockLabel, formatWibLongDate } from "@/lib/wib-time";
+import { formatWibLongDate } from "@/lib/wib-time";
 import { GOOGLE_REVIEWS_BINTANG_SATU } from "@/types/news";
 import type { LiveChannelState } from "@/app/api/social-other/route";
 import type { SocialActivityEvent, TrackedSocialPost } from "@/lib/social-storage";
@@ -69,16 +64,6 @@ export default function SocmedPage() {
     setPlatformFilter((prev) => (!wasGoogleReview && prev === target ? "all" : target));
   };
   const [autoLiveSync, setAutoLiveSync] = useState(true);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-
-  useEffect(() => {
-    if (!isSidebarOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsSidebarOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isSidebarOpen]);
 
   // YouTube State
   const [ytLoading, setYtLoading] = useState(false);
@@ -420,230 +405,107 @@ export default function SocmedPage() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">
+    <main className="relative min-h-screen overflow-x-clip bg-[#222124] text-[#f4f4f6] font-sans selection:bg-white selection:text-[#222124]">
       <AmbientParticleBackdrop />
       <StardustCursor />
 
-      {/* STICKY MINIMAL DARK HEADER */}
-      <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+      <CommandCenterSidebar
+        activeModule="socmed"
+        userRole={userRole}
+        sidebarContent={(closeMobile) => (
+          <div className="space-y-1.5">
+            <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+              Kontrol &amp; Laporan
+            </p>
             <button
               type="button"
-              onClick={() => setIsSidebarOpen(true)}
-              aria-label="Buka menu Command Center"
-              aria-expanded={isSidebarOpen}
-              title="Buka menu & kontrol Command Center"
-              className="group flex items-center gap-2.5 rounded-full pr-3 pl-1 py-1 bg-white/[0.04] hover:bg-white/[0.1] border border-white/12 hover:border-white/30 transition-all cursor-pointer shrink-0"
+              onClick={() => {
+                closeMobile();
+                setTodayString(formatWibLongDate());
+                setIsWaModalOpen(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer"
             >
-              <div className="relative w-8 h-8 rounded-full overflow-hidden border border-white/20 bg-white/5 p-0.5 shrink-0">
-                <Image
-                  src="/logo-badge-only.png"
-                  alt="Logo SSCC"
-                  fill
-                  sizes="32px"
-                  className="object-contain"
-                />
-              </div>
-              <Menu className="w-3.5 h-3.5 text-[#a6a6b0] group-hover:text-white transition-colors" />
+              <Share2 className="w-4 h-4 text-[#379777]" />
+              <span>Briefing WA Pimpinan</span>
             </button>
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] truncate">
-                  KANTAH TANGSEL
+            {userRole === "admin" && (
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobile();
+                  setActiveTab((prev) => (prev === "channels" ? "notifications" : "channels"));
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer border ${
+                  activeTab === "channels"
+                    ? "bg-white/12 border-white/25 text-white font-medium"
+                    : "border-transparent text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Settings2 className="w-4 h-4 text-amber-300" />
+                  <span>Kanal, Token &amp; Pantauan</span>
                 </span>
-                <span className="text-[10px] font-mono text-fuchsia-300 flex items-center gap-1 shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400 animate-pulse" />
-                  LIVE
+                <span className="text-[11px] font-mono text-[#8b8f8c]">
+                  {trackedPosts.length}
                 </span>
-              </div>
-              <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
-                Sentra Sultan Command Center
-              </h1>
-            </div>
+              </button>
+            )}
           </div>
+        )}
+      >
+        {/* STICKY MINIMAL DARK HEADER */}
+        <header className="border-b border-white/10 bg-[#222124]/80 backdrop-blur-xl sticky top-0 z-40">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <SidebarMobileTrigger />
 
-          <div className="flex items-center gap-2 text-xs shrink-0">
-            <button
-              type="button"
-              aria-pressed={autoLiveSync}
-              onClick={() => setAutoLiveSync((v) => !v)}
-              className={`inline-flex items-center gap-1.5 font-mono px-3 py-1.5 rounded-full border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                autoLiveSync
-                  ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
-                  : "bg-white/5 border-white/15 text-[#b8b8c0]"
-              }`}
-              title={syncPolicy.tooltip}
-            >
-              <Radio className={`w-3.5 h-3.5 ${autoLiveSync ? "animate-pulse" : ""}`} aria-hidden="true" />
-              <span>{autoLiveSync ? `Auto-Sync ${syncPolicy.shortLabel}` : "Auto-Sync Jeda"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => refreshAll(true)}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 font-medium bg-[#f4f4f6] hover:bg-white text-[#222124] px-3.5 py-1.5 rounded-full transition-all cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-              <span>{isRefreshing ? "Sinkronisasi..." : "Refresh Live"}</span>
-            </button>
-            <SessionControls compact onRoleChange={setUserRole} />
-          </div>
-        </div>
-      </header>
-
-      {/* SSCC LOGO SIDEBAR DRAWER */}
-      {isSidebarOpen && (
-        <div className="fixed inset-0 z-50 flex">
-          <div
-            onClick={() => setIsSidebarOpen(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-            aria-hidden="true"
-          />
-          <aside
-            role="dialog"
-            aria-label="Menu Sentra Sultan Command Center"
-            className="relative z-10 w-80 max-w-[88vw] h-full bg-[#222124]/95 backdrop-blur-2xl border-r border-white/12 shadow-2xl flex flex-col justify-between p-5 overflow-y-auto"
-          >
-            <div className="space-y-6">
-              {/* Drawer Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative w-9 h-9 rounded-full overflow-hidden border border-white/20 bg-white/5 p-0.5 shrink-0">
-                    <Image
-                      src="/logo-badge-only.png"
-                      alt="Logo SSCC"
-                      fill
-                      sizes="36px"
-                      className="object-contain"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold tracking-tight text-white truncate">
-                      Sentra Sultan
-                    </p>
-                    <p className="text-[10px] font-mono text-[#8b8f8c] truncate">
-                      HUMAS KANTAH TANGSEL
-                    </p>
-                  </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] truncate">
+                    KANTAH TANGSEL
+                  </span>
+                  <span className="text-[10px] font-mono text-fuchsia-300 flex items-center gap-1 shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400 animate-pulse" />
+                    LIVE
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsSidebarOpen(false)}
-                  aria-label="Tutup menu"
-                  className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 text-[#a6a6b0] hover:text-white transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Live Clock inside Drawer */}
-              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c]">
-                  Waktu Server
-                </span>
-                <span className="font-mono text-[#d4d4dc] flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-fuchsia-300" />
-                  {formatWibClockLabel()}
-                </span>
-              </div>
-
-              {/* Navigasi Modul */}
-              <div className="space-y-1.5">
-                <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
-                  Modul Command Center
-                </p>
-                <Link
-                  href="/"
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
-                >
-                  <Home className="w-4 h-4 text-[#8b8f8c]" />
-                  <span>Beranda Utama</span>
-                </Link>
-                <Link
-                  href="/portal"
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
-                >
-                  <Globe className="w-4 h-4 text-[#379777]" />
-                  <span>Portal Web</span>
-                </Link>
-                <Link
-                  href="/socmed"
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs bg-white/10 text-white font-medium border border-white/15"
-                >
-                  <Share2 className="w-4 h-4 text-fuchsia-300" />
-                  <span>Socmed</span>
-                </Link>
-                <Link
-                  href="/analytic"
-                  onClick={() => setIsSidebarOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
-                >
-                  <Activity className="w-4 h-4 text-cyan-300" />
-                  <span>Analytic &amp; Intelijen</span>
-                </Link>
-                {userRole === "admin" && (
-                  <Link
-                    href="/akun"
-                    onClick={() => setIsSidebarOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors"
-                  >
-                    <Users className="w-4 h-4 text-amber-300" />
-                    <span>Manajemen Akun</span>
-                  </Link>
-                )}
-              </div>
-
-              {/* Kontrol & Laporan Socmed */}
-              <div className="space-y-1.5">
-                <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
-                  Kontrol &amp; Laporan
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSidebarOpen(false);
-                    setTodayString(formatWibLongDate());
-                    setIsWaModalOpen(true);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#d4d4dc] hover:bg-white/8 hover:text-white transition-colors cursor-pointer"
-                >
-                  <Share2 className="w-4 h-4 text-[#379777]" />
-                  <span>Briefing WA Pimpinan</span>
-                </button>
-                {userRole === "admin" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsSidebarOpen(false);
-                      setActiveTab((prev) => (prev === "channels" ? "notifications" : "channels"));
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer border ${
-                      activeTab === "channels"
-                        ? "bg-white/12 border-white/25 text-white font-medium"
-                        : "border-transparent text-[#d4d4dc] hover:bg-white/8 hover:text-white"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Settings2 className="w-4 h-4 text-amber-300" />
-                      <span>Kanal, Token &amp; Pantauan</span>
-                    </span>
-                    <span className="text-[11px] font-mono text-[#8b8f8c]">
-                      {trackedPosts.length}
-                    </span>
-                  </button>
-                )}
+                <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
+                  Socmed
+                </h1>
               </div>
             </div>
-          </aside>
-        </div>
-      )}
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
+            <div className="flex items-center gap-2 text-xs shrink-0">
+              <button
+                type="button"
+                aria-pressed={autoLiveSync}
+                onClick={() => setAutoLiveSync((v) => !v)}
+                className={`inline-flex items-center gap-1.5 font-mono px-3 py-1.5 rounded-full border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  autoLiveSync
+                    ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
+                    : "bg-white/5 border-white/15 text-[#b8b8c0]"
+                }`}
+                title={syncPolicy.tooltip}
+              >
+                <Radio className={`w-3.5 h-3.5 ${autoLiveSync ? "animate-pulse" : ""}`} aria-hidden="true" />
+                <span>{autoLiveSync ? `Auto-Sync ${syncPolicy.shortLabel}` : "Auto-Sync Jeda"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => refreshAll(true)}
+                disabled={isRefreshing}
+                className="inline-flex items-center gap-1.5 font-medium bg-[#f4f4f6] hover:bg-white text-[#222124] px-3.5 py-1.5 rounded-full transition-all cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+                <span>{isRefreshing ? "Sinkronisasi..." : "Refresh Live"}</span>
+              </button>
+              <SessionControls compact onRoleChange={setUserRole} />
+            </div>
+          </div>
+        </header>
+
+        <div className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
         {/* 7 INTERACTIVE SOCIAL & REVIEW CHANNEL CARDS */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* 1. Instagram Card */}
@@ -1270,6 +1132,7 @@ export default function SocmedPage() {
           </div>
         )}
       </div>
+      </CommandCenterSidebar>
 
       <WhatsAppBriefModal
         open={isWaModalOpen}

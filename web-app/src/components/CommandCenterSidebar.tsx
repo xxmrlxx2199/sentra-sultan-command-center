@@ -1,0 +1,235 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { Activity, Clock, Globe, Menu, Share2, Users, X } from "lucide-react";
+import type { ClientRole } from "@/components/SessionControls";
+import { formatWibClockLabel } from "@/lib/wib-time";
+
+export type CommandCenterModule = "portal" | "socmed" | "analytic" | "akun";
+
+interface SidebarContextValue {
+  mobileOpen: boolean;
+  openMobile: () => void;
+}
+
+const SidebarContext = createContext<SidebarContextValue>({
+  mobileOpen: false,
+  openMobile: () => {},
+});
+
+const MODULE_ACCENTS: Record<CommandCenterModule, string> = {
+  portal: "text-[#379777]",
+  socmed: "text-fuchsia-300",
+  analytic: "text-cyan-300",
+  akun: "text-amber-300",
+};
+
+const NAV_ITEMS: Array<{
+  key: CommandCenterModule;
+  label: string;
+  href: string;
+  iconClass: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  adminOnly?: boolean;
+}> = [
+  {
+    key: "portal",
+    label: "Portal Web",
+    href: "/portal",
+    iconClass: "text-[#379777]",
+    Icon: Globe,
+  },
+  {
+    key: "socmed",
+    label: "Socmed",
+    href: "/socmed",
+    iconClass: "text-fuchsia-300",
+    Icon: Share2,
+  },
+  {
+    key: "analytic",
+    label: "Analytic & Intelijen",
+    href: "/analytic",
+    iconClass: "text-cyan-300",
+    Icon: Activity,
+  },
+  {
+    key: "akun",
+    label: "Manajemen Akun",
+    href: "/akun",
+    iconClass: "text-amber-300",
+    Icon: Users,
+    adminOnly: true,
+  },
+];
+
+export function SidebarMobileTrigger() {
+  const { mobileOpen, openMobile } = useContext(SidebarContext);
+  return (
+    <button
+      type="button"
+      onClick={openMobile}
+      aria-label="Buka menu navigasi"
+      aria-expanded={mobileOpen}
+      aria-controls="command-center-sidebar"
+      className="lg:hidden inline-flex items-center justify-center p-2 rounded-full border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] text-[#d4d4dc] hover:text-white transition-colors cursor-pointer shrink-0"
+    >
+      <Menu className="w-4 h-4" />
+    </button>
+  );
+}
+
+interface CommandCenterSidebarProps {
+  activeModule: CommandCenterModule;
+  userRole: ClientRole;
+  sidebarContent?: (closeMobile: () => void) => React.ReactNode;
+  sidebarFooter?: (closeMobile: () => void) => React.ReactNode;
+  children: React.ReactNode;
+}
+
+export default function CommandCenterSidebar({
+  activeModule,
+  userRole,
+  sidebarContent,
+  sidebarFooter,
+  children,
+}: CommandCenterSidebarProps) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [clockLabel, setClockLabel] = useState("");
+
+  useEffect(() => {
+    const updateClock = () => setClockLabel(formatWibClockLabel());
+    updateClock();
+    const timer = window.setInterval(updateClock, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
+  const closeMobile = () => setMobileOpen(false);
+  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || userRole === "admin");
+
+  return (
+    <SidebarContext.Provider
+      value={{ mobileOpen, openMobile: () => setMobileOpen(true) }}
+    >
+      <div className="min-h-screen flex print:block">
+        {mobileOpen && (
+          <div
+            onClick={closeMobile}
+            aria-hidden="true"
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden print:hidden"
+          />
+        )}
+
+        <aside
+          id="command-center-sidebar"
+          role={mobileOpen ? "dialog" : undefined}
+          aria-modal={mobileOpen ? true : undefined}
+          aria-label="Navigasi Sentra Sultan Command Center"
+          className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#1d1c20]/95 backdrop-blur-2xl border-r border-white/10 shadow-2xl flex flex-col justify-between p-4 lg:p-5 overflow-y-auto transition-transform duration-200 ease-out print:hidden lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:w-64 lg:max-w-none lg:shrink-0 lg:shadow-none lg:bg-[#1d1c20]/85 ${
+            mobileOpen
+              ? "translate-x-0 visible"
+              : "-translate-x-full invisible lg:translate-x-0 lg:visible"
+          }`}
+        >
+          <div className="space-y-6">
+            {/* Brand Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
+              <Link
+                href="/portal"
+                onClick={closeMobile}
+                className="flex items-center gap-3 min-w-0 group"
+              >
+                <div className="relative w-9 h-9 rounded-full overflow-hidden border border-white/20 bg-white/5 p-0.5 shrink-0">
+                  <Image
+                    src="/logo-badge-only.png"
+                    alt="Logo SSCC"
+                    fill
+                    sizes="36px"
+                    priority
+                    className="object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-tight text-white truncate group-hover:text-[#f4ce15] transition-colors">
+                    Sentra Sultan
+                  </p>
+                  <p className="text-[10px] font-mono text-[#8b8f8c] truncate">
+                    HUMAS KANTAH TANGSEL
+                  </p>
+                </div>
+              </Link>
+
+              <button
+                type="button"
+                onClick={closeMobile}
+                aria-label="Tutup menu"
+                className="lg:hidden p-1.5 rounded-full bg-white/5 hover:bg-white/15 text-[#a6a6b0] hover:text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Live WIB Clock (hydration-safe) */}
+            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs gap-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] shrink-0">
+                WIB
+              </span>
+              <span className="font-mono text-[11px] text-[#d4d4dc] flex items-center gap-1.5 truncate">
+                <Clock className={`w-3.5 h-3.5 shrink-0 ${MODULE_ACCENTS[activeModule]}`} />
+                <span className="truncate">{clockLabel || "Sinkronisasi..."}</span>
+              </span>
+            </div>
+
+            {/* Primary Module Navigation */}
+            <nav aria-label="Modul Command Center" className="space-y-1.5">
+              <p className="px-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                Modul Command Center
+              </p>
+              {visibleItems.map(({ key, label, href, iconClass, Icon }) => {
+                const isActive = activeModule === key;
+                return (
+                  <Link
+                    key={key}
+                    href={href}
+                    onClick={closeMobile}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors border ${
+                      isActive
+                        ? "bg-white/10 text-white font-medium border-white/15"
+                        : "border-transparent text-[#d4d4dc] hover:bg-white/[0.07] hover:text-white"
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${iconClass}`} />
+                    <span className="truncate">{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {sidebarContent?.(closeMobile)}
+          </div>
+
+          {sidebarFooter ? (
+            <div className="pt-4 mt-6 border-t border-white/10">
+              {sidebarFooter(closeMobile)}
+            </div>
+          ) : null}
+        </aside>
+
+        {/* No z-index here so page modals (z-50) always stack above the docked sidebar (lg:z-30) */}
+        <div className="flex-1 min-w-0 flex flex-col">{children}</div>
+      </div>
+    </SidebarContext.Provider>
+  );
+}

@@ -37,6 +37,7 @@ function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeInternalRedirect(searchParams.get("next"));
+  const targetPath = nextPath === "/" ? "/portal" : nextPath;
   const errorParam = searchParams.get("error");
   const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
 
@@ -105,7 +106,7 @@ function LoginFormInner() {
             setServerConfigured(Boolean(data?.configured));
             setSelfRegisterEnabled(Boolean(data?.selfRegisterEnabled));
             if (data?.authenticated) {
-              window.location.replace(nextPath);
+              window.location.replace(targetPath);
             } else {
               setWelcomeUser(null);
               setLoading(false);
@@ -124,7 +125,7 @@ function LoginFormInner() {
       active = false;
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [nextPath]);
+  }, [targetPath]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,7 +179,7 @@ function LoginFormInner() {
         // Ignore storage errors in restricted contexts
       }
 
-      router.prefetch(nextPath);
+      router.prefetch(targetPath);
       setWelcomeUser({ nickname, roleLabel });
     } catch {
       setErrorMsg("Gagal terhubung ke server autentikasi.");
@@ -211,7 +212,7 @@ function LoginFormInner() {
           nickname={welcomeUser.nickname}
           roleLabel={welcomeUser.roleLabel}
           onComplete={() => {
-            window.location.replace(nextPath);
+            window.location.replace(targetPath);
           }}
         />
       )}
