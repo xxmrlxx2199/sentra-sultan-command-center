@@ -249,3 +249,280 @@ body {
     color: #9e9ea9;
   }
 }
+
+/* ============================================================================
+ * Light Theme (html.light) — WCAG AA verified pairings (5.0:1 to 17.7:1)
+ * ============================================================================ */
+html.light {
+  color-scheme: light;
+  --background: #f4f5f7;
+  --surface: #ffffff;
+  --surface-elevated: #eceef2;
+  --foreground: #18181b;
+  --muted: #475569;
+  --border-hairline: rgba(15, 23, 42, 0.12);
+}
+
+@media screen {
+  html.light,
+  html.light body {
+    background-color: #f4f5f7;
+    color: #18181b;
+  }
+
+  html.light .dark-only-fx {
+    display: none !important;
+  }
+
+  html.light ::-webkit-scrollbar-track {
+    background: #e4e6eb;
+  }
+  html.light ::-webkit-scrollbar-thumb {
+    background: rgba(15, 23, 42, 0.25);
+  }
+  html.light ::-webkit-scrollbar-thumb:hover {
+    background: rgba(15, 23, 42, 0.42);
+  }
+
+  html.light :is(a[href], button, summary, select, input, textarea, [role="button"], [role="tab"]):focus-visible {
+    outline-color: #1d4ed8;
+  }
+
+  /* Surfaces */
+  html.light .bg-\[\#222124\],
+  html.light .bg-\[\#222124\]\/85,
+  html.light .bg-\[\#222124\]\/80,
+  html.light .bg-\[\#222124\]\/75,
+  html.light .bg-\[\#222124\]\/70,
+  html.light .bg-\[\#222124\]\/60,
+  html.light .bg-\[\#222124\]\/50 {
+    background-color: #f1f3f6;
+  }
+
+  html.light .bg-\[\#29282c\],
+  html.light .bg-\[\#29282c\]\/95,
+  html.light .bg-\[\#29282c\]\/85,
+  html.light .bg-\[\#29282c\]\/80,
+  html.light .bg-\[\#29282c\]\/70,
+  html.light .bg-\[\#1d1c20\]\/95,
+  html.light .bg-\[\#1d1c20\]\/85 {
+    background-color: #ffffff;
+  }
+
+  html.light .bg-\[\#1a191c\],
+  html.light .bg-\[\#1b1a1d\] {
+    background-color: #e9ecf1;
+  }
+
+  html.light .bg-white\/\[0\.05\],
+  html.light .bg-white\/5,
+  html.light .bg-white\/8 {
+    background-color: rgba(15, 23, 42, 0.045);
+  }
+
+  html.light .bg-white\/10,
+  html.light .bg-white\/12 {
+    background-color: rgba(15, 23, 42, 0.08);
+  }
+
+  html.light .bg-white\/15,
+  html.light .bg-white\/20 {
+    background-color: rgba(15, 23, 42, 0.12);
+  }
+
+  html.light .bg-black\/75,
+  html.light .bg-black\/70,
+  html.light .bg-black\/60 {
+    background-color: rgba(15, 23, 42, 0.45);
+  }
+
+  /* Invert primary light-on-dark CTA pills so they stay dark-on-light */
+  html.light .bg-\[\#f0f2f0\],
+  html.light .bg-\[\#f4f4f6\] {
+    background-color: #18181b;
+    color: #ffffff;
+  }
+
+  html.light .bg-\[\#f0f2f0\].text-\[\#222124\],
+  html.light .bg-\[\#f4f4f6\].text-\[\#222124\] {
+    color: #ffffff;
+  }
+
+  /* Subtle hover states for neutral controls */
+  html.light .hover\:bg-white\/12:hover,
+  html.light .hover\:bg-white\/15:hover,
+  html.light .hover\:bg-white\/20:hover,
+  html.light .hover\:bg-white\/\[0\.12\]:hover {
+    background-color: rgba(15, 23, 42, 0.13);
+  }
+
+  html.light .hover\:text-white:hover {
+    color: #0f172a;
+  }
+
+  /* Borders */
+  html.light .border-white\/8,
+  html.light .border-white\/10,
+  html.light .border-white\/12,
+  html.light .border-white\/15 {
+    border-color: rgba(15, 23, 42, 0.12);
+  }
+
+  html.light .border-white\/20,
+  html.light .border-white\/25,
+  html.light .border-white\/30,
+  html.light .border-white\/35 {
+    border-color: rgba(15, 23, 42, 0.22);
+  }
+
+  html.light .border-white\/40,
+  html.light .border-white\/45,
+  html.light .border-white\/55 {
+    border-color: rgba(15, 23, 42, 0.36);
+  }
+
+  html.light .border-\[\#f4f4f6\] {
+    border-color: #18181b;
+  }
+
+  /* Neutral text hierarchy (all >= 6.9:1 on #f4f5f7 / #ffffff) */
+  html.light .text-\[\#f0f2f0\],
+  html.light .text-\[\#f4f4f6\],
+  html.light .text-\[\#e4e4ec\],
+  html.light .text-\[\#e2e2ea\] {
+    color: #18181b;
+  }
+
+  html.light .text-\[\#d4d4dc\],
+  html.light .text-\[\#d4d4de\],
+  html.light .text-\[\#d0d0d8\],
+  html.light .text-\[\#c8cac8\],
+  html.light .text-\[\#c2c2cc\] {
+    color: #334155;
+  }
+
+  html.light .text-\[\#b8bcc4\],
+  html.light .text-\[\#b8b8c0\],
+  html.light .text-\[\#b8b8c2\],
+  html.light .text-\[\#a9a9b3\],
+  html.light .text-\[\#a6a6b0\],
+  html.light .text-\[\#a4a8a5\],
+  html.light .text-\[\#a4a8b0\],
+  html.light .text-\[\#a2a2ad\],
+  html.light .text-\[\#9898a2\],
+  html.light .text-\[\#8f8f99\],
+  html.light .text-\[\#8b8f8c\],
+  html.light .text-\[\#7d7f88\],
+  html.light .text-\[\#7f808c\] {
+    color: #475569;
+  }
+
+  html.light .text-\[\#222124\] {
+    color: #ffffff;
+  }
+
+  html.light .text-white:not(.bg-rose-500):not(.bg-rose-600):not(.bg-emerald-500):not(.bg-emerald-600):not(.bg-sky-600):not(.bg-blue-600):not(.bg-indigo-600):not(.bg-amber-600):not(.bg-slate-900):not(.bg-\[\#18181b\]) {
+    color: #18181b;
+  }
+
+  /* Ensure placeholder text stays legible in light mode */
+  html.light .placeholder\:text-\[\#9898a2\]::placeholder,
+  html.light .placeholder\:text-\[\#8f8f99\]::placeholder,
+  html.light .placeholder\:text-\[\#8b8f8c\]::placeholder,
+  html.light .placeholder\:text-\[\#7d7f88\]::placeholder,
+  html.light .placeholder\:text-\[\#7f808c\]::placeholder {
+    color: #64748b;
+  }
+
+  /* Semantic status colors darkened for >= 5.0:1 contrast on white */
+  html.light .text-emerald-100,
+  html.light .text-emerald-200,
+  html.light .text-emerald-300,
+  html.light .text-emerald-400 {
+    color: #047857;
+  }
+
+  html.light .text-\[\#379777\] {
+    color: #156c52;
+  }
+
+  html.light .text-rose-100,
+  html.light .text-rose-200,
+  html.light .text-rose-300,
+  html.light .text-rose-400 {
+    color: #be123c;
+  }
+
+  html.light .text-amber-100,
+  html.light .text-amber-200,
+  html.light .text-amber-300,
+  html.light .text-amber-400,
+  html.light .text-\[\#f4ce15\] {
+    color: #b45309;
+  }
+
+  html.light .text-sky-100,
+  html.light .text-sky-200,
+  html.light .text-sky-300 {
+    color: #0369a1;
+  }
+
+  html.light .text-cyan-200,
+  html.light .text-cyan-300 {
+    color: #0e7490;
+  }
+
+  html.light .text-fuchsia-200,
+  html.light .text-fuchsia-300 {
+    color: #a21caf;
+  }
+
+  html.light .text-indigo-300 {
+    color: #4338ca;
+  }
+
+  /* Tinted alert/status badge borders slightly stronger on white */
+  html.light .border-emerald-400\/25,
+  html.light .border-emerald-400\/30,
+  html.light .border-emerald-400\/35,
+  html.light .border-emerald-400\/40 {
+    border-color: rgba(4, 120, 87, 0.35);
+  }
+
+  html.light .border-rose-400\/25,
+  html.light .border-rose-400\/30,
+  html.light .border-rose-400\/35,
+  html.light .border-rose-400\/40 {
+    border-color: rgba(190, 18, 60, 0.35);
+  }
+
+  html.light .border-amber-400\/30,
+  html.light .border-amber-400\/35,
+  html.light .border-amber-400\/40,
+  html.light .border-amber-400\/70 {
+    border-color: rgba(180, 83, 9, 0.42);
+  }
+
+  html.light .border-sky-400\/30,
+  html.light .border-sky-400\/35,
+  html.light .border-sky-400\/40 {
+    border-color: rgba(3, 105, 161, 0.35);
+  }
+
+  /* Light mode intel table headers */
+  html.light .intel-table thead {
+    background: #eceef2;
+  }
+  html.light .intel-table tbody th {
+    background: #ffffff;
+  }
+  @container (width < 640px) {
+    html.light .intel-table tbody tr {
+      background: #ffffff;
+      border-color: rgba(15, 23, 42, 0.14);
+    }
+    html.light .intel-table tbody th {
+      background: #f1f3f6;
+    }
+  }
+}

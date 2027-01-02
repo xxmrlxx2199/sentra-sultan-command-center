@@ -17,6 +17,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import StardustCursor from "@/components/StardustCursor";
+import ThemeToggle from "@/components/ThemeToggle";
 import AccountRegistrationForm, {
   PublicAccountData,
 } from "@/components/AccountRegistrationForm";
@@ -249,10 +250,13 @@ function LoginFormInner() {
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-2 text-[10px] font-mono tracking-[0.16em] uppercase px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-[#b8b8c2] backdrop-blur-md whitespace-nowrap">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#f0f2f0] animate-pulse" />
-          <span className="hidden sm:inline">GERBANG KEAMANAN •</span>
-          <span>HMAC-SHA256</span>
+        <div className="flex items-center gap-2 pointer-events-auto">
+          <ThemeToggle />
+          <div className="inline-flex items-center gap-2 text-[10px] font-mono tracking-[0.16em] uppercase px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-[#b8b8c2] backdrop-blur-md whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#f0f2f0]" aria-hidden="true" />
+            <span className="hidden sm:inline">GERBANG KEAMANAN •</span>
+            <span>HMAC-SHA256</span>
+          </div>
         </div>
       </header>
 

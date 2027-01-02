@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { HelpCircle, LogOut, ShieldCheck, Users } from "lucide-react";
 import HandoverGuideModal from "@/components/HandoverGuideModal";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export type ClientRole = "admin" | "operator" | "viewer" | null;
 
@@ -113,6 +114,7 @@ export default function SessionControls({ onRoleChange, compact = false }: Sessi
             <span>{userName ? `${userName} • ${ROLE_LABELS[role]}` : ROLE_LABELS[role]}</span>
           </span>
         )}
+        <ThemeToggle />
         <button
           type="button"
           onClick={() => setGuideOpen(true)}

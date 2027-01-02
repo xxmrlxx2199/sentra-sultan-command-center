@@ -151,7 +151,7 @@ export default function AmbientParticleBackdrop() {
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 pointer-events-none z-0 opacity-75"
+      className="fixed inset-0 pointer-events-none z-0 opacity-75 dark-only-fx"
       aria-hidden="true"
     />
   );

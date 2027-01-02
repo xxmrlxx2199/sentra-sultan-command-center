@@ -63,7 +63,7 @@ export default function StardustCursor() {
   }, []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-[70] hidden md:block" aria-hidden="true">
+    <div className="fixed inset-0 pointer-events-none z-[70] hidden md:block dark-only-fx" aria-hidden="true">
       <div
         ref={haloRef}
         className="fixed top-0 left-0 w-9 h-9 rounded-full opacity-0 transition-opacity duration-300 mix-blend-screen"
