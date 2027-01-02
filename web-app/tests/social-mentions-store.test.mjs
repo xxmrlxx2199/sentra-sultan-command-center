@@ -100,7 +100,10 @@ function createMentionsFakePool() {
     }
     if (text.includes("FROM social_mentions") && text.includes("ORDER BY published_at DESC")) {
       let filtered = Array.from(rows.values());
-      const limit = Number(params[params.length - 1] || 50);
+      const limitMatch = text.match(/LIMIT \$(\d+)/);
+      const limit = limitMatch ? Number(params[Number(limitMatch[1]) - 1] || 50) : Number(params[params.length - 1] || 50);
+      const offsetMatch = text.match(/OFFSET \$(\d+)/);
+      const offset = offsetMatch ? Number(params[Number(offsetMatch[1]) - 1] || 0) : 0;
       if (text.includes("platform = $")) {
         const pIdx = Number(text.match(/platform = \$(\d+)/)[1]) - 1;
         filtered = filtered.filter((r) => r.platform === params[pIdx]);
@@ -122,7 +125,10 @@ function createMentionsFakePool() {
         );
       }
       filtered.sort((a, b) => b.published_at.localeCompare(a.published_at));
-      return { rows: filtered.slice(0, limit), rowCount: Math.min(limit, filtered.length) };
+      return {
+        rows: filtered.slice(offset, offset + limit),
+        rowCount: Math.min(limit, Math.max(0, filtered.length - offset)),
+      };
     }
     if (text.startsWith("SELECT platform, COUNT(*)::text AS cnt FROM social_mentions")) {
       const counts = new Map();
@@ -148,6 +154,24 @@ function createMentionsFakePool() {
           cnt: String(cnt),
         })),
         rowCount: counts.size,
+      };
+    }
+    if (text.startsWith("SELECT platform, source_type, is_alert, COUNT(*)::text AS cnt FROM social_mentions")) {
+      const grouped = new Map();
+      for (const r of rows.values()) {
+        const key = `${r.platform}|${r.source_type}|${r.is_alert ? 1 : 0}`;
+        const prev = grouped.get(key) || {
+          platform: r.platform,
+          source_type: r.source_type,
+          is_alert: Boolean(r.is_alert),
+          cnt: 0,
+        };
+        prev.cnt += 1;
+        grouped.set(key, prev);
+      }
+      return {
+        rows: Array.from(grouped.values()).map((g) => ({ ...g, cnt: String(g.cnt) })),
+        rowCount: grouped.size,
       };
     }
     throw new Error(`Unhandled SQL in mentions fake pool: ${text}`);
@@ -275,6 +299,17 @@ test("social-mentions-store builds safe IDs, extracts handles, persists, searche
   const officialOnly = await listSocialMentions({ sourceTypes: ["official"] });
   assert.equal(officialOnly.length, 1);
   assert.equal(officialOnly[0].platform, "instagram");
+
+  const page2 = await listSocialMentions({ limit: 1, offset: 1 });
+  assert.equal(page2.length, 1);
+  assert.equal(page2[0].platform, "youtube");
+
+  const statsAfter = await getSocialMentionsStats();
+  assert.equal(statsAfter.bySourceType.public, 1);
+  assert.equal(statsAfter.bySourceType.official, 1);
+  assert.equal(statsAfter.byPlatformSource.youtube.publicCount, 1);
+  assert.equal(statsAfter.byPlatformSource.instagram.officialCount, 1);
+  assert.equal(statsAfter.byPlatformSource.instagram.alertPublicCount, 0);
 });
 
 test("authorizeApiRequest accepts SCHEDULER_API_TOKEN Bearer and rejects invalid token", async () => {

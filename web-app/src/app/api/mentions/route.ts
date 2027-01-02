@@ -162,6 +162,10 @@ export async function GET(req: NextRequest) {
   const query = req.nextUrl.searchParams.get("q")?.trim().slice(0, 200) || undefined;
   const limitRaw = Number(req.nextUrl.searchParams.get("limit") || 50);
   const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(200, Math.round(limitRaw))) : 50;
+  const offsetRaw = Number(req.nextUrl.searchParams.get("offset") || 0);
+  const offset = Number.isFinite(offsetRaw)
+    ? Math.max(0, Math.min(50_000, Math.round(offsetRaw)))
+    : 0;
 
   try {
     const includeSocial = scopeParam === "social" || scopeParam === "all";
@@ -178,6 +182,7 @@ export async function GET(req: NextRequest) {
             sentiment: (sentimentParam || undefined) as SentimentType | undefined,
             query,
             limit,
+            offset,
           })
         : Promise.resolve([]),
       includeNews
@@ -202,6 +207,9 @@ export async function GET(req: NextRequest) {
         success: true,
         scope: scopeParam,
         count: scopeParam === "social" ? socialItems.length : archive.length,
+        offset,
+        limit,
+        hasMore: scopeParam === "social" ? socialItems.length === limit : archive.length === limit,
         items: socialItems,
         archive,
         stats,

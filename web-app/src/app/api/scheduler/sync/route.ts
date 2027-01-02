@@ -106,7 +106,13 @@ export async function GET(req: NextRequest) {
     hasDatabaseConfig()
       ? getKvJson<SchedulerState>(SCHEDULER_STATE_KEY).catch(() => null)
       : Promise.resolve(null),
-    getSocialMentionsStats().catch(() => ({ total: 0, byPlatform: {}, byKind: {} })),
+    getSocialMentionsStats().catch(() => ({
+      total: 0,
+      byPlatform: {},
+      byKind: {},
+      bySourceType: {},
+      byPlatformSource: {},
+    })),
   ]);
 
   return NextResponse.json(
@@ -170,6 +176,8 @@ export async function POST(req: NextRequest) {
       total: 0,
       byPlatform: {},
       byKind: {},
+      bySourceType: {},
+      byPlatformSource: {},
     }));
     return NextResponse.json(
       {
@@ -273,6 +281,8 @@ export async function POST(req: NextRequest) {
       total: 0,
       byPlatform: {},
       byKind: {},
+      bySourceType: {},
+      byPlatformSource: {},
     }));
 
     return NextResponse.json(

@@ -48,6 +48,7 @@ import type {
 } from "@/lib/social-storage";
 import type {
   SocialMentionPlatform,
+  SocialMentionsStats,
   StoredSocialMention,
 } from "@/lib/social-mentions-store";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
@@ -139,6 +140,18 @@ const PLATFORM_ORDER: SocialMentionPlatform[] = [
   "twitter",
 ];
 
+const MENTIONS_PAGE_SIZE = 200;
+
+function mergeMentionsById(
+  prev: StoredSocialMention[],
+  next: StoredSocialMention[]
+): StoredSocialMention[] {
+  const map = new Map<string, StoredSocialMention>();
+  for (const item of prev) map.set(item.id, item);
+  for (const item of next) map.set(item.id, item);
+  return Array.from(map.values()).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+}
+
 function sentimentBadgeClass(sentiment: string): string {
   if (sentiment === "positif" || sentiment === "Positif") {
     return "bg-emerald-500/15 border-emerald-400/35 text-emerald-300";
@@ -179,9 +192,14 @@ function SocmedPageInner() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddTrackedForm, setShowAddTrackedForm] = useState(false);
 
-  // Source 1: Social Mentions (PostgreSQL / Serper.dev)
-  const [mentions, setMentions] = useState<StoredSocialMention[]>([]);
+  // Source 1: Social Mentions (PostgreSQL / Serper.dev, paginated per sourceType + exact SQL stats)
+  const [publicMentions, setPublicMentions] = useState<StoredSocialMention[]>([]);
+  const [officialArchiveMentions, setOfficialArchiveMentions] = useState<StoredSocialMention[]>([]);
+  const [mentionStats, setMentionStats] = useState<SocialMentionsStats | null>(null);
+  const [publicHasMoreFlag, setPublicHasMoreFlag] = useState(false);
+  const [officialHasMoreFlag, setOfficialHasMoreFlag] = useState(false);
   const [mentionsLoading, setMentionsLoading] = useState(false);
+  const [loadingMoreMentions, setLoadingMoreMentions] = useState(false);
   const [mentionsError, setMentionsError] = useState("");
 
   // Source 2: Tracked Manual Links (PostgreSQL)
@@ -221,10 +239,10 @@ function SocmedPageInner() {
     try {
       // Split public/manual from official archive so older citizen mentions are not truncated by the 200-row API cap.
       const [pubRes, archRes] = await Promise.all([
-        fetch("/api/mentions?scope=social&sourceType=public,manual&limit=200", {
+        fetch(`/api/mentions?scope=social&sourceType=public,manual&limit=${MENTIONS_PAGE_SIZE}&offset=0`, {
           cache: "no-store",
         }),
-        fetch("/api/mentions?scope=social&sourceType=official&limit=200", {
+        fetch(`/api/mentions?scope=social&sourceType=official&limit=${MENTIONS_PAGE_SIZE}&offset=0`, {
           cache: "no-store",
         }),
       ]);
@@ -237,7 +255,9 @@ function SocmedPageInner() {
         archRes.json().catch(() => ({})),
       ])) as Array<{
         success?: boolean;
+        hasMore?: boolean;
         items?: StoredSocialMention[];
+        stats?: SocialMentionsStats;
         error?: string;
       }>;
       const pubOk = pubRes.ok && Boolean(pubData.success);
@@ -247,11 +267,16 @@ function SocmedPageInner() {
           pubData.error || archData.error || "Gagal memuat arsip mention media sosial."
         );
       } else {
-        const merged = [
-          ...(pubOk && Array.isArray(pubData.items) ? pubData.items : []),
-          ...(archOk && Array.isArray(archData.items) ? archData.items : []),
-        ].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-        setMentions(merged);
+        if (pubOk) {
+          setPublicMentions(Array.isArray(pubData.items) ? pubData.items : []);
+          setPublicHasMoreFlag(Boolean(pubData.hasMore));
+        }
+        if (archOk) {
+          setOfficialArchiveMentions(Array.isArray(archData.items) ? archData.items : []);
+          setOfficialHasMoreFlag(Boolean(archData.hasMore));
+        }
+        if (pubOk && pubData.stats) setMentionStats(pubData.stats);
+        else if (archOk && archData.stats) setMentionStats(archData.stats);
         if (!pubOk) setMentionsError(pubData.error || "Gagal memuat mention publik.");
         else if (!archOk) setMentionsError(archData.error || "Gagal memuat arsip lama.");
       }
@@ -261,6 +286,103 @@ function SocmedPageInner() {
       setMentionsLoading(false);
     }
   }, []);
+
+  const loadMoreMentions = useCallback(
+    async (target: "public" | "official" | "all") => {
+      if (loadingMoreMentions) return;
+      const wantPublic = (target === "public" || target === "all") && publicHasMoreFlag;
+      const wantOfficial = (target === "official" || target === "all") && officialHasMoreFlag;
+      if (!wantPublic && !wantOfficial) return;
+
+      setLoadingMoreMentions(true);
+      setMentionsError("");
+      try {
+        const jobs: Array<Promise<{ kind: "public" | "official"; ok: boolean; items: StoredSocialMention[]; hasMore: boolean; stats?: SocialMentionsStats; error?: string }>> = [];
+        if (wantPublic) {
+          jobs.push(
+            fetch(
+              `/api/mentions?scope=social&sourceType=public,manual&limit=${MENTIONS_PAGE_SIZE}&offset=${publicMentions.length}`,
+              { cache: "no-store" }
+            ).then(async (res) => {
+              if (res.status === 401) {
+                window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
+                return { kind: "public" as const, ok: false, items: [], hasMore: false };
+              }
+              const data = (await res.json().catch(() => ({}))) as {
+                success?: boolean;
+                hasMore?: boolean;
+                items?: StoredSocialMention[];
+                stats?: SocialMentionsStats;
+                error?: string;
+              };
+              return {
+                kind: "public" as const,
+                ok: res.ok && Boolean(data.success),
+                items: Array.isArray(data.items) ? data.items : [],
+                hasMore: Boolean(data.hasMore),
+                stats: data.stats,
+                error: data.error,
+              };
+            })
+          );
+        }
+        if (wantOfficial) {
+          jobs.push(
+            fetch(
+              `/api/mentions?scope=social&sourceType=official&limit=${MENTIONS_PAGE_SIZE}&offset=${officialArchiveMentions.length}`,
+              { cache: "no-store" }
+            ).then(async (res) => {
+              if (res.status === 401) {
+                window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
+                return { kind: "official" as const, ok: false, items: [], hasMore: false };
+              }
+              const data = (await res.json().catch(() => ({}))) as {
+                success?: boolean;
+                hasMore?: boolean;
+                items?: StoredSocialMention[];
+                stats?: SocialMentionsStats;
+                error?: string;
+              };
+              return {
+                kind: "official" as const,
+                ok: res.ok && Boolean(data.success),
+                items: Array.isArray(data.items) ? data.items : [],
+                hasMore: Boolean(data.hasMore),
+                stats: data.stats,
+                error: data.error,
+              };
+            })
+          );
+        }
+        const results = await Promise.all(jobs);
+        for (const r of results) {
+          if (!r.ok) {
+            setMentionsError(r.error || "Gagal memuat halaman mention berikutnya.");
+            continue;
+          }
+          if (r.stats) setMentionStats(r.stats);
+          if (r.kind === "public") {
+            setPublicMentions((prev) => mergeMentionsById(prev, r.items));
+            setPublicHasMoreFlag(r.hasMore && r.items.length > 0);
+          } else {
+            setOfficialArchiveMentions((prev) => mergeMentionsById(prev, r.items));
+            setOfficialHasMoreFlag(r.hasMore && r.items.length > 0);
+          }
+        }
+      } catch {
+        setMentionsError("Koneksi ke endpoint /api/mentions gagal saat memuat halaman berikutnya.");
+      } finally {
+        setLoadingMoreMentions(false);
+      }
+    },
+    [
+      loadingMoreMentions,
+      publicHasMoreFlag,
+      officialHasMoreFlag,
+      publicMentions.length,
+      officialArchiveMentions.length,
+    ]
+  );
 
   const fetchTrackedPosts = useCallback(async () => {
     setTrackedLoading(true);
@@ -387,13 +509,9 @@ function SocmedPageInner() {
     setPlatformFilter((prev) => (!wasOtherTab && prev === target ? "all" : target));
   };
 
-  const publicMentions = useMemo(
-    () => mentions.filter((m) => m.sourceType !== "official"),
-    [mentions]
-  );
-  const officialArchiveMentions = useMemo(
-    () => mentions.filter((m) => m.sourceType === "official"),
-    [mentions]
+  const mentions = useMemo(
+    () => mergeMentionsById(publicMentions, officialArchiveMentions),
+    [publicMentions, officialArchiveMentions]
   );
   const alertMentions = useMemo(
     () => publicMentions.filter((m) => m.isAlert),
@@ -411,24 +529,51 @@ function SocmedPageInner() {
     [trackedPosts]
   );
 
+  // Use exact SQL aggregates from /api/mentions stats so platform cards stay accurate past 200 rows.
   const platformStats = useMemo(() => {
     const stats = {} as Record<
       SocialMentionPlatform,
       { publicCount: number; archiveCount: number; trackedCount: number; alertCount: number }
     >;
     for (const p of PLATFORM_ORDER) {
-      const pub = publicMentions.filter((m) => m.platform === p);
-      const arch = officialArchiveMentions.filter((m) => m.platform === p);
+      const sqlEntry = mentionStats?.byPlatformSource?.[p];
+      const pubLoaded = publicMentions.filter((m) => m.platform === p);
+      const archLoaded = officialArchiveMentions.filter((m) => m.platform === p);
       const trk = trackedPosts.filter((t) => t.platform === p);
       stats[p] = {
-        publicCount: pub.length,
-        archiveCount: arch.length,
+        publicCount: sqlEntry ? sqlEntry.publicCount : pubLoaded.length,
+        archiveCount: sqlEntry ? sqlEntry.officialCount : archLoaded.length,
         trackedCount: trk.length,
-        alertCount: pub.filter((m) => m.isAlert).length + trk.filter((t) => t.isAlert).length,
+        alertCount:
+          (sqlEntry ? sqlEntry.alertPublicCount : pubLoaded.filter((m) => m.isAlert).length) +
+          trk.filter((t) => t.isAlert).length,
       };
     }
     return stats;
-  }, [publicMentions, officialArchiveMentions, trackedPosts]);
+  }, [mentionStats, publicMentions, officialArchiveMentions, trackedPosts]);
+
+  const totalPublicCount = mentionStats
+    ? (mentionStats.bySourceType.public || 0) + (mentionStats.bySourceType.manual || 0)
+    : publicMentions.length;
+  const totalOfficialCount = mentionStats
+    ? mentionStats.bySourceType.official || 0
+    : officialArchiveMentions.length;
+  const totalPublicAlertCount = mentionStats
+    ? PLATFORM_ORDER.reduce(
+        (sum, p) => sum + (mentionStats.byPlatformSource?.[p]?.alertPublicCount || 0),
+        0
+      )
+    : alertMentions.length;
+  const totalAllCount = mentionStats ? mentionStats.total : mentions.length;
+
+  const hasMorePublic = publicHasMoreFlag && publicMentions.length < totalPublicCount;
+  const hasMoreOfficial = officialHasMoreFlag && officialArchiveMentions.length < totalOfficialCount;
+  const activeScopeHasMore =
+    sourceScope === "public" || sourceScope === "alert"
+      ? hasMorePublic
+      : sourceScope === "official"
+      ? hasMoreOfficial
+      : hasMorePublic || hasMoreOfficial;
 
   const filteredMentions = useMemo(() => {
     const base =
@@ -480,7 +625,7 @@ function SocmedPageInner() {
     text += `*Kantor Pertanahan Kota Tangerang Selatan*\n`;
     text += `Tanggal: ${today}\n\n`;
     text += `*RINGKASAN EKSEKUTIF:*\n`;
-    text += `• Mention Publik Terpantau (Serper): ${publicMentions.length} (Perlu Perhatian: ${alertMentions.length})\n`;
+    text += `• Mention Publik Terpantau (Serper): ${totalPublicCount} (Perlu Perhatian: ${totalPublicAlertCount})\n`;
     for (const p of PLATFORM_ORDER) {
       const s = platformStats[p];
       text += `• ${PLATFORM_META[p].label}: ${s.publicCount} mention publik | ${s.trackedCount} pantauan manual | ${s.alertCount} alert\n`;
@@ -508,13 +653,14 @@ function SocmedPageInner() {
       text += `🚨 *ATENSI KHUSUS / PERLU PERHATIAN (${alertLines.length}):*\n`;
       text += alertLines.join("\n") + "\n\n";
     } else {
-      text += `✅ Tidak ada mention atau ulasan berkategori peringatan pada pantauan terbaru (${publicMentions.length} mention publik terpantau).\n\n`;
+      text += `✅ Tidak ada mention atau ulasan berkategori peringatan pada pantauan terbaru (${totalPublicCount} mention publik terpantau).\n\n`;
     }
     text += `_Disusun otomatis melalui Command Center Humas Kantah Tangsel_`;
     return text;
   }, [
     todayString,
-    publicMentions.length,
+    totalPublicCount,
+    totalPublicAlertCount,
     alertMentions,
     trackedPosts,
     platformStats,
@@ -726,7 +872,7 @@ function SocmedPageInner() {
                     }`}
                   >
                     <Share2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Mention Publik ({publicMentions.length})</span>
+                    <span>Mention Publik ({totalPublicCount})</span>
                   </button>
                   <button
                     type="button"
@@ -1041,10 +1187,10 @@ function SocmedPageInner() {
                     <div className="inline-flex flex-wrap items-center gap-1 bg-[#222124] p-1 rounded-xl border border-white/10 text-[11px] font-mono">
                       {(
                         [
-                          { id: "public", label: `Publik (${publicMentions.length})` },
-                          { id: "alert", label: `Alert (${alertMentions.length})` },
-                          { id: "official", label: `Arsip Lama (${officialArchiveMentions.length})` },
-                          { id: "all", label: `Semua (${mentions.length})` },
+                          { id: "public", label: `Publik (${totalPublicCount})` },
+                          { id: "alert", label: `Alert (${totalPublicAlertCount})` },
+                          { id: "official", label: `Arsip Lama (${totalOfficialCount})` },
+                          { id: "all", label: `Semua (${totalAllCount})` },
                         ] as const
                       ).map((chip) => (
                         <button
@@ -1179,6 +1325,43 @@ function SocmedPageInner() {
                           </article>
                         );
                       })}
+                      {(activeScopeHasMore ||
+                        (sourceScope === "public" && totalPublicCount > 0) ||
+                        (sourceScope === "official" && totalOfficialCount > 0) ||
+                        (sourceScope === "all" && totalAllCount > 0)) && (
+                        <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#8f8f99]">
+                          <span>
+                            {sourceScope === "official"
+                              ? `Menampilkan ${officialArchiveMentions.length} dari ${totalOfficialCount} arsip lama`
+                              : sourceScope === "all"
+                              ? `Menampilkan ${mentions.length} dari ${totalAllCount} total mention`
+                              : `Menampilkan ${publicMentions.length} dari ${totalPublicCount} mention publik`}
+                          </span>
+                          {activeScopeHasMore && (
+                            <button
+                              type="button"
+                              disabled={loadingMoreMentions}
+                              onClick={() =>
+                                void loadMoreMentions(
+                                  sourceScope === "official"
+                                    ? "official"
+                                    : sourceScope === "all"
+                                    ? "all"
+                                    : "public"
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`w-3 h-3 ${loadingMoreMentions ? "animate-spin" : ""}`}
+                              />
+                              <span>
+                                {loadingMoreMentions ? "Memuat..." : "Muat Lebih Banyak"}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </section>

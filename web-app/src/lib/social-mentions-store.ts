@@ -277,6 +277,7 @@ export async function listSocialMentions(options: {
   sentiment?: SentimentType;
   query?: string;
   limit?: number;
+  offset?: number;
 } = {}): Promise<StoredSocialMention[]> {
   if (!hasDatabaseConfig()) return [];
   const clauses: string[] = [];
@@ -310,7 +311,14 @@ export async function listSocialMentions(options: {
   }
 
   const limit = Math.max(1, Math.min(200, Math.round(options.limit || 50)));
+  const offset = Math.max(0, Math.min(50_000, Math.round(options.offset || 0)));
   params.push(limit);
+  const limitParam = `$${params.length}`;
+  let offsetSql = "";
+  if (offset > 0) {
+    params.push(offset);
+    offsetSql = `OFFSET $${params.length}`;
+  }
   const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
   const res = await queryDb<MentionRow>(
@@ -322,7 +330,8 @@ export async function listSocialMentions(options: {
      FROM social_mentions
      ${whereSql}
      ORDER BY published_at DESC, last_synced_at DESC
-     LIMIT $${params.length}`,
+     LIMIT ${limitParam}
+     ${offsetSql}`,
     params
   );
 
@@ -355,20 +364,33 @@ export async function listSocialMentions(options: {
   }));
 }
 
-export async function getSocialMentionsStats(): Promise<{
+export interface SocialMentionsPlatformSourceStats {
+  publicCount: number;
+  officialCount: number;
+  alertPublicCount: number;
+}
+
+export interface SocialMentionsStats {
   total: number;
   byPlatform: Record<string, number>;
   byKind: Record<string, number>;
-}> {
+  bySourceType: Record<string, number>;
+  byPlatformSource: Record<string, SocialMentionsPlatformSourceStats>;
+}
+
+export async function getSocialMentionsStats(): Promise<SocialMentionsStats> {
   if (!hasDatabaseConfig()) {
-    return { total: 0, byPlatform: {}, byKind: {} };
+    return { total: 0, byPlatform: {}, byKind: {}, bySourceType: {}, byPlatformSource: {} };
   }
-  const [platRes, kindRes] = await Promise.all([
+  const [platRes, kindRes, sourceRes] = await Promise.all([
     queryDb<{ platform: string; cnt: string }>(
       "SELECT platform, COUNT(*)::text AS cnt FROM social_mentions GROUP BY platform"
     ),
     queryDb<{ item_kind: string; cnt: string }>(
       "SELECT item_kind, COUNT(*)::text AS cnt FROM social_mentions GROUP BY item_kind"
+    ),
+    queryDb<{ platform: string; source_type: string; is_alert: boolean; cnt: string }>(
+      "SELECT platform, source_type, is_alert, COUNT(*)::text AS cnt FROM social_mentions GROUP BY platform, source_type, is_alert"
     ),
   ]);
 
@@ -383,6 +405,24 @@ export async function getSocialMentionsStats(): Promise<{
   for (const row of kindRes.rows) {
     byKind[row.item_kind] = Number(row.cnt || 0);
   }
+  const bySourceType: Record<string, number> = {};
+  const byPlatformSource: Record<string, SocialMentionsPlatformSourceStats> = {};
+  for (const row of sourceRes.rows) {
+    const n = Number(row.cnt || 0);
+    bySourceType[row.source_type] = (bySourceType[row.source_type] || 0) + n;
+    const entry = byPlatformSource[row.platform] || {
+      publicCount: 0,
+      officialCount: 0,
+      alertPublicCount: 0,
+    };
+    if (row.source_type === "official") {
+      entry.officialCount += n;
+    } else {
+      entry.publicCount += n;
+      if (row.is_alert) entry.alertPublicCount += n;
+    }
+    byPlatformSource[row.platform] = entry;
+  }
 
-  return { total, byPlatform, byKind };
+  return { total, byPlatform, byKind, bySourceType, byPlatformSource };
 }

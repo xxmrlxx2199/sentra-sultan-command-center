@@ -35,7 +35,13 @@ export async function GET(req: NextRequest) {
         days,
         source: sourceParam as "all" | "news" | "social",
       }),
-      getSocialMentionsStats().catch(() => ({ total: 0, byPlatform: {}, byKind: {} })),
+      getSocialMentionsStats().catch(() => ({
+        total: 0,
+        byPlatform: {},
+        byKind: {},
+        bySourceType: {},
+        byPlatformSource: {},
+      })),
     ]);
 
     return NextResponse.json(
