@@ -8,6 +8,7 @@ import {
   listSocialMentions,
   type SocialMentionKind,
   type SocialMentionPlatform,
+  type SocialMentionSourceType,
   type StoredSocialMention,
 } from "@/lib/social-mentions-store";
 import type { NewsItem, SentimentSourceType, SentimentType, SeverityType } from "@/types/news";
@@ -50,6 +51,7 @@ const VALID_KINDS = new Set<SocialMentionKind>([
   "mention",
   "search_hit",
 ]);
+const VALID_SOURCE_TYPES = new Set<SocialMentionSourceType>(["official", "public", "manual"]);
 
 function socialToArchiveItem(m: StoredSocialMention): ArchiveSearchItem {
   return {
@@ -146,6 +148,17 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const sourceTypeParam = req.nextUrl.searchParams.get("sourceType")?.trim().toLowerCase() || "";
+  const sourceTypes = sourceTypeParam
+    ? sourceTypeParam.split(",").map((s) => s.trim()).filter(Boolean)
+    : [];
+  if (sourceTypes.some((s) => !VALID_SOURCE_TYPES.has(s as SocialMentionSourceType))) {
+    return NextResponse.json(
+      { success: false, error: "Parameter sourceType tidak valid." },
+      { status: 400 }
+    );
+  }
+
   const query = req.nextUrl.searchParams.get("q")?.trim().slice(0, 200) || undefined;
   const limitRaw = Number(req.nextUrl.searchParams.get("limit") || 50);
   const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(200, Math.round(limitRaw))) : 50;
@@ -160,6 +173,8 @@ export async function GET(req: NextRequest) {
         ? listSocialMentions({
             platform: (platformParam || undefined) as SocialMentionPlatform | undefined,
             itemKind: (kindParam || undefined) as SocialMentionKind | undefined,
+            sourceTypes:
+              sourceTypes.length > 0 ? (sourceTypes as SocialMentionSourceType[]) : undefined,
             sentiment: (sentimentParam || undefined) as SentimentType | undefined,
             query,
             limit,

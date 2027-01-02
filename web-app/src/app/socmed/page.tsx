@@ -219,20 +219,41 @@ function SocmedPageInner() {
     setMentionsLoading(true);
     setMentionsError("");
     try {
-      const res = await fetch("/api/mentions?scope=social&limit=200", { cache: "no-store" });
-      if (res.status === 401) {
+      // Split public/manual from official archive so older citizen mentions are not truncated by the 200-row API cap.
+      const [pubRes, archRes] = await Promise.all([
+        fetch("/api/mentions?scope=social&sourceType=public,manual&limit=200", {
+          cache: "no-store",
+        }),
+        fetch("/api/mentions?scope=social&sourceType=official&limit=200", {
+          cache: "no-store",
+        }),
+      ]);
+      if (pubRes.status === 401 || archRes.status === 401) {
         window.location.replace(`/login?next=${encodeURIComponent("/socmed")}`);
         return;
       }
-      const data = (await res.json().catch(() => ({}))) as {
+      const [pubData, archData] = (await Promise.all([
+        pubRes.json().catch(() => ({})),
+        archRes.json().catch(() => ({})),
+      ])) as Array<{
         success?: boolean;
         items?: StoredSocialMention[];
         error?: string;
-      };
-      if (!res.ok || !data.success) {
-        setMentionsError(data.error || "Gagal memuat arsip mention media sosial.");
+      }>;
+      const pubOk = pubRes.ok && Boolean(pubData.success);
+      const archOk = archRes.ok && Boolean(archData.success);
+      if (!pubOk && !archOk) {
+        setMentionsError(
+          pubData.error || archData.error || "Gagal memuat arsip mention media sosial."
+        );
       } else {
-        setMentions(Array.isArray(data.items) ? data.items : []);
+        const merged = [
+          ...(pubOk && Array.isArray(pubData.items) ? pubData.items : []),
+          ...(archOk && Array.isArray(archData.items) ? archData.items : []),
+        ].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+        setMentions(merged);
+        if (!pubOk) setMentionsError(pubData.error || "Gagal memuat mention publik.");
+        else if (!archOk) setMentionsError(archData.error || "Gagal memuat arsip lama.");
       }
     } catch {
       setMentionsError("Koneksi ke endpoint /api/mentions gagal.");

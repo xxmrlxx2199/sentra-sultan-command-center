@@ -273,6 +273,7 @@ interface MentionRow {
 export async function listSocialMentions(options: {
   platform?: SocialMentionPlatform;
   itemKind?: SocialMentionKind;
+  sourceTypes?: SocialMentionSourceType[];
   sentiment?: SentimentType;
   query?: string;
   limit?: number;
@@ -288,6 +289,10 @@ export async function listSocialMentions(options: {
   if (options.itemKind) {
     params.push(options.itemKind);
     clauses.push(`item_kind = $${params.length}`);
+  }
+  if (options.sourceTypes && options.sourceTypes.length > 0) {
+    params.push(options.sourceTypes);
+    clauses.push(`source_type = ANY($${params.length}::text[])`);
   }
   if (options.sentiment) {
     params.push(options.sentiment);

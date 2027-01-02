@@ -109,6 +109,11 @@ function createMentionsFakePool() {
         const kIdx = Number(text.match(/item_kind = \$(\d+)/)[1]) - 1;
         filtered = filtered.filter((r) => r.item_kind === params[kIdx]);
       }
+      if (text.includes("source_type = ANY($")) {
+        const sIdx = Number(text.match(/source_type = ANY\(\$(\d+)::text\[\]\)/)[1]) - 1;
+        const allowed = new Set(params[sIdx] || []);
+        filtered = filtered.filter((r) => allowed.has(r.source_type));
+      }
       if (text.includes("plainto_tsquery('indonesian'")) {
         const qIdx = Number(text.match(/plainto_tsquery\('indonesian', \$(\d+)\)/)[1]) - 1;
         const needle = String(params[qIdx] || "").toLowerCase();
@@ -251,6 +256,25 @@ test("social-mentions-store builds safe IDs, extracts handles, persists, searche
 
   assert.equal(await deleteSocialMentionByExternalId("instagram", "reply", "r1"), true);
   assert.equal((await getSocialMentionsStats()).total, 1);
+
+  await upsertSocialMentions([
+    {
+      platform: "youtube",
+      itemKind: "mention",
+      externalId: "yt-pub-1",
+      authorHandle: "@warga_pamulang",
+      text: "Review layanan BPN Tangsel di YouTube",
+      url: "https://www.youtube.com/watch?v=abc123",
+      publishedAt: "2026-11-01 08:00 WIB",
+      sourceType: "public",
+    },
+  ]);
+  const pubOnly = await listSocialMentions({ sourceTypes: ["public", "manual"] });
+  assert.equal(pubOnly.length, 1);
+  assert.equal(pubOnly[0].platform, "youtube");
+  const officialOnly = await listSocialMentions({ sourceTypes: ["official"] });
+  assert.equal(officialOnly.length, 1);
+  assert.equal(officialOnly[0].platform, "instagram");
 });
 
 test("authorizeApiRequest accepts SCHEDULER_API_TOKEN Bearer and rejects invalid token", async () => {
