@@ -12,6 +12,12 @@ import {
   updateNewsKaswilOverride,
   updateNewsStatus,
 } from "@/lib/news-store";
+import {
+  approvePortalCandidate,
+  listPortalDiscoveryState,
+  rejectPortalCandidate,
+  removeCustomNationalDomain,
+} from "@/lib/portal-discovery";
 import { normalizeKaswilOverride } from "@/lib/kaswil-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatWibDateTime } from "@/lib/wib-time";
@@ -58,9 +64,20 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) return auth.response;
 
   try {
-    const [items, domains] = await Promise.all([listNewsItems(), listPortalDomains()]);
+    const [items, domains, discovery] = await Promise.all([
+      listNewsItems(),
+      listPortalDomains(),
+      listPortalDiscoveryState(),
+    ]);
     return NextResponse.json(
-      { success: true, items, domains },
+      {
+        success: true,
+        items,
+        domains,
+        pendingDomains: discovery.pending,
+        nationalDomains: discovery.nationalDomains,
+        customNationalDomains: discovery.customNationalDomains,
+      },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (err) {
@@ -279,6 +296,74 @@ export async function POST(req: NextRequest) {
       const domains = await removePortalDomain(domain);
       return NextResponse.json(
         { success: true, domains },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+
+    if (action === "approve_candidate") {
+      const domain = typeof body.domain === "string" ? body.domain : "";
+      const scope = body.scope === "nasional" ? "nasional" : body.scope === "lokal" ? "lokal" : null;
+      if (!domain.trim() || !scope) {
+        return NextResponse.json(
+          { success: false, error: "Domain atau kategori portal tidak valid." },
+          { status: 400 }
+        );
+      }
+      const res = await approvePortalCandidate(domain, scope);
+      if (res.status === "invalid") {
+        return NextResponse.json(
+          { success: false, error: "Format domain tidak valid." },
+          { status: 400 }
+        );
+      }
+      if (res.status === "limit") {
+        return NextResponse.json(
+          { success: false, error: "Batas maksimal daftar portal tercapai." },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json(
+        {
+          success: true,
+          status: res.status,
+          domains: res.domains,
+          pendingDomains: res.discovery.pending,
+          nationalDomains: res.discovery.nationalDomains,
+          customNationalDomains: res.discovery.customNationalDomains,
+        },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+
+    if (action === "reject_candidate") {
+      const domain = typeof body.domain === "string" ? body.domain : "";
+      if (!domain.trim()) {
+        return NextResponse.json({ success: false, error: "Domain tidak valid." }, { status: 400 });
+      }
+      const discovery = await rejectPortalCandidate(domain);
+      return NextResponse.json(
+        {
+          success: true,
+          pendingDomains: discovery.pending,
+          nationalDomains: discovery.nationalDomains,
+          customNationalDomains: discovery.customNationalDomains,
+        },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+
+    if (action === "remove_national_domain") {
+      const domain = typeof body.domain === "string" ? body.domain : "";
+      if (!domain.trim()) {
+        return NextResponse.json({ success: false, error: "Domain tidak valid." }, { status: 400 });
+      }
+      const discovery = await removeCustomNationalDomain(domain);
+      return NextResponse.json(
+        {
+          success: true,
+          nationalDomains: discovery.nationalDomains,
+          customNationalDomains: discovery.customNationalDomains,
+        },
         { headers: { "Cache-Control": "private, no-store" } }
       );
     }

@@ -1,10 +1,12 @@
 "use client";
 
 import React from "react";
-import { Building2, Check, Copy, PlusCircle, Printer, Share2, Trash2 } from "lucide-react";
+import { Building2, Check, Copy, ExternalLink, PlusCircle, Printer, Share2, Trash2 } from "lucide-react";
 import type { KaswilOverrideValue, PlatformType, SentimentType, SeverityType } from "@/types/news";
 import { KASWIL_DEFINITIONS } from "@/lib/kaswil-classification";
 import { MAX_CUSTOM_DOMAINS } from "@/lib/news-classification";
+import type { PortalDomainCandidate } from "@/lib/portal-discovery";
+import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 
 export interface PortalManualFormState {
   title: string;
@@ -392,36 +394,49 @@ export function WhatsAppBriefModal({
 export function ManageSourcesModal({
   open,
   domains,
+  pendingDomains = [],
+  nationalDomains = [],
+  customNationalDomains = [],
   newDomainInput,
   setNewDomainInput,
   isCrawling,
   crawlMessage,
   onAddDomain,
   onRemoveDomain,
+  onApproveCandidate,
+  onRejectCandidate,
+  onRemoveNationalDomain,
   onClose,
 }: {
   open: boolean;
   domains: string[];
+  pendingDomains?: PortalDomainCandidate[];
+  nationalDomains?: string[];
+  customNationalDomains?: string[];
   newDomainInput: string;
   setNewDomainInput: (val: string) => void;
   isCrawling: boolean;
   crawlMessage: string;
   onAddDomain: (e: React.FormEvent) => void;
   onRemoveDomain: (domain: string) => void;
+  onApproveCandidate?: (domain: string, scope: "lokal" | "nasional") => void;
+  onRejectCandidate?: (domain: string) => void;
+  onRemoveNationalDomain?: (domain: string) => void;
   onClose: () => void;
 }) {
   if (!open) return null;
+  const customNatSet = new Set(customNationalDomains);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
-      <div className="bg-[#29282c] border border-white/15 rounded-2xl w-full max-w-md p-6 shadow-2xl text-[#f0f2f0]">
-        <div className="flex items-center justify-between pb-3 border-b border-white/10">
+      <div className="bg-[#29282c] border border-white/15 rounded-2xl w-full max-w-lg max-h-[88vh] flex flex-col p-6 shadow-2xl text-[#f0f2f0]">
+        <div className="flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
           <div>
             <h3 className="text-sm font-medium flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#f4ce15]" /> Portal Berita Lokal Tangsel
+              <Building2 className="w-4 h-4 text-[#f4ce15]" /> Manajemen Portal Berita
             </h3>
             <p className="text-xs text-[#8b8f8c] mt-0.5">
-              Daftar portal wilayah Tangsel yang dipantau radar
+              Portal lokal, nasional, dan usulan otomatis dari radar berita
             </p>
           </div>
           <button
@@ -433,7 +448,7 @@ export function ManageSourcesModal({
           </button>
         </div>
 
-        <div className="mt-4 space-y-3.5">
+        <div className="mt-4 space-y-4 overflow-y-auto pr-1">
           <form onSubmit={onAddDomain} className="flex gap-2">
             <input
               type="text"
@@ -456,9 +471,90 @@ export function ManageSourcesModal({
             </p>
           )}
 
-          <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+          {pendingDomains.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300 block">
+                Usulan Portal Baru ({pendingDomains.length}) — Menunggu Persetujuan:
+              </span>
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {pendingDomains.map((cand) => {
+                  const safeUrl = sanitizeExternalHttpUrl(cand.sampleUrl);
+                  return (
+                    <div
+                      key={cand.domain}
+                      className="rounded-lg bg-[#222124] border border-white/10 p-2.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs text-white break-all">
+                              {cand.domain}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/8 text-[#b8bcc4]">
+                              {cand.hitCount} berita
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                                cand.suggestedScope === "nasional"
+                                  ? "border-sky-400/35 bg-sky-500/15 text-sky-200"
+                                  : "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                              }`}
+                            >
+                              Usul: {cand.suggestedScope === "nasional" ? "Nasional" : "Lokal"}
+                            </span>
+                          </div>
+                          {cand.sampleTitle && (
+                            safeUrl ? (
+                              <a
+                                href={safeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#9aa0a8] hover:text-cyan-300 line-clamp-1"
+                              >
+                                <span className="truncate">{cand.sampleTitle}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            ) : (
+                              <p className="mt-1 text-[11px] text-[#9aa0a8] truncate">
+                                {cand.sampleTitle}
+                              </p>
+                            )
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onApproveCandidate?.(cand.domain, "lokal")}
+                          className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 cursor-pointer"
+                        >
+                          + Lokal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onApproveCandidate?.(cand.domain, "nasional")}
+                          className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 cursor-pointer"
+                        >
+                          + Nasional
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRejectCandidate?.(cand.domain)}
+                          className="text-[11px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-rose-500/20 border border-white/15 hover:border-rose-400/35 text-[#a6a6b0] hover:text-rose-200 cursor-pointer"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
             <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] block">
-              Portal Terdaftar ({domains.length} / maks. {MAX_CUSTOM_DOMAINS}):
+              Portal Lokal Terdaftar ({domains.length} / maks. {MAX_CUSTOM_DOMAINS}):
             </span>
             {domains.map((dom) => (
               <div
@@ -477,15 +573,42 @@ export function ManageSourcesModal({
             ))}
           </div>
 
-          <div className="pt-3 border-t border-white/10 flex items-center justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              className="bg-white/10 hover:bg-white/20 text-white text-xs px-4 py-1.5 rounded-full cursor-pointer"
-            >
-              Tutup
-            </button>
-          </div>
+          {nationalDomains.length > 0 && (
+            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1 pt-2 border-t border-white/10">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] block">
+                Portal Nasional Terdaftar ({nationalDomains.length}):
+              </span>
+              {nationalDomains.map((dom) => (
+                <div
+                  key={dom}
+                  className="flex items-center justify-between bg-[#222124] border border-white/10 px-3 py-1.5 rounded-lg text-xs"
+                >
+                  <span className="font-mono text-[#d4d4dc]">{dom}</span>
+                  {customNatSet.has(dom) ? (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveNationalDomain?.(dom)}
+                      className="text-[#8b8f8c] hover:text-rose-400 p-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-mono text-[#7d7f88]">bawaan</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="pt-3 mt-3 border-t border-white/10 flex items-center justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="bg-white/10 hover:bg-white/20 text-white text-xs px-4 py-1.5 rounded-full cursor-pointer"
+          >
+            Tutup
+          </button>
         </div>
       </div>
     </div>

@@ -16,6 +16,7 @@ import {
   DEFAULT_LOCAL_DOMAINS as DEFAULT_LOCAL_PORTALS,
   sanitizeNewsFeedItem,
 } from "@/lib/news-classification";
+import type { PortalDomainCandidate } from "@/lib/portal-discovery";
 import {
   KASWIL_DEFINITIONS,
   type KaswilFilterValue,
@@ -115,6 +116,9 @@ function PortalWebPageInner() {
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isManageSourcesOpen, setIsManageSourcesOpen] = useState(false);
   const [customLocalDomains, setCustomLocalDomains] = useState<string[]>(DEFAULT_LOCAL_PORTALS);
+  const [pendingDomains, setPendingDomains] = useState<PortalDomainCandidate[]>([]);
+  const [nationalDomains, setNationalDomains] = useState<string[]>([]);
+  const [customNationalDomains, setCustomNationalDomains] = useState<string[]>([]);
   const [newDomainInput, setNewDomainInput] = useState("");
   const [copiedWA, setCopiedWA] = useState(false);
   const [todayString, setTodayString] = useState("");
@@ -164,6 +168,9 @@ function PortalWebPageInner() {
         success?: boolean;
         items?: NewsItem[];
         domains?: string[];
+        pendingDomains?: PortalDomainCandidate[];
+        nationalDomains?: string[];
+        customNationalDomains?: string[];
       };
       if (res.ok && json.success && Array.isArray(json.items)) {
         const sanitized = json.items
@@ -175,6 +182,11 @@ function PortalWebPageInner() {
             : DEFAULT_LOCAL_PORTALS;
         setNewsList(sanitized);
         setCustomLocalDomains(domains);
+        if (Array.isArray(json.pendingDomains)) setPendingDomains(json.pendingDomains);
+        if (Array.isArray(json.nationalDomains)) setNationalDomains(json.nationalDomains);
+        if (Array.isArray(json.customNationalDomains)) {
+          setCustomNationalDomains(json.customNationalDomains);
+        }
         if (!didAutoMonthFallbackRef.current) {
           const activeItems = sanitized.filter((item) => item.status === "active");
           const curYm = formatWibMonthKey();
@@ -677,6 +689,84 @@ function PortalWebPageInner() {
     }
   };
 
+  const handleApproveCandidate = async (domain: string, scope: "lokal" | "nasional") => {
+    if (!canMutate) return;
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "approve_candidate", domain, scope }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        domains?: string[];
+        pendingDomains?: PortalDomainCandidate[];
+        nationalDomains?: string[];
+        customNationalDomains?: string[];
+        error?: string;
+      };
+      if (!res.ok || !json.success) {
+        setCrawlMessage(json.error || "Gagal menyetujui usulan portal.");
+        return;
+      }
+      if (Array.isArray(json.domains)) setCustomLocalDomains(json.domains);
+      if (Array.isArray(json.pendingDomains)) setPendingDomains(json.pendingDomains);
+      if (Array.isArray(json.nationalDomains)) setNationalDomains(json.nationalDomains);
+      if (Array.isArray(json.customNationalDomains)) {
+        setCustomNationalDomains(json.customNationalDomains);
+      }
+      setCrawlMessage(
+        `Portal "${domain}" disetujui sebagai Portal ${scope === "nasional" ? "Nasional" : "Lokal"}.`
+      );
+    } catch {
+      setCrawlMessage("Gagal menghubungi server untuk menyetujui portal.");
+    }
+  };
+
+  const handleRejectCandidate = async (domain: string) => {
+    if (!canMutate) return;
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reject_candidate", domain }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        pendingDomains?: PortalDomainCandidate[];
+      };
+      if (res.ok && json.success && Array.isArray(json.pendingDomains)) {
+        setPendingDomains(json.pendingDomains);
+      }
+    } catch {
+      setCrawlMessage("Gagal menolak usulan portal.");
+    }
+  };
+
+  const handleRemoveNationalDomain = async (domain: string) => {
+    if (!canMutate) return;
+    try {
+      const res = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remove_national_domain", domain }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        nationalDomains?: string[];
+        customNationalDomains?: string[];
+      };
+      if (res.ok && json.success) {
+        if (Array.isArray(json.nationalDomains)) setNationalDomains(json.nationalDomains);
+        if (Array.isArray(json.customNationalDomains)) {
+          setCustomNationalDomains(json.customNationalDomains);
+        }
+      }
+    } catch {
+      setCrawlMessage("Gagal menghapus portal nasional.");
+    }
+  };
+
   const handleAddNews = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canMutate) {
@@ -996,10 +1086,15 @@ function PortalWebPageInner() {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
                   >
                     <Building2 className="w-3.5 h-3.5 text-[#8b8f8c]" />
-                    <span>Portal Lokal</span>
+                    <span>Portal Berita</span>
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-white/10 text-[#b8bcc4]">
                       {customLocalDomains.length}
                     </span>
+                    {pendingDomains.length > 0 && (
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
+                        +{pendingDomains.length} usulan
+                      </span>
+                    )}
                   </button>
                 </div>
               )}
@@ -1566,12 +1661,18 @@ function PortalWebPageInner() {
       <ManageSourcesModal
         open={isManageSourcesOpen}
         domains={customLocalDomains}
+        pendingDomains={pendingDomains}
+        nationalDomains={nationalDomains}
+        customNationalDomains={customNationalDomains}
         newDomainInput={newDomainInput}
         setNewDomainInput={setNewDomainInput}
         isCrawling={isCrawling}
         crawlMessage={crawlMessage}
         onAddDomain={handleAddDomain}
         onRemoveDomain={handleRemoveDomain}
+        onApproveCandidate={(domain, scope) => void handleApproveCandidate(domain, scope)}
+        onRejectCandidate={(domain) => void handleRejectCandidate(domain)}
+        onRemoveNationalDomain={(domain) => void handleRemoveNationalDomain(domain)}
         onClose={() => setIsManageSourcesOpen(false)}
       />
 

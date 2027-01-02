@@ -15,6 +15,11 @@ import {
   upsertCrawledNewsItems,
 } from "@/lib/news-store";
 import {
+  DEFAULT_NATIONAL_HOSTS,
+  listNationalDomains,
+  recordPortalCandidatesFromArticles,
+} from "@/lib/portal-discovery";
+import {
   buildCrawledNewsId,
   decodeFeedLink,
   dedupeAndSortNewsItems,
@@ -164,7 +169,11 @@ function isValidArticleUrl(urlStr: string): boolean {
   }
 }
 
-function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): NewsItem | null {
+function buildNewsItem(
+  candidate: RawCandidate,
+  customLocalDomains: string[],
+  nationalHosts: readonly string[]
+): NewsItem | null {
   // Google News RSS description often embeds escaped HTML (&lt;ol&gt;, &lt;a href=...&gt;)
   const decodedSummary = decodeHtmlEntities(candidate.summary || "");
   const decodedTitle = decodeHtmlEntities(candidate.title || "").trim();
@@ -244,12 +253,6 @@ function buildNewsItem(candidate: RawCandidate, customLocalDomains: string[]): N
     platform = "Threads";
   }
 
-  const nationalHosts = [
-    "kompas.com", "detik.com", "tribunnews.com", "tempo.co", "cnnindonesia.com",
-    "antaranews.com", "mediaindonesia.com", "sindonews.com", "inews.id", "tirto.id",
-    "republika.co.id", "bisnis.com", "merdeka.com", "kumparan.com", "liputan6.com",
-    "jpnn.com", "pantau.com"
-  ];
   const isNationalMedia =
     nationalHosts.some((h) => lowerUrl.includes(h)) ||
     hasWordMatch(lowerSource, ["kompas", "detik", "tribun", "tempo", "cnn indonesia", "antara", "media indonesia", "sindonews", "inews", "tirto", "republika", "jpnn", "kumparan", "pantau"]);
@@ -312,9 +315,12 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const bodyObj = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
     // Hanya admin/operator yang boleh menyuplai customLocalDomains; viewer memakai daftar portal di DB.
-    const storedDomains = hasDatabaseConfig()
-      ? await listPortalDomains().catch(() => DEFAULT_LOCAL_DOMAINS)
-      : DEFAULT_LOCAL_DOMAINS;
+    const [storedDomains, nationalHosts] = hasDatabaseConfig()
+      ? await Promise.all([
+          listPortalDomains().catch(() => DEFAULT_LOCAL_DOMAINS),
+          listNationalDomains().catch(() => [...DEFAULT_NATIONAL_HOSTS]),
+        ])
+      : [DEFAULT_LOCAL_DOMAINS, [...DEFAULT_NATIONAL_HOSTS]];
     const rawCustomDomains =
       auth.role === "admin" || auth.role === "operator"
         ? bodyObj.customLocalDomains
@@ -1216,7 +1222,7 @@ export async function POST(req: NextRequest) {
     // Build & classify all valid candidates
     const allArticles: NewsItem[] = [];
     for (const cand of candidates) {
-      const built = buildNewsItem(cand, customLocalDomains);
+      const built = buildNewsItem(cand, customLocalDomains, nationalHosts);
       if (built) {
         originStats[cand.crawlerOrigin]++;
         allArticles.push(built);
@@ -1230,6 +1236,7 @@ export async function POST(req: NextRequest) {
 
     if (hasDatabaseConfig() && uniqueArticles.length > 0) {
       await upsertCrawledNewsItems(uniqueArticles);
+      await recordPortalCandidatesFromArticles(uniqueArticles, customLocalDomains).catch(() => {});
       void processAiSentimentQueue({ batchSize: 10 }).catch(() => {});
     }
 
