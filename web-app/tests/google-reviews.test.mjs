@@ -89,6 +89,9 @@ test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating 5, ded
         );
       }
 
+      if (body?.sortBy === "newest") {
+        return new Response(JSON.stringify({ reviews: [] }), { status: 200 });
+      }
       if (!body?.nextPageToken) {
         return new Response(
           JSON.stringify({
@@ -123,15 +126,21 @@ test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating 5, ded
     assert.equal(result.configured, true);
     assert.equal(result.place.rating, 4.4);
     assert.equal(result.place.ratingCount, 474);
-    // 1 /maps + 2 /reviews (stopped at rating 5, never fetched PAGE_3)
-    assert.equal(calls.length, 3);
+    // 1 /maps + 2 /reviews (lowestRating, stopped at rating 5) + 1 /reviews (newest, empty)
+    assert.equal(calls.length, 4);
     assert.equal(calls[1].body.sortBy, "lowestRating");
     assert.equal(calls[1].apiKey, "test-serper-key-123456");
     assert.equal(calls[2].body.nextPageToken, "PAGE_2");
+    assert.equal(calls[3].body.sortBy, "newest");
     assert.deepEqual(
       result.reviews.map((r) => r.id),
       ["serper-r2", "serper-r3", "serper-r1"]
     );
+    assert.equal(result.allReviews?.length, 7);
+    const fiveStar = result.allReviews?.find((r) => r.id === "serper-r7");
+    assert.ok(fiveStar);
+    assert.equal(fiveStar.rating, 5);
+    assert.match(fiveStar.officialReply || "", /penilaian bintang 5/i);
     assert.deepEqual(result.starBreakdown, {
       star1: 3,
       star2: 1,

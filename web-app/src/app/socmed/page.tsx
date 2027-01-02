@@ -217,6 +217,7 @@ function SocmedPageInner() {
   const [grLastSyncedWib, setGrLastSyncedWib] = useState<string | null>(null);
   const [grPlaceRating, setGrPlaceRating] = useState<number | null>(null);
   const [grPlaceRatingCount, setGrPlaceRatingCount] = useState<number | null>(null);
+  const [grAllReviews, setGrAllReviews] = useState<GoogleReviewItem[]>([]);
   const [grStarBreakdown, setGrStarBreakdown] = useState<GoogleReviewStarBreakdown | null>(null);
   const [grMapsUrl, setGrMapsUrl] = useState<string>(GOOGLE_MAPS_DIRECT_PLACE_URL);
 
@@ -427,6 +428,7 @@ function SocmedPageInner() {
         success?: boolean;
         mode?: "live" | "fallback";
         reviews?: GoogleReviewItem[];
+        allReviews?: GoogleReviewItem[];
         starBreakdown?: GoogleReviewStarBreakdown | null;
         lastSyncedAtWib?: string | null;
         place?: {
@@ -441,6 +443,7 @@ function SocmedPageInner() {
         return;
       }
       if (Array.isArray(data.reviews)) setGoogleReviews(data.reviews);
+      if (Array.isArray(data.allReviews)) setGrAllReviews(data.allReviews);
       setGrMode(data.mode === "live" ? "live" : "fallback");
       setGrLastSyncedWib(data.lastSyncedAtWib ?? null);
       setGrPlaceRating(typeof data.place?.rating === "number" ? data.place.rating : null);
@@ -1383,6 +1386,7 @@ function SocmedPageInner() {
                 <GoogleReviewAuditPanel
                   variant="inline"
                   reviews={googleReviews}
+                  allReviews={grAllReviews}
                   loading={grLoading}
                   error={grError}
                   mode={grMode}

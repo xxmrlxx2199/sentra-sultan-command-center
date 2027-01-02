@@ -33,6 +33,7 @@ export interface GoogleReviewsPlaceMeta {
 export interface GoogleReviewsCacheState {
   place: GoogleReviewsPlaceMeta;
   reviews: GoogleReviewItem[];
+  allReviews?: GoogleReviewItem[];
   starBreakdown?: GoogleReviewStarBreakdown | null;
   lastSyncedAt: string | null;
   lastSyncedAtWib: string | null;
@@ -45,6 +46,7 @@ export interface GoogleReviewsResponseData {
   configured: boolean;
   place: GoogleReviewsPlaceMeta;
   reviews: GoogleReviewItem[];
+  allReviews?: GoogleReviewItem[];
   starBreakdown?: GoogleReviewStarBreakdown | null;
   lastSyncedAt: string | null;
   lastSyncedAtWib: string | null;
@@ -84,9 +86,24 @@ export function classifyGoogleReviewCategory(text: string): GoogleReviewItem["ca
 
 export function buildGoogleReviewGuidance(
   category: GoogleReviewItem["category"],
-  author: string
+  author: string,
+  rating: number = 1
 ): { recommendedAction: string; draftReply: string } {
   const greeting = author && author !== "Pengulas Google" ? `Halo ${author}` : "Halo Bapak/Ibu";
+  if (rating >= 4) {
+    return {
+      recommendedAction:
+        "Sampaikan ucapan terima kasih atas apresiasi layanan dan arsipkan sebagai testimoni positif publik.",
+      draftReply: `${greeting}, terima kasih atas penilaian bintang ${rating} dan dukungannya terhadap layanan Kantor Pertanahan Kota Tangerang Selatan. Kami terus berkomitmen menghadirkan pelayanan pertanahan yang cepat, transparan, dan profesional.`,
+    };
+  }
+  if (rating === 3) {
+    return {
+      recommendedAction:
+        "Evaluasi catatan pengalaman pemohon agar kualitas layanan dapat meningkat dari ★3 ke ★4-★5.",
+      draftReply: `${greeting}, terima kasih atas ulasan dan masukan yang konstruktif. Apabila ada bagian layanan yang masih dapat kami tingkatkan, silakan sampaikan melalui DM Instagram @kantahtangsel agar menjadi bahan evaluasi tim kami.`,
+    };
+  }
   switch (category) {
     case "Oknum / Calo":
       return {
@@ -164,7 +181,7 @@ export function parseSerperReviewItem(
   }
 
   const rawSnippet = typeof obj.snippet === "string" ? obj.snippet.trim() : "";
-  const reviewText = rawSnippet || "(Ulasan bintang 1 tanpa komentar tertulis)";
+  const reviewText = rawSnippet || `(Ulasan bintang ${rating} tanpa komentar tertulis)`;
 
   const rawIso = typeof obj.isoDate === "string" ? obj.isoDate.trim() : "";
   const parsedDateMs = rawIso ? Date.parse(rawIso) : Number.NaN;
@@ -182,7 +199,7 @@ export function parseSerperReviewItem(
         .slice(0, 16)}`;
 
   const category = classifyGoogleReviewCategory(rawSnippet);
-  const { recommendedAction, draftReply } = buildGoogleReviewGuidance(category, author);
+  const { recommendedAction, draftReply } = buildGoogleReviewGuidance(category, author, rating);
 
   const responseObj =
     obj.response && typeof obj.response === "object"
@@ -322,6 +339,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
         configured: true,
         place: cached.place || DEFAULT_PLACE_META,
         reviews: cached.reviews,
+        allReviews: cached.allReviews ?? cached.reviews,
         starBreakdown: cached.starBreakdown ?? null,
         lastSyncedAt: cached.lastSyncedAt,
         lastSyncedAtWib: cached.lastSyncedAtWib,
@@ -335,6 +353,10 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
     for (const prev of cached?.reviews || []) {
       mergedMap.set(prev.id, prev);
     }
+    const mergedAllMap = new Map<string, GoogleReviewItem>();
+    for (const prev of cached?.allReviews || cached?.reviews || []) {
+      mergedAllMap.set(prev.id, prev);
+    }
 
     const seenByRating: Record<1 | 2 | 3 | 4, Set<string>> = {
       1: new Set<string>(),
@@ -343,19 +365,14 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
       4: new Set<string>(),
     };
 
-    let nextPageToken: string | undefined;
-    let pagesFetched = 0;
-    let sawFiveStar = false;
-    let exhaustedPages = false;
-
-    for (let page = 0; page < MAX_REVIEW_PAGES; page++) {
+    const fetchReviewPage = async (sortBy: "lowestRating" | "newest", token?: string) => {
       const payload: Record<string, unknown> = {
         cid: place.cid,
         gl: "id",
         hl: "id",
-        sortBy: "lowestRating",
+        sortBy,
       };
-      if (nextPageToken) payload.nextPageToken = nextPageToken;
+      if (token) payload.nextPageToken = token;
 
       const res = await fetch("https://google.serper.dev/reviews", {
         method: "POST",
@@ -380,6 +397,16 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
       }
 
       await recordSerperCreditsUsed(1);
+      return json;
+    };
+
+    let nextPageToken: string | undefined;
+    let pagesFetched = 0;
+    let sawFiveStar = false;
+    let exhaustedPages = false;
+
+    for (let page = 0; page < MAX_REVIEW_PAGES; page++) {
+      const json = await fetchReviewPage("lowestRating", nextPageToken);
       pagesFetched += 1;
       const rows = Array.isArray(json?.reviews) ? json.reviews : [];
       if (rows.length === 0) {
@@ -390,6 +417,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
       for (const raw of rows) {
         const parsed = parseSerperReviewItem(raw, place.mapsUrl);
         if (!parsed) continue;
+        mergedAllMap.set(parsed.item.id, parsed.item);
         if (parsed.rating === 1) {
           seenByRating[1].add(parsed.item.id);
           mergedMap.set(parsed.item.id, parsed.item);
@@ -408,6 +436,27 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
         break;
       }
       nextPageToken = token;
+    }
+
+    // Grab up to 2 pages of newest reviews (2 credits/day) so recent ★5 reviews stay readable & actionable.
+    let newestToken: string | undefined;
+    for (let page = 0; page < 2; page++) {
+      const json = await fetchReviewPage("newest", newestToken).catch(() => null);
+      if (!json) break;
+      pagesFetched += 1;
+      const rows = Array.isArray(json.reviews) ? json.reviews : [];
+      if (rows.length === 0) break;
+      for (const raw of rows) {
+        const parsed = parseSerperReviewItem(raw, place.mapsUrl);
+        if (!parsed) continue;
+        mergedAllMap.set(parsed.item.id, parsed.item);
+        if (parsed.rating === 1) {
+          mergedMap.set(parsed.item.id, parsed.item);
+        }
+      }
+      const next = typeof json.nextPageToken === "string" ? json.nextPageToken.trim() : "";
+      if (!next || next === newestToken) break;
+      newestToken = next;
     }
 
     const star1 = seenByRating[1].size;
@@ -443,6 +492,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
         : cached?.starBreakdown ?? null;
 
     const reviews = sortReviewsNewestFirst(Array.from(mergedMap.values()));
+    const allReviews = sortReviewsNewestFirst(Array.from(mergedAllMap.values()));
     const now = new Date();
     const nowIso = now.toISOString();
     const nowWib = formatWibDateTime(now);
@@ -450,6 +500,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
     const nextCache: GoogleReviewsCacheState = {
       place,
       reviews,
+      allReviews,
       starBreakdown,
       lastSyncedAt: nowIso,
       lastSyncedAtWib: nowWib,
@@ -465,6 +516,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
       configured: true,
       place,
       reviews,
+      allReviews,
       starBreakdown,
       lastSyncedAt: nowIso,
       lastSyncedAtWib: nowWib,
@@ -478,6 +530,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
         configured: true,
         place: cached.place || DEFAULT_PLACE_META,
         reviews: cached.reviews,
+        allReviews: cached.allReviews ?? cached.reviews,
         starBreakdown: cached.starBreakdown ?? null,
         lastSyncedAt: cached.lastSyncedAt,
         lastSyncedAtWib: cached.lastSyncedAtWib,
