@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDateTime } from "@/lib/wib-time";
 import {
   classifyNewsKaswil,
   KASWIL_DEFINITIONS,
@@ -166,7 +167,7 @@ export default function NewsFeedCard({
             )}
 
             <span className="text-white/20">•</span>
-            <span className="text-[#9898a2] font-mono text-[10px]">{item.publishedAt}</span>
+            <span className="text-[#9898a2] font-mono text-[10px]">{formatDmyDateTime(item.publishedAt)}</span>
           </div>
 
           <h3 className="text-sm sm:text-base font-medium text-white tracking-tight leading-snug">

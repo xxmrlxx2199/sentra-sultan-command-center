@@ -47,23 +47,50 @@ export function parseWibTimestampMs(dateStr: string): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+/** Converts a WIB date/datetime string or Date into `DD/MM/YYYY` (leaves relative labels untouched). */
+export function formatDmyDate(input?: Date | string | number): string {
+  if (input === undefined || input === null) return "";
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) return "";
+    const ymd = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[ T])/);
+    if (ymd && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed)) {
+      return `${ymd[3]}/${ymd[2]}/${ymd[1]}`;
+    }
+    const dmy = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (dmy) return `${dmy[1]}/${dmy[2]}/${dmy[3]}`;
+    if (!/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed;
+  }
+  const date = toValidDate(input);
+  if (!date) return typeof input === "string" ? input : "";
+  const iso = new Date(date.getTime() + WIB_OFFSET_MS).toISOString();
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+}
+
+/** Converts a WIB date/datetime string or Date into `DD/MM/YYYY HH:MM` (or `DD/MM/YYYY` for date-only values). */
+export function formatDmyDateTime(input?: Date | string | number): string {
+  if (input === undefined || input === null) return "";
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) return "";
+    const ymdTime = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2})(?::\d{2})?$/);
+    if (ymdTime) return `${ymdTime[3]}/${ymdTime[2]}/${ymdTime[1]} ${ymdTime[4]}`;
+    const ymdOnly = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (ymdOnly) return `${ymdOnly[3]}/${ymdOnly[2]}/${ymdOnly[1]}`;
+    if (/^\d{2}\/\d{2}\/\d{4}/.test(trimmed)) return trimmed;
+    if (!/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed;
+  }
+  const date = toValidDate(input);
+  if (!date) return typeof input === "string" ? input : "";
+  const iso = new Date(date.getTime() + WIB_OFFSET_MS).toISOString();
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}`;
+}
+
 export function formatWibLongDate(date: Date = new Date()): string {
-  return date.toLocaleDateString("id-ID", {
-    timeZone: "Asia/Jakarta",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  return formatDmyDate(date);
 }
 
 export function formatWibClockLabel(date: Date = new Date()): string {
-  // Seconds & trailing "WIB" are omitted because the sidebar refreshes every 15s and already renders a "WIB" badge.
-  return date.toLocaleDateString("id-ID", {
-    timeZone: "Asia/Jakarta",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  // Seconds & trailing "WIB" are omitted because the sidebar refreshes every 15s and renders a "WIB" badge.
+  return formatDmyDateTime(date);
 }

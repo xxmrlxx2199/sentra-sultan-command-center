@@ -3,6 +3,7 @@
 import React from "react";
 import type { SocmedReportInput } from "@/lib/portal-report-export";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDateTime } from "@/lib/wib-time";
 
 interface SocmedPrintReportProps {
   report: SocmedReportInput;
@@ -149,7 +150,7 @@ export default function SocmedPrintReport({ report }: SocmedPrintReportProps) {
                       {idx + 1}
                     </td>
                     <td className="border border-slate-300 px-1.5 py-1.5">
-                      <div className="font-medium text-slate-900">{row.timestamp || "-"}</div>
+                      <div className="font-medium text-slate-900">{formatDmyDateTime(row.timestamp) || "-"}</div>
                       <div className="text-slate-600">{row.platform}</div>
                     </td>
                     <td className="border border-slate-300 px-1.5 py-1.5">
@@ -235,7 +236,7 @@ export default function SocmedPrintReport({ report }: SocmedPrintReportProps) {
                     </td>
                     <td className="border border-slate-300 px-1.5 py-1.5">
                       <div className="font-semibold text-slate-900">{rev.year}</div>
-                      <div className="text-slate-600">{rev.dateStr}</div>
+                      <div className="text-slate-600">{formatDmyDateTime(rev.dateStr)}</div>
                     </td>
                     <td className="border border-slate-300 px-1.5 py-1.5">
                       <div className="font-medium text-slate-900">{rev.author}</div>

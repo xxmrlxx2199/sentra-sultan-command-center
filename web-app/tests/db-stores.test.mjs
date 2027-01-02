@@ -31,8 +31,12 @@ import {
   updateOtherChannelsConfig,
 } from "../src/lib/social-storage.ts";
 import {
+  formatDmyDate,
+  formatDmyDateTime,
+  formatWibClockLabel,
   formatWibDateKey,
   formatWibDateTime,
+  formatWibLongDate,
   formatWibMonthKey,
   parseWibTimestampMs,
 } from "../src/lib/wib-time.ts";
@@ -456,6 +460,15 @@ test("wib-time formats and parses UTC+7 dates consistently across midnight", () 
   assert.equal(formatWibDateTime("2026-11-28T22:30:00.000Z"), "2026-11-29 05:30");
   assert.equal(formatWibDateTime("2026-11-29 05:30"), "2026-11-29 05:30");
   assert.equal(parseWibTimestampMs("2026-11-29 05:30"), utcLateNight);
+  assert.equal(formatDmyDate("2026-11-28T22:30:00.000Z"), "29/11/2026");
+  assert.equal(formatDmyDate("2026-11-29 05:30"), "29/11/2026");
+  assert.equal(formatDmyDate("2 bulan lalu"), "2 bulan lalu");
+  assert.equal(formatDmyDateTime("2026-11-28T22:30:00.000Z"), "29/11/2026 05:30");
+  assert.equal(formatDmyDateTime("2026-11-29 05:30"), "29/11/2026 05:30");
+  assert.equal(formatDmyDateTime("2026-11-29"), "29/11/2026");
+  assert.equal(formatDmyDateTime("2 bulan lalu"), "2 bulan lalu");
+  assert.equal(formatWibLongDate(new Date(utcLateNight)), "29/11/2026");
+  assert.equal(formatWibClockLabel(new Date(utcLateNight)), "29/11/2026 05:30");
 });
 
 test("token-crypto encrypts API tokens at-rest in PostgreSQL and preserves roundtrip", async () => {

@@ -13,6 +13,7 @@ import {
   Star,
 } from "lucide-react";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDateTime } from "@/lib/wib-time";
 import {
   GOOGLE_MAPS_DIRECT_PLACE_URL,
   GOOGLE_REVIEWS_BINTANG_SATU,
@@ -124,7 +125,7 @@ export default function GoogleReviewAuditPanel({
               )}
               {lastSyncedAtWib && (
                 <span className="text-[10px] font-mono text-[#8f8f99]">
-                  Sinkron: {lastSyncedAtWib} WIB
+                  Sinkron: {formatDmyDateTime(lastSyncedAtWib)} WIB
                 </span>
               )}
             </div>
@@ -306,7 +307,7 @@ export default function GoogleReviewAuditPanel({
                           ⭐ 1.0 / 5.0
                         </span>
                         <span className="text-white/20">•</span>
-                        <span className="text-[11px] text-[#8f8f99] font-mono">{rev.dateStr}</span>
+                        <span className="text-[11px] text-[#8f8f99] font-mono">{formatDmyDateTime(rev.dateStr)}</span>
                         {typeof rev.likes === "number" && rev.likes > 0 && (
                           <>
                             <span className="text-white/20">•</span>
@@ -444,7 +445,7 @@ export default function GoogleReviewAuditPanel({
                 <div key={rev.id} className="bg-[#222124] border border-white/10 rounded-xl p-4">
                   <div className="flex items-center justify-between pb-2.5 border-b border-white/10 text-xs gap-2 flex-wrap">
                     <span className="font-medium text-white">
-                      {rev.author} • {rev.dateStr}
+                      {rev.author} • {formatDmyDateTime(rev.dateStr)}
                     </span>
                     <span className="font-mono text-[#f4ce15]">TAHUN {rev.year}</span>
                   </div>

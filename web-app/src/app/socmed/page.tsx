@@ -52,7 +52,7 @@ import type {
   StoredSocialMention,
 } from "@/lib/social-mentions-store";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
-import { formatWibDateKey, formatWibLongDate } from "@/lib/wib-time";
+import { formatDmyDateTime, formatWibDateKey, formatWibLongDate } from "@/lib/wib-time";
 import {
   GOOGLE_MAPS_DIRECT_PLACE_URL,
   GOOGLE_REVIEWS_BINTANG_SATU,
@@ -700,7 +700,7 @@ function SocmedPageInner() {
     const mentionRows: SocmedFeedExportRow[] = (
       activeTab === "mentions" ? filteredMentions : publicMentions
     ).map((m) => ({
-      timestamp: m.publishedAt,
+      timestamp: formatDmyDateTime(m.publishedAt),
       platform: PLATFORM_META[m.platform].label,
       kind:
         m.sourceType === "official"
@@ -718,7 +718,7 @@ function SocmedPageInner() {
     const manualRows: SocmedFeedExportRow[] = trackedPosts
       .filter((t) => platformFilter === "all" || activeTab !== "mentions" || t.platform === platformFilter)
       .map((p) => ({
-        timestamp: p.publishedAt,
+        timestamp: formatDmyDateTime(p.publishedAt),
         platform:
           p.platform === "tiktok"
             ? "TikTok"
@@ -1280,7 +1280,7 @@ function SocmedPageInner() {
                                 )}
                               </div>
                               <span className="text-[11px] font-mono text-[#8f8f99]">
-                                {m.publishedAt}
+                                {formatDmyDateTime(m.publishedAt)}
                               </span>
                             </div>
 

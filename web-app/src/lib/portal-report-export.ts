@@ -4,6 +4,7 @@ import {
   type KaswilNumber,
 } from "@/lib/kaswil-classification";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDateTime } from "@/lib/wib-time";
 import type { GoogleReviewItem, NewsItem } from "@/types/news";
 
 export interface KaswilSentimentRow {
@@ -496,7 +497,7 @@ export function generatePortalExcelBytes(
 
     const cells = [
       numCell(`A${r}`, idx + 1, 3),
-      strCell(`B${r}`, item.publishedAt, 3),
+      strCell(`B${r}`, formatDmyDateTime(item.publishedAt), 3),
       strCell(`C${r}`, kw.badgeLabel, 3),
       strCell(`D${r}`, kw.matchedLocations.map((m) => m.label).join("; ") || "-", 3),
       strCell(`E${r}`, sentimentLabel, 3),
@@ -740,7 +741,7 @@ export function generateSocmedExcelBytes(input: SocmedReportInput): Uint8Array {
     const cells = [
       numCell(`A${r}`, idx + 1, 3),
       numCell(`B${r}`, rev.year, 3),
-      strCell(`C${r}`, rev.dateStr, 3),
+      strCell(`C${r}`, formatDmyDateTime(rev.dateStr), 3),
       strCell(`D${r}`, rev.author, 3),
       strCell(`E${r}`, rev.category, 3),
       strCell(`F${r}`, statusLabel, 3),

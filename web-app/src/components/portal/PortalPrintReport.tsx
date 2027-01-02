@@ -7,6 +7,7 @@ import {
   type PortalReportMeta,
 } from "@/lib/portal-report-export";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDateTime } from "@/lib/wib-time";
 import type { NewsItem } from "@/types/news";
 
 interface PortalPrintReportProps {
@@ -158,7 +159,7 @@ export default function PortalPrintReport({
                       {idx + 1}
                     </td>
                     <td className="border border-slate-300 px-1.5 py-1.5">
-                      <div className="font-medium text-slate-900">{item.publishedAt}</div>
+                      <div className="font-medium text-slate-900">{formatDmyDateTime(item.publishedAt)}</div>
                       <div className="text-slate-600">{item.sourceName}</div>
                     </td>
                     <td className="border border-slate-300 px-1.5 py-1.5 font-medium text-slate-800">

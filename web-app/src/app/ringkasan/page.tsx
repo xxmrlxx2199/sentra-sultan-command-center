@@ -26,6 +26,7 @@ import SessionControls, {
 import StardustCursor from "@/components/StardustCursor";
 import type { DailySummaryResponse } from "@/lib/daily-summary";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDateTime } from "@/lib/wib-time";
 
 const AmbientParticleBackdrop = dynamic(
   () => import("@/components/AmbientParticleBackdrop"),
@@ -198,7 +199,7 @@ export default function RingkasanPage() {
                 )}
                 {narrative?.generatedAtWib && (
                   <span className="text-[10px] font-mono text-[#9898a2]">
-                    Diperbarui: {narrative.generatedAtWib} WIB
+                    Diperbarui: {formatDmyDateTime(narrative.generatedAtWib)} WIB
                     {narrative.cached ? " (cache)" : ""}
                   </span>
                 )}
@@ -364,7 +365,7 @@ export default function RingkasanPage() {
                     </span>
                   </p>
                   <p className="text-[11px] text-[#9898a2] mt-1 truncate">
-                    Sinkron: {snapshot.radar.lastSocialSyncWib || "Belum tercatat"}
+                    Sinkron: {snapshot.radar.lastSocialSyncWib ? formatDmyDateTime(snapshot.radar.lastSocialSyncWib) : "Belum tercatat"}
                     {userRole === "admin" && (snapshot.radar.pendingDomainsCount || 0) > 0
                       ? ` · +${snapshot.radar.pendingDomainsCount} usulan portal`
                       : ""}
@@ -448,7 +449,7 @@ export default function RingkasanPage() {
                             </p>
                           )}
                           <p className="text-[10px] font-mono text-[#9898a2]">
-                            {item.kaswilBadge} · {item.publishedAt}
+                            {item.kaswilBadge} · {formatDmyDateTime(item.publishedAt)}
                           </p>
                         </li>
                       );
@@ -499,7 +500,7 @@ export default function RingkasanPage() {
                           </div>
                           <p className="text-xs text-[#d4d4dc] leading-relaxed">{m.text}</p>
                           <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#9898a2]">
-                            <span>{m.publishedAt}</span>
+                            <span>{formatDmyDateTime(m.publishedAt)}</span>
                             {safeUrl && (
                               <a
                                 href={safeUrl}
@@ -560,7 +561,7 @@ export default function RingkasanPage() {
                           </p>
                           <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#9898a2]">
                             <span className="truncate">
-                              {r.category} · {r.dateStr}
+                              {r.category} · {formatDmyDateTime(r.dateStr)}
                             </span>
                             {safeUrl && (
                               <a

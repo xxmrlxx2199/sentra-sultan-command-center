@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { SocialSearchProvider, SocialSearchStatusPayload, SocialWebSearchRunResult } from "@/lib/social-web-search";
+import { formatDmyDateTime } from "@/lib/wib-time";
 
 interface SocialSearchApiResponse {
   success: boolean;
@@ -260,7 +261,7 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
               <p className="text-[11px] font-mono text-[#a2a2ad]">Terakhir Dipindai</p>
               <p className="text-xs font-mono text-white mt-1">
                 {status.state?.lastRunAt
-                  ? `${new Date(status.state.lastRunAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB`
+                  ? `${formatDmyDateTime(status.state.lastRunAt)} WIB`
                   : "Belum pernah"}
               </p>
             </div>

@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDateTime } from "@/lib/wib-time";
 import type {
   OtherSocialPlatform,
   TrackedSentiment,
@@ -417,7 +418,7 @@ export default function TrackedPostsSection({
                   </h3>
                   <p className="text-xs text-[#b8b8c0] line-clamp-3 leading-relaxed">{item.caption}</p>
                   <p className="text-[11px] font-mono text-[#8f8f99]">
-                    {item.authorName} • {item.publishedAt}
+                    {item.authorName} • {formatDmyDateTime(item.publishedAt)}
                   </p>
                 </div>
 

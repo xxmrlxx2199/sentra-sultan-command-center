@@ -17,6 +17,7 @@ import {
 import type { ArchiveSearchItem } from "@/app/api/mentions/route";
 import type { CommandCenterIntelResult } from "@/lib/intel-analytics";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
+import { formatDmyDate, formatDmyDateTime } from "@/lib/wib-time";
 import IntelContributorsSection from "@/components/social/IntelContributorsSection";
 import IntelNetworkGraph from "@/components/social/IntelNetworkGraph";
 
@@ -512,7 +513,7 @@ export default function ArchiveIntelPanel({
                     return (
                       <div
                         key={day.date}
-                        title={`${day.date}: total ${day.total} (negatif ${day.negative}, netral ${day.neutral}, positif ${day.positive})`}
+                        title={`${formatDmyDate(day.date)}: total ${day.total} (negatif ${day.negative}, netral ${day.neutral}, positif ${day.positive})`}
                         className="flex-1 min-w-0 h-full flex flex-col justify-end items-center group"
                       >
                         <div
@@ -534,10 +535,10 @@ export default function ArchiveIntelPanel({
                   })}
                 </div>
                 <div className="flex justify-between text-[11px] font-mono text-[#8f8f99]">
-                  <span>{intel.dailySeries[0]?.date || ""}</span>
+                  <span>{formatDmyDate(intel.dailySeries[0]?.date || "")}</span>
                   <span>
                     {intel.dailySeries.length > 1
-                      ? intel.dailySeries[intel.dailySeries.length - 1]?.date || ""
+                      ? formatDmyDate(intel.dailySeries[intel.dailySeries.length - 1]?.date || "")
                       : "Jendela 24 Jam Terakhir (WIB)"}
                   </span>
                 </div>
@@ -549,7 +550,7 @@ export default function ArchiveIntelPanel({
                     .filter((d) => d.total > 0)
                     .map((d) => (
                       <li key={d.date}>
-                        Tanggal {d.date}: {d.total} item ({d.negative} negatif, {d.neutral} netral, {d.positive} positif)
+                        Tanggal {formatDmyDate(d.date)}: {d.total} item ({d.negative} negatif, {d.neutral} netral, {d.positive} positif)
                       </li>
                     ))}
                 </ul>
@@ -911,7 +912,7 @@ export default function ArchiveIntelPanel({
                       )}
                     </td>
                     <td className="px-3.5 py-3 font-mono text-[#b8b8c0] whitespace-nowrap">
-                      {item.publishedAt}
+                      {formatDmyDateTime(item.publishedAt)}
                     </td>
                   </tr>
                 );
