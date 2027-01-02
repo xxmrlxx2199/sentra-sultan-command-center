@@ -1162,7 +1162,7 @@ function PortalWebPageInner() {
                   {
                     key: "neg-med-low",
                     label: "Sedang / Rendah",
-                    sub: `S ${stats.negMed} · R ${stats.negLow}`,
+                    sub: `Sedang ${stats.negMed} · Rendah ${stats.negLow}`,
                     value: stats.negMed + stats.negLow,
                     Icon: AlertTriangle,
                     iconClass: "text-amber-300",
