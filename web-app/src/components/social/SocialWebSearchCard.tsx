@@ -140,7 +140,7 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
         <div className="flex items-center gap-2.5 flex-wrap">
           <Globe className="w-4 h-4 text-sky-300" aria-hidden="true" />
           <h2 id={headingId} className="text-sm font-medium tracking-tight text-[#f4f4f6]">
-            Crawler Indeks Sosmed Publik (Threads, X, TikTok &amp; IG via Search API)
+            API Utama Serper.dev (Mention Publik 6 Medsos &amp; Google Review ★1)
           </h2>
           <span
             className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${
@@ -259,7 +259,7 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
         </div>
 
         <p className="text-[11px] text-[#a2a2ad]">
-          Menjaring utas &amp; postingan publik terindeks dari <code>threads.com</code>, <code>threads.net</code>, <code>x.com</code>, <code>tiktok.com</code>, dan <code>instagram.com</code> yang menyebut <em>&ldquo;BPN Tangsel&rdquo;</em> / <em>&ldquo;Kantah Tangsel&rdquo;</em> tanpa terblokir anti-bot, lalu langsung masuk ke <code>social_mentions</code> untuk dinilai sentimen &amp; Kaswil 1–6 oleh AI Gemini.
+          <strong>1 API key Serper.dev</strong> dipakai bersama untuk menarik mention publik dari <code>threads.com</code>, <code>instagram.com</code>, <code>youtube.com</code>, <code>facebook.com</code>, <code>tiktok.com</code>, dan <code>x.com</code> sekaligus <strong>Google Review ★1</strong> (cooldown 12 jam / 2× sehari agar hemat kuota gratis 2.500 kredit). Sentimen AI Gemini di bawah bersifat opsional.
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5">

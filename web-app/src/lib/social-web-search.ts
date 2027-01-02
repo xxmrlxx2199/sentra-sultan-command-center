@@ -20,11 +20,11 @@ export type SocialSearchProvider = "serper";
 
 const SOCIAL_SEARCH_CONFIG_KV_KEY = "social_web_search_config";
 const SOCIAL_SEARCH_STATE_KV_KEY = "social_web_search_state";
-const SEARCH_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 jam (override dengan force=true)
+const SEARCH_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 jam (2x/hari hemat kuota; override dengan force=true)
 
 export const SOCIAL_SEARCH_QUERIES = [
   '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tangsel" OR "SULTANTARU") -"Kantah Tangerang Selatan (@kantahtangsel)"',
-  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com OR site:facebook.com OR site:youtube.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
 ] as const;
 
 const ALERT_KEYWORDS = [
@@ -217,7 +217,25 @@ export function detectSocialSearchHostPlatform(rawUrl: string): SocialMentionPla
     const pathname = parsed.pathname;
     const matches = (domain: string) => host === domain || host.endsWith(`.${domain}`);
     const firstSegment = (pathname.split("/").filter(Boolean)[0] || "").toLowerCase();
-    if (!firstSegment || NON_POST_UTILITY_SEGMENTS.has(firstSegment)) return null;
+    if (!firstSegment) return null;
+
+    // Handle /watch?v=... before the generic utility-segment filter so YouTube/Facebook videos pass.
+    if (matches("facebook.com") || matches("fb.watch")) {
+      if (matches("fb.watch")) return pathname.length > 1 ? "facebook" : null;
+      if (/^\/watch\/?$/i.test(pathname)) return parsed.searchParams.get("v") ? "facebook" : null;
+      if (NON_POST_UTILITY_SEGMENTS.has(firstSegment)) return null;
+      return /(?:\/posts\/|\/permalink\/|\/videos\/|\/reel\/|\/photo\.php|\/story\.php|\/permalink\.php)/i.test(
+        pathname
+      )
+        ? "facebook"
+        : null;
+    }
+    if (matches("youtube.com") || matches("youtu.be")) {
+      if (matches("youtu.be")) return pathname.length > 1 ? "youtube" : null;
+      if (/^\/watch\/?$/i.test(pathname)) return parsed.searchParams.get("v") ? "youtube" : null;
+      return /^\/shorts\/[^/]+/i.test(pathname) ? "youtube" : null;
+    }
+    if (NON_POST_UTILITY_SEGMENTS.has(firstSegment)) return null;
 
     // Require a concrete post/status/video/reel path so directory and root profile URLs do not crowd citizen mentions.
     if (matches("threads.com") || matches("threads.net")) {
@@ -252,9 +270,12 @@ export function extractSocialAuthorHandle(
     const first = segments[0] || "";
     if (
       first &&
-      (platform === "twitter" || platform === "instagram" || platform === "threads") &&
+      (platform === "twitter" ||
+        platform === "instagram" ||
+        platform === "threads" ||
+        platform === "facebook") &&
       !NON_POST_UTILITY_SEGMENTS.has(first.toLowerCase()) &&
-      !/^(p|reel|reels|stories|tv)$/i.test(first)
+      !/^(p|reel|reels|stories|tv|posts|permalink|permalink\.php|videos|photo\.php|story\.php|groups|watch)$/i.test(first)
     ) {
       return first.startsWith("@") ? first : `@${first}`;
     }

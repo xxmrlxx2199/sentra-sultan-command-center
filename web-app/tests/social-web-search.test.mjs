@@ -36,6 +36,13 @@ test("social-web-search parses Serper hits, detects social hosts safely, and fil
   assert.equal(detectSocialSearchHostPlatform("https://www.tiktok.com/@warga/video/740000123"), "tiktok");
   assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/p/D123abc/"), "instagram");
   assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/reel/D999xyz/"), "instagram");
+  assert.equal(detectSocialSearchHostPlatform("https://www.facebook.com/warga.tangsel/posts/123456"), "facebook");
+  assert.equal(detectSocialSearchHostPlatform("https://www.facebook.com/groups/tangsel/posts/98765"), "facebook");
+  assert.equal(detectSocialSearchHostPlatform("https://www.facebook.com/watch/?v=112233"), "facebook");
+  assert.equal(detectSocialSearchHostPlatform("https://fb.watch/abcXYZ/"), "facebook");
+  assert.equal(detectSocialSearchHostPlatform("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "youtube");
+  assert.equal(detectSocialSearchHostPlatform("https://www.youtube.com/shorts/abc123"), "youtube");
+  assert.equal(detectSocialSearchHostPlatform("https://youtu.be/dQw4w9WgXcQ"), "youtube");
 
   // Reject profile roots, utility pages, and directory pages
   assert.equal(detectSocialSearchHostPlatform("https://www.threads.com/explore"), null);
@@ -44,6 +51,10 @@ test("social-web-search parses Serper hits, detects social hosts safely, and fil
   assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/kantahtangsel/"), null);
   assert.equal(detectSocialSearchHostPlatform("https://www.instagram.com/popular/bpn-tangsel/"), null);
   assert.equal(detectSocialSearchHostPlatform("https://www.tiktok.com/discover/bpn-tangsel"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.facebook.com/kantahtangsel/"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.facebook.com/watch/"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.youtube.com/@kantahtangsel"), null);
+  assert.equal(detectSocialSearchHostPlatform("https://www.youtube.com/watch"), null);
   assert.equal(detectSocialSearchHostPlatform("https://kompas.com/berita/1"), null);
 
   // Expanded Tangsel keywords capture citizen posts mentioning local areas without false positives
@@ -65,6 +76,14 @@ test("social-web-search parses Serper hits, detects social hosts safely, and fil
   assert.equal(
     extractSocialAuthorHandle("twitter", "https://x.com/agus_pamulang/status/123"),
     "@agus_pamulang"
+  );
+  assert.equal(
+    extractSocialAuthorHandle("facebook", "https://www.facebook.com/warga.tangsel/posts/123"),
+    "@warga.tangsel"
+  );
+  assert.equal(
+    extractSocialAuthorHandle("facebook", "https://www.facebook.com/groups/tangsel/posts/123"),
+    "@warga_facebook"
   );
 
   const serperHits = parseSearchProviderItems(

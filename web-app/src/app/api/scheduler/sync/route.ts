@@ -8,8 +8,8 @@ import { getSocialMentionsStats } from "@/lib/social-mentions-store";
 import { syncPublicSocialWebSearch } from "@/lib/social-web-search";
 
 const SCHEDULER_STATE_KEY = "scheduler_state";
-const CRAWL_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 jam
-const SOCIAL_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 jam
+const CRAWL_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 jam (RSS gratis)
+const SOCIAL_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 jam (2x/hari hemat kuota Serper)
 
 interface SchedulerTaskResult {
   ran: boolean;
@@ -205,24 +205,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (socialDue) {
-      summary.youtube = await runInternalCollector(
-        `${baseUrl}/api/youtube?refresh=1`,
-        "GET",
-        internalHeaders,
-        25_000
-      );
-      summary.instagram = await runInternalCollector(
-        `${baseUrl}/api/instagram?refresh=1`,
-        "GET",
-        internalHeaders,
-        25_000
-      );
-      summary.socialOther = await runInternalCollector(
-        `${baseUrl}/api/social-other?refresh=1`,
-        "GET",
-        internalHeaders,
-        25_000
-      );
+      const disabledTask: SchedulerTaskResult = { ran: false, skippedReason: "disabled_path_a" };
+      summary.youtube = disabledTask;
+      summary.instagram = disabledTask;
+      summary.socialOther = disabledTask;
+
       const searchStart = Date.now();
       const searchRes = await syncPublicSocialWebSearch({ force });
       summary.socialSearch = {
@@ -244,9 +231,9 @@ export async function POST(req: NextRequest) {
       };
     } else {
       const skipped: SchedulerTaskResult = { ran: false, skippedReason: "cooldown" };
-      summary.youtube = skipped;
-      summary.instagram = skipped;
-      summary.socialOther = skipped;
+      summary.youtube = { ran: false, skippedReason: "disabled_path_a" };
+      summary.instagram = { ran: false, skippedReason: "disabled_path_a" };
+      summary.socialOther = { ran: false, skippedReason: "disabled_path_a" };
       summary.socialSearch = skipped;
       summary.googleReviews = skipped;
     }
@@ -269,11 +256,7 @@ export async function POST(req: NextRequest) {
     }
 
     const socialSucceeded = Boolean(
-      summary.youtube.ok ||
-        summary.instagram.ok ||
-        summary.socialOther.ok ||
-        summary.socialSearch?.ok ||
-        summary.googleReviews?.ok
+      summary.socialSearch?.ok || summary.googleReviews?.ok
     );
     const nextState: SchedulerState = {
       lastRunAt: nowIso,

@@ -66,7 +66,7 @@ function AnalyticPageInner() {
                   </span>
                 </div>
                 <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
-                  {showingAiOsint ? "OSINT & Sentimen AI" : "Analytic & Intelijen"}
+                  {showingAiOsint ? "Pengaturan API (Serper & AI)" : "Analytic & Intelijen"}
                 </h1>
               </div>
             </div>
@@ -94,7 +94,7 @@ function AnalyticPageInner() {
                   <span>Kembali ke Analitik</span>
                 </button>
                 <span className="text-[11px] font-mono uppercase tracking-wider text-cyan-300/90">
-                  OSINT &amp; Sentimen AI (Admin)
+                  Pengaturan API · Serper &amp; Gemini (Admin)
                 </span>
               </div>
               <SocialWebSearchCard />

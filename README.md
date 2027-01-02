@@ -10,13 +10,14 @@ Dashboard monitoring media lokal/nasional, analisis sentimen publik, pemantauan 
   - Agregasi berita dari Google News RSS, DuckDuckGo News, dan daftar portal lokal Tangerang Selatan.
   - Klasifikasi sentimen (`negatif`, `netral`, `positif`) & tingkat keparahan (`tinggi`, `sedang`, `rendah`).
   - Input berita manual, pengelolaan daftar portal lokal (`MAX_CUSTOM_DOMAINS = 100`), tab **Pantauan Aktif** & **Arsip Selesai** dengan aksi **Buka Kembali**, ekspor CSV aman (proteksi formula injection), serta ringkasan briefing WhatsApp pimpinan.
-- **Monitoring Media Sosial (`/socmed`):**
-  - Pemantauan akun Instagram (`Meta Graph API` / `Instagram Login`), snapshot histori, dan deteksi komentar/sinyal lonjakan aktivitas.
-  - Pemantauan YouTube Data API & pencarian video publik.
-  - Pemantauan kanal Threads, Facebook Page, TikTok, dan X (oEmbed + pelacakan manual).
-  - Antrean & manajemen draf Repost (`/api/repost`) dengan penyimpanan media/thumbnail pada disk persisten (`REPOST_STORAGE_DIR`).
-- **Audit Google Review (`/google-review`):**
-  - Arsip ulasan bintang 1 terklasifikasi per tahun/kategori untuk tindak lanjut respons layanan.
+- **Socmed & Review (`/socmed`) — Jalur A (RSS Gratis + 1 API Key Serper.dev):**
+  - Tab **Mention Publik**: pemindaian 6 platform publik (`Threads`, `Instagram`, `YouTube`, `Facebook`, `TikTok`, `X`) via **Serper.dev** (cooldown otomatis 12 jam / 2× sehari + tombol manual `Scan Serper` untuk Admin).
+  - Tab **Google Review**: sinkronisasi ulasan bintang 1 langsung via Serper `/maps` + `/reviews` (`/api/google-reviews`, `sortBy: "lowestRating"`, cooldown 12 jam) dengan filter tahun, status balasan, dan kategori layanan.
+  - Tab **Pantauan Manual**: pelacakan tautan manual + pratinjau oEmbed (`/api/social-other?trackedOnly=1`).
+  - Ekspor **Briefing WA**, **Excel (`.xlsx`)**, dan **Cetak PDF** A4 selaras dengan `/portal`.
+  - Integrasi token resmi lama (`/api/instagram`, `/api/youtube`, Mirror FB, `/api/repost`) **dinonaktifkan di UI & scheduler** agar perawatan cukup 1 kunci API eksternal (file route lama tetap disimpan di repositori sebagai fallback).
+- **Analytic & Pengaturan API (`/analytic`):**
+  - Ringkasan intelijen/SNA dari histori mention & berita serta menu **Pengaturan API (Serper & AI)** (Admin) untuk menyimpan kunci Serper.dev dan Gemini AI opsional secara terenkripsi.
 - **Autentikasi & Manajemen Akun (`/login`, `/akun`):**
   - RBAC 3 peran (`admin`, `operator`, `viewer`), hashing password `scrypt`, cookie sesi bertanda tangan `HMAC-SHA256`, serta validasi sesi langsung ke PostgreSQL (`uid` + `sessionVersion`).
 
@@ -111,14 +112,19 @@ REGISTRATION_INVITE_CODE=
 TRUST_PROXY_HEADERS=0
 ENABLE_HSTS=0
 
-# Integrasi Opsional
+# Jalur A (1 API Key Utama + RSS Gratis + AI Opsional)
+SERPER_API_KEY=
+GOOGLE_ALERTS_RSS_URLS=
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
+
+# Integrasi Legacy (Dinonaktifkan di UI & Scheduler — Jalur A)
 YOUTUBE_API_KEY=
 META_ACCESS_TOKEN=
 IG_ACCOUNT_ID=17841401972636003
 THREADS_ACCESS_TOKEN=
 FB_PAGE_ACCESS_TOKEN=
 FB_PAGE_ID=
-GOOGLE_ALERTS_RSS_URLS=
 REPOST_API_TOKEN=
 REPOST_ALLOWED_ORIGINS=
 ```
@@ -180,12 +186,13 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 | `TRUST_PROXY_HEADERS` | Tidak | `0` | Setel `1` hanya jika berada di balik reverse proxy tepercaya |
 | `ENABLE_HSTS` | Tidak | `0` | Setel `1` saat memakai HTTPS penuh agar header HSTS aktif |
 | `REPOST_STORAGE_DIR` | Tidak | `.storage_repost` | Direktori persisten file media & thumbnail `/api/repost` |
-| `YOUTUBE_API_KEY` | Tidak | `""` | API key YouTube Data v3 |
-| `META_ACCESS_TOKEN` | Tidak | `""` | Token Instagram Graph API / Instagram Login |
-| `IG_ACCOUNT_ID` | Tidak | `17841401972636003` | ID akun Instagram target |
-| `THREADS_ACCESS_TOKEN` | Tidak | `""` | Token Threads API |
-| `FB_PAGE_ACCESS_TOKEN` | Tidak | `""` | Token Facebook Page API |
-| `FB_PAGE_ID` | Tidak | `""` | ID Facebook Page |
+| `SERPER_API_KEY` | Disarankan | `""` | API key **Serper.dev** (fallback jika belum disimpan di UI) untuk Mention Publik 6 platform & Google Review ★1 (`/api/google-reviews`, cooldown 12 jam) |
+| `YOUTUBE_API_KEY` | Legacy (nonaktif) | `""` | Nonaktif di UI & scheduler (Jalur A); file route `/api/youtube` tetap disimpan |
+| `META_ACCESS_TOKEN` | Legacy (nonaktif) | `""` | Nonaktif di UI & scheduler (Jalur A); file route `/api/instagram` tetap disimpan |
+| `IG_ACCOUNT_ID` | Legacy (nonaktif) | `17841401972636003` | ID akun Instagram target (legacy) |
+| `THREADS_ACCESS_TOKEN` | Legacy (nonaktif) | `""` | Nonaktif di UI & scheduler (Jalur A) |
+| `FB_PAGE_ACCESS_TOKEN` | Legacy (nonaktif) | `""` | Nonaktif di UI & scheduler (Jalur A) |
+| `FB_PAGE_ID` | Legacy (nonaktif) | `""` | ID Facebook Page (legacy) |
 | `GOOGLE_ALERTS_RSS_URLS` | Tidak | `""` | URL RSS Google Alerts tambahan (dipisah koma) |
 | `REPOST_API_TOKEN` | Tidak | `""` | Bearer token untuk integrasi/ekstensi repost |
 | `REPOST_ALLOWED_ORIGINS` | Tidak | `""` | Daftar origin CORS ekstensi repost (dipisah koma) |

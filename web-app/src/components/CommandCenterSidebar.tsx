@@ -9,7 +9,6 @@ import {
   Globe,
   Menu,
   ScanSearch,
-  Settings2,
   Share2,
   ShieldCheck,
   X,
@@ -22,7 +21,6 @@ export type CommandCenterModule = "portal" | "socmed" | "analytic" | "akun";
 export type CommandCenterNavKey =
   | "portal"
   | "socmed"
-  | "socmed-channels"
   | "analytic"
   | "analytic-ai"
   | "akun";
@@ -92,18 +90,12 @@ const NAV_GROUPS: Array<{
     ],
   },
   {
-    title: "Pengaturan & Tools",
+    title: "Pengaturan & Admin",
+    adminOnly: true,
     items: [
       {
-        key: "socmed-channels",
-        label: "Kanal, Token & Pantauan",
-        href: "/socmed?channel=channels",
-        iconClass: "text-sky-300",
-        Icon: Settings2,
-      },
-      {
         key: "analytic-ai",
-        label: "OSINT & Sentimen AI",
+        label: "Pengaturan API (Serper & AI)",
         href: "/analytic?tab=ai-osint",
         iconClass: "text-cyan-200",
         Icon: ScanSearch,

@@ -132,22 +132,22 @@ export default function HandoverGuideModal({
                   <span className="px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 font-mono text-[10px]">
                     3
                   </span>
-                  Pantau Komentar &amp; Mirror Konten (Layar Socmed)
+                  Pantau Mention Publik, Link Manual &amp; Google Review (Layar Socmed &amp; Review)
                 </p>
                 <p className="text-[#b8bcc4]">
-                  Tab <strong>Live Notifikasi</strong> menggabungkan komentar dan pertumbuhan pengikut/like dari Instagram, Threads, dan YouTube secara real-time. Untuk menerbitkan ulang konten IG ke Facebook Page, buka tab <strong>Kanal, Token &amp; Pantauan</strong> lalu klik <strong>Mirror / Post</strong> pada kartu Facebook Page.
+                  Halaman <strong>Socmed &amp; Review</strong> menghimpun mention publik lintas 6 medsos (IG, Threads, YouTube, Facebook, TikTok, X) dan ulasan bintang 1 Google Maps melalui <strong>1 API key Serper.dev</strong>, ditambah tab <strong>Pantauan Manual</strong> untuk menempel tautan khusus. Laporan tersedia dalam format <strong>Briefing WA</strong>, <strong>Excel (.xlsx)</strong>, dan <strong>Cetak PDF</strong>.
                 </p>
               </div>
 
               <div className="rounded-xl border border-white/10 bg-[#222124]/75 p-4 space-y-1.5">
                 <p className="font-semibold text-white flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono text-[10px]">
+                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono text-[10px]">
                     4
                   </span>
-                  Audit Ulasan Bintang 1 (Layar Review)
+                  Analitik Isu, Aktor &amp; Peta Jejaring (Layar Analytic &amp; Intelijen)
                 </p>
                 <p className="text-[#b8bcc4]">
-                  Buka menu <strong>Review</strong> untuk menyaring arsip ulasan bintang 1 Google Maps per tahun dan topik, lalu salin draf jawaban resmi Humas yang sudah disiapkan.
+                  Gunakan menu <strong>Analytic &amp; Intelijen</strong> untuk melihat tren harian, deteksi lonjakan isu, pemetaan aktor aktif, jejaring SNA, dan pencarian arsip berita maupun mention di PostgreSQL.
                 </p>
               </div>
             </div>
@@ -206,28 +206,27 @@ export default function HandoverGuideModal({
           {tab === "tokens" && (
             <div className="space-y-3">
               <p className="text-[#b8bcc4]">
-                Bila salah satu kartu di halaman <strong>Socmed</strong> berubah status menjadi{" "}
-                <span className="text-rose-300 font-semibold">PERLU TOKEN</span> (biasanya karena perubahan sandi akun Facebook atau masa akses data 90 hari Meta habis), Admin dapat memperbaruinya langsung tanpa menyentuh kode:
+                Command Center menggunakan arsitektur <strong>Jalur A (ringan &amp; minim perawatan)</strong>: berita portal ditarik lewat <strong>RSS gratis</strong> tanpa API key, sedangkan mention publik medsos &amp; Google Review ★1 cukup memakai <strong>1 API key (Serper.dev)</strong>.
               </p>
 
-              <div className="rounded-xl border border-white/10 bg-[#222124]/75 p-4 space-y-1.5">
-                <p className="font-semibold text-white">Facebook Page (`494470480412968`)</p>
-                <p className="text-[#b8bcc4]">
-                  Buka <strong>Meta Business Suite → Business Settings → Users → System Users</strong> (disarankan agar tidak terikat akun pribadi) atau Graph API Explorer untuk app <em>Command Center Humas Tangsel</em>. Pastikan izin <code>pages_show_list</code>, <code>pages_read_engagement</code>, dan <code>pages_manage_posts</code> aktif, lalu tempel di menu <strong>Socmed → Kanal, Token &amp; Pantauan → Atur (Facebook)</strong>.
+              <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-4 space-y-1.5">
+                <p className="font-semibold text-emerald-200">Serper.dev (1 Key Utama — Wajib untuk Medsos &amp; Review)</p>
+                <p className="text-[#d4e8df]">
+                  Atur atau ganti key melalui menu <strong>Pengaturan API (Serper &amp; AI)</strong>. Sinkronisasi berjalan otomatis 2× sehari (cooldown 12 jam) agar kuota gratis 2.500 kredit tahan lama.
                 </p>
               </div>
 
               <div className="rounded-xl border border-white/10 bg-[#222124]/75 p-4 space-y-1.5">
-                <p className="font-semibold text-white">Instagram (`@kantahtangsel`) &amp; Threads</p>
+                <p className="font-semibold text-white">Gemini AI (Opsional)</p>
                 <p className="text-[#b8bcc4]">
-                  Token Threads diperpanjang otomatis setiap 15 hari oleh server. Untuk Instagram, buka <strong>Socmed → Kanal, Token &amp; Pantauan → Diagnosa &amp; Token IG</strong>, tempel <code>META_ACCESS_TOKEN</code> baru lalu klik <strong>Verifikasi &amp; Simpan</strong>.
+                  Bila <code>GEMINI_API_KEY</code> diisi di menu <strong>Pengaturan API (Serper &amp; AI)</strong>, sentimen dan wilayah Kaswil 1–6 diperhalus otomatis oleh AI. Bila dikosongkan, klasifikasi rule-based lokal tetap berjalan penuh.
                 </p>
               </div>
 
               <div className="rounded-xl border border-white/10 bg-[#222124]/75 p-4 space-y-1.5">
-                <p className="font-semibold text-white">YouTube Data API v3</p>
+                <p className="font-semibold text-white">Integrasi Legacy (Dinonaktifkan di UI &amp; Scheduler)</p>
                 <p className="text-[#b8bcc4]">
-                  Menggunakan <code>YOUTUBE_API_KEY</code> dari Google Cloud Console di file <code>.env.local</code> server (tidak kedaluwarsa selama project &amp; kuota aktif).
+                  Token Meta (Instagram, Facebook Page, Threads) dan YouTube API tidak lagi wajib dirawat. Untuk membalas komentar akun resmi, gunakan <strong>Meta Business Suite</strong> dan <strong>YouTube Studio</strong> secara langsung.
                 </p>
               </div>
             </div>

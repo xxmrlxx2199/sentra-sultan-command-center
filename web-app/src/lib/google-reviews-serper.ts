@@ -13,7 +13,7 @@ export const KANTAH_TANGSEL_PLACE_QUERY = "Kantor Pertanahan Kota Tangerang Sela
 export const KANTAH_TANGSEL_DEFAULT_CID = "11722763187445436864";
 export const KANTAH_TANGSEL_DEFAULT_PLACE_ID = "ChIJ8SMKvi3laS4RwBG2VQKfr6I";
 const GOOGLE_REVIEWS_CACHE_KV_KEY = "google_reviews_serper_cache";
-const SYNC_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 jam
+const SYNC_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 jam (2x/hari hemat kuota Serper)
 const MAX_REVIEW_PAGES = 8; // maks 160 ulasan, berhenti begitu rating > 1
 
 export interface GoogleReviewsPlaceMeta {

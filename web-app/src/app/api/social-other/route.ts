@@ -1160,6 +1160,18 @@ export async function GET(req: NextRequest) {
   });
   if (!auth.ok) return auth.response;
 
+  if (req.nextUrl.searchParams.get("trackedOnly") === "1") {
+    const trackedPosts = await loadTrackedSocialPosts(getSeededTrackedPosts());
+    return NextResponse.json(
+      {
+        success: true,
+        trackedPosts,
+        serverlessEnvironment: process.env.VERCEL === "1",
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
   const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
   if (!forceRefresh && cachedOtherPayload && Date.now() - cachedOtherAt < OTHER_CHANNELS_CACHE_TTL_MS) {
     return NextResponse.json(cachedOtherPayload, {
