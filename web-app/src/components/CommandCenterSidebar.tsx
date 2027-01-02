@@ -7,6 +7,7 @@ import {
   Activity,
   Clock,
   Globe,
+  LayoutDashboard,
   Menu,
   ScanSearch,
   Share2,
@@ -16,9 +17,10 @@ import {
 import type { ClientRole } from "@/components/SessionControls";
 import { formatWibClockLabel } from "@/lib/wib-time";
 
-export type CommandCenterModule = "portal" | "socmed" | "analytic" | "akun";
+export type CommandCenterModule = "ringkasan" | "portal" | "socmed" | "analytic" | "akun";
 
 export type CommandCenterNavKey =
+  | "ringkasan"
   | "portal"
   | "socmed"
   | "analytic"
@@ -36,6 +38,7 @@ const SidebarContext = createContext<SidebarContextValue>({
 });
 
 const MODULE_ACCENTS: Record<CommandCenterModule, string> = {
+  ringkasan: "text-[#f4ce15]",
   portal: "text-[#379777]",
   socmed: "text-fuchsia-300",
   analytic: "text-cyan-300",
@@ -43,6 +46,7 @@ const MODULE_ACCENTS: Record<CommandCenterModule, string> = {
 };
 
 const DEFAULT_ACTIVE_KEY: Record<CommandCenterModule, CommandCenterNavKey> = {
+  ringkasan: "ringkasan",
   portal: "portal",
   socmed: "socmed",
   analytic: "analytic",
@@ -66,6 +70,13 @@ const NAV_GROUPS: Array<{
   {
     title: "Modul Utama",
     items: [
+      {
+        key: "ringkasan",
+        label: "Ringkasan",
+        href: "/ringkasan",
+        iconClass: "text-[#f4ce15]",
+        Icon: LayoutDashboard,
+      },
       {
         key: "portal",
         label: "Portal Web",
@@ -193,7 +204,7 @@ export default function CommandCenterSidebar({
             {/* Brand Header */}
             <div className="flex items-center justify-between pb-3.5 border-b border-white/10">
               <Link
-                href="/portal"
+                href="/ringkasan"
                 onClick={closeMobile}
                 className="flex items-center gap-3 min-w-0 group"
               >

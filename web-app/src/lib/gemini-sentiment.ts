@@ -456,6 +456,23 @@ async function callGeminiSentimentBatch(
   };
 }
 
+export async function recordGeminiUsage(tokens: number, ok: boolean, error?: string): Promise<void> {
+  if (!hasDatabaseConfig()) return;
+  const prevState = (await getKvJson<AiQueueState>(AI_QUEUE_STATE_KV_KEY).catch(() => null)) || {};
+  const todayKey = formatWibDateKey();
+  const addedTokens = Math.max(0, Math.round(tokens || 0));
+  await setKvJson(AI_QUEUE_STATE_KV_KEY, {
+    ...prevState,
+    dayKey: todayKey,
+    dayRequests: (prevState.dayKey === todayKey ? Number(prevState.dayRequests || 0) : 0) + 1,
+    dayTotalTokens:
+      (prevState.dayKey === todayKey ? Number(prevState.dayTotalTokens || 0) : 0) + addedTokens,
+    totalRequests: Number(prevState.totalRequests || 0) + 1,
+    totalTokens: Number(prevState.totalTokens || 0) + addedTokens,
+    ...(!ok && error ? { lastError: error.slice(0, 220) } : {}),
+  }).catch(() => {});
+}
+
 export async function getAiQueueStatus(): Promise<AiQueueStatusPayload> {
   const cfg = await getEffectiveGeminiConfig();
   if (!hasDatabaseConfig()) {

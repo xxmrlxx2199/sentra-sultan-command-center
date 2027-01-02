@@ -38,7 +38,7 @@ function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeInternalRedirect(searchParams.get("next"));
-  const targetPath = nextPath === "/" ? "/portal" : nextPath;
+  const targetPath = nextPath === "/" ? "/ringkasan" : nextPath;
   const errorParam = searchParams.get("error");
   const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
 
