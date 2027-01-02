@@ -15,6 +15,7 @@ import {
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatDmyDateTime } from "@/lib/wib-time";
 import {
+  estimateFiveStarReviewsForNextRating,
   GOOGLE_MAPS_DIRECT_PLACE_URL,
   GOOGLE_REVIEWS_BINTANG_SATU,
   type GoogleReviewItem,
@@ -90,6 +91,7 @@ export default function GoogleReviewAuditPanel({
   }, [reviews, effectiveYearFilter, categoryFilter, replyFilter]);
 
   const safeMapsUrl = sanitizeExternalHttpUrl(mapsUrl) || GOOGLE_MAPS_DIRECT_PLACE_URL;
+  const ratingUpgrade = estimateFiveStarReviewsForNextRating(placeRating, placeRatingCount);
 
   const handleCopyReply = (id: string, text: string) => {
     navigator.clipboard?.writeText(text).catch(() => {});
@@ -121,6 +123,14 @@ export default function GoogleReviewAuditPanel({
                   {placeRatingCount !== null
                     ? ` · ${placeRatingCount.toLocaleString("id-ID")} ulasan`
                     : ""}
+                </span>
+              )}
+              {ratingUpgrade && (
+                <span
+                  title={`Target rata-rata ≥ ${ratingUpgrade.thresholdAvg.toFixed(2)} untuk pembulatan ${ratingUpgrade.targetRating.toFixed(1)} di Google Maps (rentang karena pembulatan 1 desimal).`}
+                  className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                >
+                  {ratingUpgrade.label}
                 </span>
               )}
               {lastSyncedAtWib && (

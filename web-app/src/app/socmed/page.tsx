@@ -54,6 +54,7 @@ import type {
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatDmyDateTime, formatWibDateKey, formatWibLongDate } from "@/lib/wib-time";
 import {
+  estimateFiveStarReviewsForNextRating,
   GOOGLE_MAPS_DIRECT_PLACE_URL,
   GOOGLE_REVIEWS_BINTANG_SATU,
   type GoogleReviewItem,
@@ -1097,6 +1098,14 @@ function SocmedPageInner() {
                       {grMode === "live" ? "LIVE SERPER" : "ARSIP AUDIT"}
                     </span>
                   </div>
+                  {(() => {
+                    const up = estimateFiveStarReviewsForNextRating(grPlaceRating, grPlaceRatingCount);
+                    return up ? (
+                      <p className="text-[10px] font-mono text-emerald-300 mb-2.5 leading-snug">
+                        {up.label}
+                      </p>
+                    ) : null;
+                  })()}
                   <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
                     <div>
                       <p className="text-[10px] text-[#8f8f99] font-mono uppercase">Ulasan ★1</p>

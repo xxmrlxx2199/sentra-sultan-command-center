@@ -816,3 +816,53 @@ export const GOOGLE_REVIEWS_BINTANG_SATU: GoogleReviewItem[] = [
     reviewUrl: "https://www.google.com/search?q=kantah+tangsel&oq=kantah+tangsel&gs_lcrp=EgZjaHJvbWUyBggAEEUYOTIPCAEQLhgnGK8BGMcBGI4FMgYIAhAjGCcyCAgDEAAYFhgeMggIBBAAGBYYHjIGCAUQRRg8MgYIBhBFGDwyBggHEEUYPNIBCDI3OTZqMGo3qAIAsAIA&sourceid=chrome&source=chrome.ob&ie=UTF-8#mpd=~3085413475207009524/customers/reviews?p%3DCgZyYXRpbmcSA2FsbA"
   }
 ];
+
+export interface RatingUpgradeEstimate {
+  targetRating: number;
+  thresholdAvg: number;
+  estimate: number;
+  min: number;
+  max: number;
+  label: string;
+}
+
+/** Estimates consecutive 5-star reviews needed to reach the next 0.1-rounded Google Maps rating step. */
+export function estimateFiveStarReviewsForNextRating(
+  rating: number | null,
+  ratingCount: number | null
+): RatingUpgradeEstimate | null {
+  if (
+    rating === null ||
+    ratingCount === null ||
+    !Number.isFinite(rating) ||
+    !Number.isFinite(ratingCount) ||
+    ratingCount <= 0 ||
+    rating < 1 ||
+    rating >= 4.95
+  ) {
+    return null;
+  }
+  const nextStep = Number((Math.floor(rating * 10 + 1e-9) / 10 + 0.1).toFixed(1));
+  const thresholdAvg = Number((nextStep - 0.05).toFixed(2));
+  const denom = 5 - thresholdAvg;
+  if (denom <= 0) return null;
+
+  const estimate = Math.max(
+    1,
+    Math.ceil(((thresholdAvg - rating) * ratingCount - 1e-9) / denom)
+  );
+  const worstRating = Math.max(1, Number((rating - 0.05).toFixed(2)));
+  const max = Math.max(
+    estimate,
+    Math.ceil(((thresholdAvg - worstRating) * ratingCount - 1e-9) / denom)
+  );
+  const min = 1;
+  return {
+    targetRating: nextStep,
+    thresholdAvg,
+    estimate,
+    min,
+    max,
+    label: `Est. ~${estimate} ulasan ★5 ke ${nextStep.toFixed(1)} (${min}-${max})`,
+  };
+}

@@ -5,6 +5,7 @@ import {
   parseSerperReviewItem,
   syncGoogleReviewsFromSerper,
 } from "../src/lib/google-reviews-serper.ts";
+import { estimateFiveStarReviewsForNextRating } from "../src/types/news.ts";
 
 test("classifyGoogleReviewCategory maps complaints to the right categories", () => {
   assert.equal(classifyGoogleReviewCategory("Banyak calo dan pungli di luar"), "Oknum / Calo");
@@ -135,4 +136,23 @@ test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating > 1, d
     if (prevDb === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = prevDb;
   }
+});
+
+test("estimateFiveStarReviewsForNextRating computes midpoint and rounded range accurately", () => {
+  const est = estimateFiveStarReviewsForNextRating(4.4, 474);
+  assert.ok(est);
+  assert.equal(est.targetRating, 4.5);
+  assert.equal(est.thresholdAvg, 4.45);
+  assert.equal(est.estimate, 44);
+  assert.equal(est.min, 1);
+  assert.equal(est.max, 87);
+  assert.equal(est.label, "Est. ~44 ulasan ★5 ke 4.5 (1-87)");
+
+  const next = estimateFiveStarReviewsForNextRating(4.5, 500);
+  assert.ok(next);
+  assert.equal(next.targetRating, 4.6);
+
+  assert.equal(estimateFiveStarReviewsForNextRating(4.95, 100), null);
+  assert.equal(estimateFiveStarReviewsForNextRating(null, 474), null);
+  assert.equal(estimateFiveStarReviewsForNextRating(4.4, 0), null);
 });

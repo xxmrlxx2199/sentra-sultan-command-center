@@ -27,6 +27,7 @@ import StardustCursor from "@/components/StardustCursor";
 import type { DailySummaryResponse } from "@/lib/daily-summary";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatDmyDateTime } from "@/lib/wib-time";
+import { estimateFiveStarReviewsForNextRating } from "@/types/news";
 
 const AmbientParticleBackdrop = dynamic(
   () => import("@/components/AmbientParticleBackdrop"),
@@ -116,6 +117,12 @@ export default function RingkasanPage() {
   const canRefreshNarrative = userRole === "admin" || userRole === "operator";
   const snapshot = data?.snapshot;
   const narrative = data?.narrative;
+  const ratingUpgrade = snapshot
+    ? estimateFiveStarReviewsForNextRating(
+        snapshot.reviews.placeRating,
+        snapshot.reviews.placeRatingCount
+      )
+    : null;
 
   return (
     <div className="relative min-h-screen bg-[#222124] text-[#f0f2f0] font-sans antialiased selection:bg-[#f0f2f0] selection:text-[#222124]">
@@ -334,6 +341,11 @@ export default function RingkasanPage() {
                       ? ` · Rating ${snapshot.reviews.placeRating.toFixed(1)}`
                       : ""}
                   </p>
+                  {ratingUpgrade && (
+                    <p className="text-[10px] font-mono text-emerald-300 mt-1">
+                      {ratingUpgrade.label}
+                    </p>
+                  )}
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#d4d4dc] group-hover:text-[#f0f2f0]">
                   <span>Tinjau Ulasan ★1</span>
