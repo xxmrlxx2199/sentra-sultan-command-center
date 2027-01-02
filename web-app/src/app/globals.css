@@ -438,6 +438,7 @@ html.light {
   html.light .text-emerald-100,
   html.light .text-emerald-200,
   html.light .text-emerald-300,
+  html.light .text-emerald-300\/90,
   html.light .text-emerald-400 {
     color: #047857;
   }
@@ -468,8 +469,21 @@ html.light {
   }
 
   html.light .text-cyan-200,
-  html.light .text-cyan-300 {
+  html.light .text-cyan-300,
+  html.light .text-cyan-300\/90 {
     color: #0e7490;
+  }
+
+  html.light .text-violet-200,
+  html.light .text-violet-200\/90,
+  html.light .text-violet-300,
+  html.light .text-purple-200,
+  html.light .text-purple-300 {
+    color: #6d28d9;
+  }
+
+  html.light .border-violet-400\/35 {
+    border-color: rgba(109, 40, 217, 0.35);
   }
 
   html.light .text-fuchsia-200,
