@@ -93,6 +93,7 @@ test("daily-summary aggregates active news, social alerts, and unreplied reviews
           author: "Budi",
           rating: 1,
           dateStr: "1 hari lalu",
+          isoDate: "2027-01-01T00:00:00Z",
           year: 2027,
           category: "Antrean & Loket",
           reviewText: "Antrean lama sejak pagi",
@@ -105,12 +106,41 @@ test("daily-summary aggregates active news, social alerts, and unreplied reviews
           author: "Siti",
           rating: 1,
           dateStr: "1 bulan lalu",
+          isoDate: "2026-12-01T00:00:00Z",
           year: 2026,
           category: "Pelayanan Umum",
           reviewText: "Sudah dibalas",
           recommendedAction: "Arsip",
           hasOwnerReply: true,
           officialReply: "Terima kasih",
+        },
+      ],
+      allReviews: [
+        {
+          id: "r3",
+          author: "Andi",
+          rating: 2,
+          dateStr: "2 jam lalu",
+          isoDate: "2027-01-02T03:00:00Z",
+          year: 2027,
+          category: "Antrean & Loket",
+          reviewText: "Masih agak lambat",
+          recommendedAction: "Cek loket",
+          hasOwnerReply: false,
+          reviewUrl: "https://maps.google.com/?cid=1&r=3",
+        },
+        {
+          id: "r1",
+          author: "Budi",
+          rating: 1,
+          dateStr: "1 hari lalu",
+          isoDate: "2027-01-01T00:00:00Z",
+          year: 2027,
+          category: "Antrean & Loket",
+          reviewText: "Antrean lama sejak pagi",
+          recommendedAction: "Cek loket",
+          hasOwnerReply: false,
+          reviewUrl: "https://maps.google.com/?cid=1&r=1",
         },
       ],
       lastSyncedAt: "2027-01-02T03:00:00Z",
@@ -133,7 +163,12 @@ test("daily-summary aggregates active news, social alerts, and unreplied reviews
   assert.equal(snapshot.socmed.todayCount, 1);
   assert.equal(snapshot.socmed.publicAlertCount, 2);
   assert.equal(snapshot.reviews.unrepliedOneStar, 1);
-  assert.equal(snapshot.reviews.highlights[0].author, "Budi");
+  assert.equal(snapshot.reviews.totalTwoStar, 1);
+  assert.equal(snapshot.reviews.lowRatingUnreplied, 2);
+  assert.equal(snapshot.reviews.highlights[0].author, "Andi");
+  assert.equal(snapshot.reviews.highlights[0].rating, 2);
+  assert.equal(snapshot.reviews.highlights[1].author, "Budi");
+  assert.equal(snapshot.reviews.highlights[1].rating, 1);
   assert.equal(snapshot.radar.serperEstimatedRemaining, 1043);
   assert.equal(snapshot.radar.pendingDomainsCount, 4);
 

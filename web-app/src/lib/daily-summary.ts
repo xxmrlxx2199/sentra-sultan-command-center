@@ -50,6 +50,7 @@ export interface SummaryMentionHighlight {
 export interface SummaryReviewHighlight {
   id: string;
   author: string;
+  rating: number;
   dateStr: string;
   year: number;
   category: string;
@@ -86,6 +87,8 @@ export interface DailySummarySnapshot {
     mode: "live" | "fallback";
     totalOneStar: number;
     unrepliedOneStar: number;
+    totalTwoStar: number;
+    lowRatingUnreplied: number;
     placeRating: number | null;
     placeRatingCount: number | null;
     starBreakdown: GoogleReviewStarBreakdown | null;
@@ -258,12 +261,27 @@ export function buildDailySummarySnapshot(input: {
       isToday: isDateKeyMatch(m.publishedAt, todayKey),
     }));
 
-  const allReviews = input.reviewsPayload.reviews || [];
-  const unreplied = allReviews.filter((r) => !r.hasOwnerReply);
-  const reviewPool = unreplied.length > 0 ? unreplied : allReviews;
-  const reviewHighlights: SummaryReviewHighlight[] = reviewPool.slice(0, 3).map((r) => ({
+  const oneStarReviews = input.reviewsPayload.reviews || [];
+  const unrepliedOneStar = oneStarReviews.filter((r) => !r.hasOwnerReply).length;
+  const fullReviewSource =
+    input.reviewsPayload.allReviews && input.reviewsPayload.allReviews.length > 0
+      ? input.reviewsPayload.allReviews
+      : oneStarReviews;
+  const lowRatingReviews = fullReviewSource.filter((r) => Math.round(r.rating || 1) <= 2);
+  const totalTwoStar = lowRatingReviews.filter((r) => Math.round(r.rating || 1) === 2).length;
+  const lowRatingUnrepliedList = lowRatingReviews.filter((r) => !r.hasOwnerReply);
+  const reviewPool = [...(lowRatingUnrepliedList.length > 0 ? lowRatingUnrepliedList : lowRatingReviews)].sort(
+    (a, b) => {
+      const ams = a.isoDate ? Date.parse(a.isoDate) : 0;
+      const bms = b.isoDate ? Date.parse(b.isoDate) : 0;
+      if (ams !== bms) return bms - ams;
+      return (a.rating || 1) - (b.rating || 1);
+    }
+  );
+  const reviewHighlights: SummaryReviewHighlight[] = reviewPool.slice(0, 4).map((r) => ({
     id: r.id,
     author: r.author,
+    rating: Math.round(r.rating || 1),
     dateStr: r.dateStr,
     year: r.year,
     category: r.category,
@@ -302,8 +320,10 @@ export function buildDailySummarySnapshot(input: {
     },
     reviews: {
       mode: input.reviewsPayload.mode,
-      totalOneStar: allReviews.length,
-      unrepliedOneStar: unreplied.length,
+      totalOneStar: oneStarReviews.length,
+      unrepliedOneStar,
+      totalTwoStar,
+      lowRatingUnreplied: lowRatingUnrepliedList.length,
       placeRating: input.reviewsPayload.place.rating,
       placeRatingCount: input.reviewsPayload.place.ratingCount,
       starBreakdown: input.reviewsPayload.starBreakdown ?? null,

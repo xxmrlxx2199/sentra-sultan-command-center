@@ -304,11 +304,11 @@ export default function RingkasanPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-medium text-[#f0f2f0]">
-                    {snapshot.reviews.unrepliedOneStar}{" "}
+                    {snapshot.reviews.lowRatingUnreplied}{" "}
                     <span className="text-xs font-normal text-[#a6a6b0]">belum dibalas</span>
                   </p>
                   <p className="text-[11px] text-[#9898a2] mt-1">
-                    {snapshot.reviews.totalOneStar} ulasan ★1
+                    {snapshot.reviews.totalOneStar} ★1 · {snapshot.reviews.totalTwoStar} ★2
                     {snapshot.reviews.placeRating !== null
                       ? ` · Rating ${snapshot.reviews.placeRating.toFixed(1)}`
                       : ""}
@@ -320,7 +320,7 @@ export default function RingkasanPage() {
                   )}
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#d4d4dc] group-hover:text-[#f0f2f0]">
-                  <span>Tinjau Ulasan ★1</span>
+                  <span>Tinjau Ulasan ★1-★2</span>
                   <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 </span>
               </Link>
@@ -504,11 +504,11 @@ export default function RingkasanPage() {
                 )}
               </div>
 
-              {/* Top Unreplied 1-Star Reviews */}
+              {/* Top Unreplied 1-Star & 2-Star Reviews */}
               <div className="rounded-2xl border border-white/12 bg-[#29282c]/80 backdrop-blur-xl p-4 sm:p-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
                   <h3 className="text-xs font-mono uppercase tracking-wider text-[#f0f2f0]">
-                    Ulasan ★1 Perlu Respons
+                    Ulasan ★1-★2 Perlu Respons
                   </h3>
                   <Link
                     href="/socmed?channel=google-review"
@@ -518,7 +518,7 @@ export default function RingkasanPage() {
                   </Link>
                 </div>
                 {snapshot.reviews.highlights.length === 0 ? (
-                  <p className="text-xs text-[#9898a2] py-4">Tidak ada ulasan bintang 1.</p>
+                  <p className="text-xs text-[#9898a2] py-4">Tidak ada ulasan bintang 1 atau 2.</p>
                 ) : (
                   <ul className="space-y-2.5">
                     {snapshot.reviews.highlights.map((r) => {
@@ -529,7 +529,18 @@ export default function RingkasanPage() {
                           className="rounded-xl border border-white/10 bg-[#222124]/70 p-3 space-y-1.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono">
-                            <span className="font-medium text-[#f0f2f0] truncate">{r.author}</span>
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full border shrink-0 ${
+                                  r.rating <= 1
+                                    ? "border-rose-400/35 bg-rose-500/12 text-rose-300"
+                                    : "border-amber-400/35 bg-amber-500/12 text-amber-300"
+                                }`}
+                              >
+                                ★{r.rating}
+                              </span>
+                              <span className="font-medium text-[#f0f2f0] truncate">{r.author}</span>
+                            </span>
                             <span
                               className={`px-2 py-0.5 rounded-full border shrink-0 ${
                                 r.hasOwnerReply
