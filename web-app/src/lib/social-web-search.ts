@@ -23,8 +23,10 @@ const SOCIAL_SEARCH_STATE_KV_KEY = "social_web_search_state";
 const SEARCH_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 jam (2x/hari hemat kuota; override dengan force=true)
 
 export const SOCIAL_SEARCH_QUERIES = [
-  '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tangsel" OR "SULTANTARU") -"Kantah Tangerang Selatan (@kantahtangsel)"',
-  '(site:x.com OR site:twitter.com OR site:tiktok.com OR site:instagram.com OR site:facebook.com OR site:youtube.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tanah tangsel" OR "sertipikat tangsel" OR "PTSL tangsel" OR "SULTANTARU") -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:facebook.com OR site:fb.watch OR site:x.com OR site:twitter.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR ("sertifikat" "tangsel") OR ("PTSL" "tangsel") OR ("balik nama" "tangsel")) -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:instagram.com OR site:tiktok.com OR site:youtube.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tanah tangsel" OR "roya tangsel" OR "calo BPN tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:threads.com OR site:threads.net OR site:facebook.com OR site:x.com OR site:tiktok.com) ("sertifikat tanah" OR "sertipikat" OR "balik nama" OR "roya" OR "PTSL" OR "sengketa tanah" OR "mafia tanah" OR "calo tanah") ("Tangsel" OR "Tangerang Selatan" OR "BSD" OR "Serpong" OR "Ciputat" OR "Pamulang" OR "Bintaro" OR "Ciater") -kantahtangsel',
 ] as const;
 
 const ALERT_KEYWORDS = [
@@ -379,7 +381,7 @@ async function querySearchProvider(
       "X-API-KEY": cfg.apiKey,
     },
     // Omit hl/gl so Google returns direct social post permalinks instead of google.com/goto?url=CAES wrappers.
-    body: JSON.stringify({ q: query, num: 10 }),
+    body: JSON.stringify({ q: query, num: 10, tbs: "qdr:m" }),
     signal: AbortSignal.timeout(10_000),
   });
   const json = await res.json().catch(() => null);

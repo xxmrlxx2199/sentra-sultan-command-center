@@ -186,6 +186,7 @@ test("syncPublicSocialWebSearch encrypts API key at-rest and persists only relev
       const reqBody = JSON.parse(String(init.body || "{}"));
       assert.equal("hl" in reqBody, false);
       assert.equal("gl" in reqBody, false);
+      assert.equal(reqBody.tbs, "qdr:m");
       return new Response(
         JSON.stringify({
           organic: [
