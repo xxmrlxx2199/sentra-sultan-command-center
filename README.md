@@ -8,18 +8,23 @@ Dashboard monitoring media lokal/nasional, analisis sentimen publik, pemantauan 
 
 - **Portal Pantauan Isu & Sentimen Media (`/portal`):**
   - Agregasi berita dari Google News RSS, DuckDuckGo News, dan daftar portal lokal Tangerang Selatan.
-  - Klasifikasi sentimen (`negatif`, `netral`, `positif`) & tingkat keparahan (`tinggi`, `sedang`, `rendah`).
-  - Input berita manual, pengelolaan daftar portal lokal (`MAX_CUSTOM_DOMAINS = 100`), tab **Pantauan Aktif** & **Arsip Selesai** dengan aksi **Buka Kembali**, ekspor CSV aman (proteksi formula injection), serta ringkasan briefing WhatsApp pimpinan.
-- **Socmed & Review (`/socmed`) — Jalur A (RSS Gratis + 1 API Key Serper.dev):**
-  - Tab **Mention Publik**: pemindaian 6 platform publik (`Threads`, `Instagram`, `YouTube`, `Facebook`, `TikTok`, `X`) via **Serper.dev** (cooldown otomatis 12 jam / 2× sehari + tombol manual `Scan Serper` untuk Admin).
+  - **Auto-Usulan Portal Baru** di modal *Manajemen Portal Berita*: domain baru yang muncul dari hasil crawl dicatat otomatis sebagai kandidat (`portal_domain_candidates`) untuk disetujui menjadi **+ Lokal** (`portal_domains`), **+ Nasional** (`portal_national_domains`), atau **Tolak**.
+  - Klasifikasi sentimen (`negatif`, `netral`, `positif`) & tingkat keparahan (`tinggi`, `sedang`, `rendah`, ditampilkan jelas sebagai `Sedang` dan `Rendah` pada kartu KPI).
+  - Input berita manual, pengelolaan daftar portal lokal (`MAX_CUSTOM_DOMAINS = 100`), tab **Pantauan Aktif** & **Arsip Selesai** dengan aksi **Buka Kembali**, ekspor CSV aman (proteksi formula injection), **Briefing WA**, **Excel (`.xlsx`)**, dan **Cetak PDF** A4.
+- **Socmed & Review (`/socmed`), Jalur A (RSS Gratis + 1 API Key Serper.dev):**
+  - Tab **Mention Publik**: pemindaian 6 platform publik (`Threads`, `Instagram`, `YouTube`, `Facebook`, `TikTok`, `X`) via **Serper.dev** dengan 4 query terpisah lintas platform + filter waktu `tbs: "qdr:m"`, pengecualian akun resmi Facebook (`@kantah.bpntangsel`, `@kantorpertanahankotatangerangselatan`), cooldown otomatis 12 jam (2× sehari), tombol manual **`Scan`** untuk Admin, badge status **`Aktif`**, pagination `offset` (`Muat Lebih Banyak`), serta statistik agregat SQL dari `/api/mentions`.
   - Tab **Google Review**: sinkronisasi ulasan bintang 1 langsung via Serper `/maps` + `/reviews` (`/api/google-reviews`, `sortBy: "lowestRating"`, cooldown 12 jam) dengan filter tahun, status balasan, dan kategori layanan.
   - Tab **Pantauan Manual**: pelacakan tautan manual + pratinjau oEmbed (`/api/social-other?trackedOnly=1`).
   - Ekspor **Briefing WA**, **Excel (`.xlsx`)**, dan **Cetak PDF** A4 selaras dengan `/portal`.
   - Integrasi token resmi lama (`/api/instagram`, `/api/youtube`, Mirror FB, `/api/repost`) **dinonaktifkan di UI & scheduler** agar perawatan cukup 1 kunci API eksternal (file route lama tetap disimpan di repositori sebagai fallback).
 - **Analytic & Pengaturan API (`/analytic`):**
   - Ringkasan intelijen/SNA dari histori mention & berita serta menu **Pengaturan API (Serper & AI)** (Admin) untuk menyimpan kunci Serper.dev dan Gemini AI opsional secara terenkripsi.
+  - **Pelacakan Pemakaian Kuota API**: estimasi sisa kredit Serper.dev (`serper_usage_tracker` dengan input kalibrasi saldo resmi) serta pencatatan token/request Gemini (`usageMetadata` di `ai_queue_state`), lengkap dengan tautan langsung ke dashboard resmi penyedia.
+- **Antarmuka, Tema & Aksesibilitas:**
+  - Sidebar navigasi terpadu (`SENTRA SULTAN` / `COMMAND CENTER KANTAH TANGSEL`) yang selalu tampil di desktop, jam WIB ringkas tanpa terpotong, header bersih, serta ikon & judul tab browser `Sentra Sultan Command Center` (`favicon.ico`, `icon.png`, `apple-icon.png`, `manifest`).
+  - Toggle **Mode Gelap / Mode Terang** (`ThemeToggle`, tersimpan di `localStorage` `sscc_theme` dengan inisialisasi inline tanpa kedip/FOUC), rasio kontras teks WCAG AA di kedua tema, dukungan keyboard (`Escape` untuk menutup modal, fokus `:focus-visible`), `prefers-reduced-motion`, dan partikel emblem 3D `/login` yang adaptif di mode terang (`NormalBlending` tinta gelap).
 - **Autentikasi & Manajemen Akun (`/login`, `/akun`):**
-  - RBAC 3 peran (`admin`, `operator`, `viewer`), hashing password `scrypt`, cookie sesi bertanda tangan `HMAC-SHA256`, serta validasi sesi langsung ke PostgreSQL (`uid` + `sessionVersion`).
+  - RBAC 3 peran (`admin`, `operator`, `viewer`), hashing password `scrypt`, cookie sesi bertanda tangan `HMAC-SHA256` (masa berlaku 8 jam), serta validasi sesi langsung ke PostgreSQL (`uid` + `sessionVersion`).
 
 ---
 
@@ -118,7 +123,7 @@ GOOGLE_ALERTS_RSS_URLS=
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.5-flash-lite
 
-# Integrasi Legacy (Dinonaktifkan di UI & Scheduler — Jalur A)
+# Integrasi Legacy (Dinonaktifkan di UI & Scheduler, Jalur A)
 YOUTUBE_API_KEY=
 META_ACCESS_TOKEN=
 IG_ACCOUNT_ID=17841401972636003
@@ -136,6 +141,10 @@ docker compose up -d --no-build
 ```
 
 Aplikasi dapat diakses lewat `http://<IP-NAS-ANDA>:3000`. Skema tabel database akan dibuat otomatis secara idempoten pada koneksi pertama.
+
+### 4. Backup Harian PostgreSQL (Disarankan)
+
+Untuk mencegah kehilangan data apabila volume utama bermasalah, jadwalkan `pg_dump` harian ke volume/disk terpisah (mis. cron `02:30` waktu server): tulis dump ke file `.sql` sementara dulu, kompres dengan `gzip -9`, verifikasi integritas via `gzip -t`, set izin `chmod 600`, dan atur retensi (mis. 14 hari).
 
 ---
 
@@ -176,8 +185,8 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 
 | Variabel | Wajib | Default | Fungsi |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Ya | — | Connection string PostgreSQL aplikasi |
-| `AUTH_SESSION_SECRET` | Ya | — | Secret penandatangan cookie sesi (`>= 16` karakter) |
+| `DATABASE_URL` | Ya | - | Connection string PostgreSQL aplikasi |
+| `AUTH_SESSION_SECRET` | Ya | - | Secret penandatangan cookie sesi (`>= 16` karakter) |
 | `TOKEN_ENCRYPTION_KEY` | Disarankan | fallback `AUTH_SESSION_SECRET` | Key enkripsi AES-256-GCM token API at-rest (`>= 16` karakter) |
 | `COMMAND_CENTER_ADMIN_PASSWORD` | Ya | — | Sandi login fallback Administrator (`>= 6` karakter) |
 | `COMMAND_CENTER_OPERATOR_PASSWORD` | Tidak | `""` | Sandi login fallback Operator |
@@ -186,7 +195,7 @@ Saat `TRUST_PROXY_HEADERS=1` dan `ENABLE_HSTS=1` aktif di request HTTPS, cookie 
 | `TRUST_PROXY_HEADERS` | Tidak | `0` | Setel `1` hanya jika berada di balik reverse proxy tepercaya |
 | `ENABLE_HSTS` | Tidak | `0` | Setel `1` saat memakai HTTPS penuh agar header HSTS aktif |
 | `REPOST_STORAGE_DIR` | Tidak | `.storage_repost` | Direktori persisten file media & thumbnail `/api/repost` |
-| `SERPER_API_KEY` | Disarankan | `""` | API key **Serper.dev** (fallback jika belum disimpan di UI) untuk Mention Publik 6 platform & Google Review ★1 (`/api/google-reviews`, cooldown 12 jam) |
+| `SERPER_API_KEY` | Disarankan | `""` | API key **Serper.dev** (fallback jika belum disimpan di UI) untuk Mention Publik 6 platform (4 query, `qdr:m`) & Google Review ★1 (`/api/google-reviews`, cooldown 12 jam) |
 | `YOUTUBE_API_KEY` | Legacy (nonaktif) | `""` | Nonaktif di UI & scheduler (Jalur A); file route `/api/youtube` tetap disimpan |
 | `META_ACCESS_TOKEN` | Legacy (nonaktif) | `""` | Nonaktif di UI & scheduler (Jalur A); file route `/api/instagram` tetap disimpan |
 | `IG_ACCOUNT_ID` | Legacy (nonaktif) | `17841401972636003` | ID akun Instagram target (legacy) |
