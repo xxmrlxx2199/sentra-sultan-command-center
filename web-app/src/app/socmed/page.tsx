@@ -927,7 +927,7 @@ function SocmedPageInner() {
                       title="Jalankan pencarian mention publik 6 platform via Serper sekarang"
                     >
                       <Search className={`w-3.5 h-3.5 ${scanningSerper ? "animate-spin" : ""}`} />
-                      <span>{scanningSerper ? "Memindai..." : "Scan Serper"}</span>
+                      <span>{scanningSerper ? "Memindai..." : "Scan"}</span>
                     </button>
                   )}
                   <button
@@ -1028,7 +1028,7 @@ function SocmedPageInner() {
                               : "bg-white/8 text-[#a6a6b0] border-white/15"
                           }`}
                         >
-                          {stat.publicCount > 0 ? "SERPER" : stat.trackedCount > 0 ? "MANUAL" : "SIAP"}
+                          {stat.publicCount > 0 ? "Aktif" : stat.trackedCount > 0 ? "MANUAL" : "SIAP"}
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
