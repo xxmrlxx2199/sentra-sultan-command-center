@@ -8,13 +8,15 @@ import {
   Clock,
   Globe,
   LayoutDashboard,
+  LogOut,
   Menu,
   ScanSearch,
   Share2,
   ShieldCheck,
   X,
 } from "lucide-react";
-import type { ClientRole } from "@/components/SessionControls";
+import { logoutCommandCenter, type ClientRole } from "@/components/SessionControls";
+import ThemeToggle from "@/components/ThemeToggle";
 import { formatWibClockLabel } from "@/lib/wib-time";
 
 export type CommandCenterModule = "ringkasan" | "portal" | "socmed" | "analytic" | "akun";
@@ -155,6 +157,7 @@ export default function CommandCenterSidebar({
 }: CommandCenterSidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [clockLabel, setClockLabel] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
   const currentKey = activeNavKey ?? DEFAULT_ACTIVE_KEY[activeModule];
 
   useEffect(() => {
@@ -292,6 +295,23 @@ export default function CommandCenterSidebar({
                 );
               })}
             </nav>
+          </div>
+
+          <div className="pt-3.5 mt-4 border-t border-white/10 space-y-1.5">
+            <ThemeToggle showLabel />
+            <button
+              type="button"
+              onClick={() => {
+                setLoggingOut(true);
+                void logoutCommandCenter();
+              }}
+              disabled={loggingOut}
+              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs border border-rose-400/25 bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              title="Akhiri sesi dan keluar dari Command Center"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{loggingOut ? "Keluar..." : "Keluar"}</span>
+            </button>
           </div>
         </aside>
 
