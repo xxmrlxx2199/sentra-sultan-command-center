@@ -58,6 +58,7 @@ import {
   GOOGLE_MAPS_DIRECT_PLACE_URL,
   GOOGLE_REVIEWS_BINTANG_SATU,
   type GoogleReviewItem,
+  type GoogleReviewStarBreakdown,
 } from "@/types/news";
 
 type SocmedTab = "mentions" | "google-review" | "tracked";
@@ -216,6 +217,7 @@ function SocmedPageInner() {
   const [grLastSyncedWib, setGrLastSyncedWib] = useState<string | null>(null);
   const [grPlaceRating, setGrPlaceRating] = useState<number | null>(null);
   const [grPlaceRatingCount, setGrPlaceRatingCount] = useState<number | null>(null);
+  const [grStarBreakdown, setGrStarBreakdown] = useState<GoogleReviewStarBreakdown | null>(null);
   const [grMapsUrl, setGrMapsUrl] = useState<string>(GOOGLE_MAPS_DIRECT_PLACE_URL);
 
   // On-demand Serper search feedback (Admin)
@@ -425,6 +427,7 @@ function SocmedPageInner() {
         success?: boolean;
         mode?: "live" | "fallback";
         reviews?: GoogleReviewItem[];
+        starBreakdown?: GoogleReviewStarBreakdown | null;
         lastSyncedAtWib?: string | null;
         place?: {
           rating?: number | null;
@@ -444,6 +447,7 @@ function SocmedPageInner() {
       setGrPlaceRatingCount(
         typeof data.place?.ratingCount === "number" ? data.place.ratingCount : null
       );
+      setGrStarBreakdown(data.starBreakdown ?? null);
       if (data.place?.mapsUrl) setGrMapsUrl(data.place.mapsUrl);
       if (data.error) setGrError(data.error);
     } catch {
@@ -1099,7 +1103,11 @@ function SocmedPageInner() {
                     </span>
                   </div>
                   {(() => {
-                    const up = estimateFiveStarReviewsForNextRating(grPlaceRating, grPlaceRatingCount);
+                    const up = estimateFiveStarReviewsForNextRating(
+                      grPlaceRating,
+                      grPlaceRatingCount,
+                      grStarBreakdown
+                    );
                     return up ? (
                       <p className="text-[10px] font-mono text-emerald-300 mb-2.5 leading-snug">
                         {up.label}
@@ -1381,6 +1389,7 @@ function SocmedPageInner() {
                   lastSyncedAtWib={grLastSyncedWib}
                   placeRating={grPlaceRating}
                   placeRatingCount={grPlaceRatingCount}
+                  starBreakdown={grStarBreakdown}
                   mapsUrl={grMapsUrl}
                   canRefresh={canMutate}
                   onRefresh={() => void fetchGoogleReviews(true)}

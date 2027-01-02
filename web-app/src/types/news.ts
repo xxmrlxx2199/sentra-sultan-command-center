@@ -817,19 +817,33 @@ export const GOOGLE_REVIEWS_BINTANG_SATU: GoogleReviewItem[] = [
   }
 ];
 
+export interface GoogleReviewStarBreakdown {
+  star1: number;
+  star2: number;
+  star3: number;
+  star4: number;
+  star5: number;
+  totalCount: number;
+  exactAvg: number | null;
+  isComplete: boolean;
+}
+
 export interface RatingUpgradeEstimate {
   targetRating: number;
   thresholdAvg: number;
   estimate: number;
   min: number;
   max: number;
+  isExact: boolean;
+  exactAvg: number | null;
   label: string;
 }
 
 /** Estimates consecutive 5-star reviews needed to reach the next 0.1-rounded Google Maps rating step. */
 export function estimateFiveStarReviewsForNextRating(
   rating: number | null,
-  ratingCount: number | null
+  ratingCount: number | null,
+  starBreakdown?: GoogleReviewStarBreakdown | null
 ): RatingUpgradeEstimate | null {
   if (
     rating === null ||
@@ -842,6 +856,38 @@ export function estimateFiveStarReviewsForNextRating(
   ) {
     return null;
   }
+
+  const hasTrustedExact =
+    Boolean(starBreakdown?.isComplete) &&
+    starBreakdown?.exactAvg !== null &&
+    starBreakdown?.exactAvg !== undefined &&
+    starBreakdown.totalCount > 0 &&
+    Math.abs(starBreakdown.exactAvg - rating) <= 0.06;
+
+  if (hasTrustedExact && starBreakdown && starBreakdown.exactAvg !== null) {
+    const exactAvg = starBreakdown.exactAvg;
+    const displayed = Math.round(exactAvg * 10) / 10;
+    if (displayed >= 5) return null;
+    const nextStep = Number((displayed + 0.1).toFixed(1));
+    const thresholdAvg = Number((nextStep - 0.05).toFixed(2));
+    const denom = 5 - thresholdAvg;
+    if (denom <= 0) return null;
+    const exactCount = Math.max(
+      1,
+      Math.ceil(((thresholdAvg - exactAvg) * starBreakdown.totalCount - 1e-9) / denom)
+    );
+    return {
+      targetRating: nextStep,
+      thresholdAvg,
+      estimate: exactCount,
+      min: exactCount,
+      max: exactCount,
+      isExact: true,
+      exactAvg,
+      label: `${exactCount} ulasan ★5 ke ${nextStep.toFixed(1)}`,
+    };
+  }
+
   const nextStep = Number((Math.floor(rating * 10 + 1e-9) / 10 + 0.1).toFixed(1));
   const thresholdAvg = Number((nextStep - 0.05).toFixed(2));
   const denom = 5 - thresholdAvg;
@@ -863,6 +909,8 @@ export function estimateFiveStarReviewsForNextRating(
     estimate,
     min,
     max,
+    isExact: false,
+    exactAvg: null,
     label: `~${estimate} ulasan ★5 ke ${nextStep.toFixed(1)}`,
   };
 }

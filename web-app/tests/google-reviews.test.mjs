@@ -58,7 +58,7 @@ test("parseSerperReviewItem handles owner replies, empty snippets, and unsafe UR
   assert.equal(bare.item.reviewUrl, "https://www.google.com/maps/contrib/123");
 });
 
-test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating > 1, dedupes, and sorts newest-first", async () => {
+test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating 5, dedupes, builds starBreakdown, and sorts newest-first", async () => {
   const prevKey = process.env.SERPER_API_KEY;
   const prevDb = process.env.DATABASE_URL;
   const prevFetch = globalThis.fetch;
@@ -108,6 +108,9 @@ test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating > 1, d
             { id: "r2", rating: 1, isoDate: "2026-10-01T00:00:00Z", snippet: "WA tidak dibalas", user: { name: "B" } },
             { id: "r3", rating: 1, isoDate: "2025-03-01T00:00:00Z", snippet: "Lama proses roya", user: { name: "C" } },
             { id: "r4", rating: 2, isoDate: "2026-11-01T00:00:00Z", snippet: "Lumayan", user: { name: "D" } },
+            { id: "r5", rating: 3, isoDate: "2026-11-02T00:00:00Z", snippet: "Cukup", user: { name: "E" } },
+            { id: "r6", rating: 4, isoDate: "2026-11-03T00:00:00Z", snippet: "Bagus", user: { name: "F" } },
+            { id: "r7", rating: 5, isoDate: "2026-11-04T00:00:00Z", snippet: "Mantap", user: { name: "G" } },
           ],
           nextPageToken: "PAGE_3_SHOULD_NOT_FETCH",
         }),
@@ -120,7 +123,7 @@ test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating > 1, d
     assert.equal(result.configured, true);
     assert.equal(result.place.rating, 4.4);
     assert.equal(result.place.ratingCount, 474);
-    // 1 /maps + 2 /reviews (stopped at rating 2, never fetched PAGE_3)
+    // 1 /maps + 2 /reviews (stopped at rating 5, never fetched PAGE_3)
     assert.equal(calls.length, 3);
     assert.equal(calls[1].body.sortBy, "lowestRating");
     assert.equal(calls[1].apiKey, "test-serper-key-123456");
@@ -129,6 +132,16 @@ test("syncGoogleReviewsFromSerper paginates lowestRating, stops at rating > 1, d
       result.reviews.map((r) => r.id),
       ["serper-r2", "serper-r3", "serper-r1"]
     );
+    assert.deepEqual(result.starBreakdown, {
+      star1: 3,
+      star2: 1,
+      star3: 1,
+      star4: 1,
+      star5: 468,
+      totalCount: 474,
+      exactAvg: 4.962,
+      isComplete: true,
+    });
   } finally {
     globalThis.fetch = prevFetch;
     if (prevKey === undefined) delete process.env.SERPER_API_KEY;
@@ -155,4 +168,21 @@ test("estimateFiveStarReviewsForNextRating computes midpoint and rounded range a
   assert.equal(estimateFiveStarReviewsForNextRating(4.95, 100), null);
   assert.equal(estimateFiveStarReviewsForNextRating(null, 474), null);
   assert.equal(estimateFiveStarReviewsForNextRating(4.4, 0), null);
+
+  // Exact calculation when trusted histogram matches displayed rating
+  const exact = estimateFiveStarReviewsForNextRating(4.4, 474, {
+    star1: 46,
+    star2: 10,
+    star3: 20,
+    star4: 40,
+    star5: 358,
+    totalCount: 474,
+    exactAvg: Number(((46 * 1 + 10 * 2 + 20 * 3 + 40 * 4 + 358 * 5) / 474).toFixed(3)),
+    isComplete: true,
+  });
+  assert.ok(exact);
+  assert.equal(exact.isExact, true);
+  assert.equal(exact.targetRating, 4.5);
+  assert.equal(exact.label, `${exact.estimate} ulasan ★5 ke 4.5`);
+  assert.equal(exact.min, exact.max);
 });

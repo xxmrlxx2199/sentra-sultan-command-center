@@ -120,7 +120,8 @@ export default function RingkasanPage() {
   const ratingUpgrade = snapshot
     ? estimateFiveStarReviewsForNextRating(
         snapshot.reviews.placeRating,
-        snapshot.reviews.placeRatingCount
+        snapshot.reviews.placeRatingCount,
+        snapshot.reviews.starBreakdown
       )
     : null;
 

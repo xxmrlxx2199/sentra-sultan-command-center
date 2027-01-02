@@ -10,14 +10,15 @@ import {
   GOOGLE_MAPS_DIRECT_PLACE_URL,
   GOOGLE_REVIEWS_BINTANG_SATU,
   type GoogleReviewItem,
+  type GoogleReviewStarBreakdown,
 } from "@/types/news";
 
 export const KANTAH_TANGSEL_PLACE_QUERY = "Kantor Pertanahan Kota Tangerang Selatan";
 export const KANTAH_TANGSEL_DEFAULT_CID = "11722763187445436864";
 export const KANTAH_TANGSEL_DEFAULT_PLACE_ID = "ChIJ8SMKvi3laS4RwBG2VQKfr6I";
 const GOOGLE_REVIEWS_CACHE_KV_KEY = "google_reviews_serper_cache";
-const SYNC_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 jam (2x/hari hemat kuota Serper)
-const MAX_REVIEW_PAGES = 8; // maks 160 ulasan, berhenti begitu rating > 1
+const SYNC_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 jam (1x/hari, Opsi B histogram ★1-★5)
+const MAX_REVIEW_PAGES = 20; // pengaman agar pagination ★1-★4 tidak terpotong sebelum ketemu ★5
 
 export interface GoogleReviewsPlaceMeta {
   title: string;
@@ -32,6 +33,7 @@ export interface GoogleReviewsPlaceMeta {
 export interface GoogleReviewsCacheState {
   place: GoogleReviewsPlaceMeta;
   reviews: GoogleReviewItem[];
+  starBreakdown?: GoogleReviewStarBreakdown | null;
   lastSyncedAt: string | null;
   lastSyncedAtWib: string | null;
   lastError?: string;
@@ -43,6 +45,7 @@ export interface GoogleReviewsResponseData {
   configured: boolean;
   place: GoogleReviewsPlaceMeta;
   reviews: GoogleReviewItem[];
+  starBreakdown?: GoogleReviewStarBreakdown | null;
   lastSyncedAt: string | null;
   lastSyncedAtWib: string | null;
   error?: string;
@@ -319,6 +322,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
         configured: true,
         place: cached.place || DEFAULT_PLACE_META,
         reviews: cached.reviews,
+        starBreakdown: cached.starBreakdown ?? null,
         lastSyncedAt: cached.lastSyncedAt,
         lastSyncedAtWib: cached.lastSyncedAtWib,
       };
@@ -332,8 +336,17 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
       mergedMap.set(prev.id, prev);
     }
 
+    const seenByRating: Record<1 | 2 | 3 | 4, Set<string>> = {
+      1: new Set<string>(),
+      2: new Set<string>(),
+      3: new Set<string>(),
+      4: new Set<string>(),
+    };
+
     let nextPageToken: string | undefined;
     let pagesFetched = 0;
+    let sawFiveStar = false;
+    let exhaustedPages = false;
 
     for (let page = 0; page < MAX_REVIEW_PAGES; page++) {
       const payload: Record<string, unknown> = {
@@ -369,25 +382,65 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
       await recordSerperCreditsUsed(1);
       pagesFetched += 1;
       const rows = Array.isArray(json?.reviews) ? json.reviews : [];
-      if (rows.length === 0) break;
+      if (rows.length === 0) {
+        exhaustedPages = true;
+        break;
+      }
 
-      let sawHigherRating = false;
       for (const raw of rows) {
         const parsed = parseSerperReviewItem(raw, place.mapsUrl);
         if (!parsed) continue;
         if (parsed.rating === 1) {
+          seenByRating[1].add(parsed.item.id);
           mergedMap.set(parsed.item.id, parsed.item);
-        } else if (parsed.rating > 1) {
-          sawHigherRating = true;
+        } else if (parsed.rating === 2 || parsed.rating === 3 || parsed.rating === 4) {
+          seenByRating[parsed.rating].add(parsed.item.id);
+        } else if (parsed.rating >= 5) {
+          sawFiveStar = true;
         }
       }
 
-      if (sawHigherRating) break;
+      if (sawFiveStar) break;
       const token =
         typeof json?.nextPageToken === "string" ? json.nextPageToken.trim() : "";
-      if (!token || token === nextPageToken) break;
+      if (!token || token === nextPageToken) {
+        exhaustedPages = true;
+        break;
+      }
       nextPageToken = token;
     }
+
+    const star1 = seenByRating[1].size;
+    const star2 = seenByRating[2].size;
+    const star3 = seenByRating[3].size;
+    const star4 = seenByRating[4].size;
+    const lowSum = star1 + star2 + star3 + star4;
+    const canComputeStar5 =
+      (sawFiveStar || exhaustedPages) &&
+      typeof place.ratingCount === "number" &&
+      place.ratingCount > 0 &&
+      lowSum <= place.ratingCount;
+
+    const star5 = canComputeStar5 ? Math.max(0, place.ratingCount! - lowSum) : 0;
+    const totalCount = canComputeStar5 ? place.ratingCount! : 0;
+    const exactAvg =
+      canComputeStar5 && totalCount > 0
+        ? Number(((star1 * 1 + star2 * 2 + star3 * 3 + star4 * 4 + star5 * 5) / totalCount).toFixed(3))
+        : null;
+
+    const starBreakdown: GoogleReviewStarBreakdown | null =
+      pagesFetched > 0
+        ? {
+            star1,
+            star2,
+            star3,
+            star4,
+            star5,
+            totalCount,
+            exactAvg,
+            isComplete: canComputeStar5,
+          }
+        : cached?.starBreakdown ?? null;
 
     const reviews = sortReviewsNewestFirst(Array.from(mergedMap.values()));
     const now = new Date();
@@ -397,6 +450,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
     const nextCache: GoogleReviewsCacheState = {
       place,
       reviews,
+      starBreakdown,
       lastSyncedAt: nowIso,
       lastSyncedAtWib: nowWib,
       pagesFetched,
@@ -411,6 +465,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
       configured: true,
       place,
       reviews,
+      starBreakdown,
       lastSyncedAt: nowIso,
       lastSyncedAtWib: nowWib,
     };
@@ -423,6 +478,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
         configured: true,
         place: cached.place || DEFAULT_PLACE_META,
         reviews: cached.reviews,
+        starBreakdown: cached.starBreakdown ?? null,
         lastSyncedAt: cached.lastSyncedAt,
         lastSyncedAtWib: cached.lastSyncedAtWib,
         error: errorMsg,

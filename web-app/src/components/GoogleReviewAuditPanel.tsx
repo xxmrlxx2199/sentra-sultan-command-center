@@ -19,6 +19,7 @@ import {
   GOOGLE_MAPS_DIRECT_PLACE_URL,
   GOOGLE_REVIEWS_BINTANG_SATU,
   type GoogleReviewItem,
+  type GoogleReviewStarBreakdown,
 } from "@/types/news";
 
 interface GoogleReviewAuditPanelProps {
@@ -30,6 +31,7 @@ interface GoogleReviewAuditPanelProps {
   lastSyncedAtWib?: string | null;
   placeRating?: number | null;
   placeRatingCount?: number | null;
+  starBreakdown?: GoogleReviewStarBreakdown | null;
   mapsUrl?: string;
   canRefresh?: boolean;
   onRefresh?: () => void;
@@ -46,6 +48,7 @@ export default function GoogleReviewAuditPanel({
   lastSyncedAtWib = null,
   placeRating = null,
   placeRatingCount = null,
+  starBreakdown = null,
   mapsUrl = GOOGLE_MAPS_DIRECT_PLACE_URL,
   canRefresh = false,
   onRefresh,
@@ -91,7 +94,11 @@ export default function GoogleReviewAuditPanel({
   }, [reviews, effectiveYearFilter, categoryFilter, replyFilter]);
 
   const safeMapsUrl = sanitizeExternalHttpUrl(mapsUrl) || GOOGLE_MAPS_DIRECT_PLACE_URL;
-  const ratingUpgrade = estimateFiveStarReviewsForNextRating(placeRating, placeRatingCount);
+  const ratingUpgrade = estimateFiveStarReviewsForNextRating(
+    placeRating,
+    placeRatingCount,
+    starBreakdown
+  );
 
   const handleCopyReply = (id: string, text: string) => {
     navigator.clipboard?.writeText(text).catch(() => {});
@@ -127,7 +134,11 @@ export default function GoogleReviewAuditPanel({
               )}
               {ratingUpgrade && (
                 <span
-                  title={`Target rata-rata ≥ ${ratingUpgrade.thresholdAvg.toFixed(2)} untuk tampil ${ratingUpgrade.targetRating.toFixed(1)} di Google Maps (rentang ${ratingUpgrade.min}-${ratingUpgrade.max} ulasan karena pembulatan 1 desimal).`}
+                  title={
+                    ratingUpgrade.isExact && ratingUpgrade.exactAvg !== null
+                      ? `Rata-rata hitung dari rincian ★1-★5: ${ratingUpgrade.exactAvg.toFixed(3)}. Target ≥ ${ratingUpgrade.thresholdAvg.toFixed(2)} untuk tampil ${ratingUpgrade.targetRating.toFixed(1)} di Google Maps.`
+                      : `Target rata-rata ≥ ${ratingUpgrade.thresholdAvg.toFixed(2)} untuk tampil ${ratingUpgrade.targetRating.toFixed(1)} di Google Maps (rentang ${ratingUpgrade.min}-${ratingUpgrade.max} ulasan karena pembulatan 1 desimal).`
+                  }
                   className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
                 >
                   {ratingUpgrade.label}
@@ -142,6 +153,35 @@ export default function GoogleReviewAuditPanel({
             <h2 className="text-base sm:text-lg font-medium tracking-tight text-[#f4f4f6] mt-1.5">
               Daftar Ulasan Bintang 1 (⭐ 1.0) Per Tahun ({filteredReviews.length} dari {reviews.length} ulasan)
             </h2>
+            {starBreakdown && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] font-mono text-[#a6a6b0]">
+                {starBreakdown.isComplete && (
+                  <span>
+                    ★5: <strong className="text-emerald-300">{starBreakdown.star5}</strong>
+                  </span>
+                )}
+                <span>
+                  ★4: <strong className="text-[#f4f4f6]">{starBreakdown.star4}</strong>
+                </span>
+                <span>
+                  ★3: <strong className="text-[#f4f4f6]">{starBreakdown.star3}</strong>
+                </span>
+                <span>
+                  ★2: <strong className="text-amber-300">{starBreakdown.star2}</strong>
+                </span>
+                <span>
+                  ★1: <strong className="text-rose-300">{starBreakdown.star1}</strong>
+                </span>
+                {starBreakdown.exactAvg !== null && (
+                  <span className="text-[#9898a2]">
+                    (rata-rata {starBreakdown.exactAvg.toFixed(3)})
+                  </span>
+                )}
+                {!starBreakdown.isComplete && (
+                  <span className="text-amber-300">(parsial)</span>
+                )}
+              </div>
+            )}
             {variant === "page" && (
               <p className="text-xs text-[#9898a2] mt-1">
                 Tersinkron otomatis via Serper.dev, dilengkapi filter status balasan &amp; draf respons siap salin.

@@ -17,7 +17,7 @@ import {
 import { getSocialSearchStatus, type SocialSearchStatusPayload } from "@/lib/social-web-search";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatWibDateKey, formatWibDateTime, formatWibLongDate } from "@/lib/wib-time";
-import type { NewsItem } from "@/types/news";
+import type { GoogleReviewStarBreakdown, NewsItem } from "@/types/news";
 
 export const DAILY_SUMMARY_KV_KEY = "daily_executive_summary";
 export const SUMMARY_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -88,6 +88,7 @@ export interface DailySummarySnapshot {
     unrepliedOneStar: number;
     placeRating: number | null;
     placeRatingCount: number | null;
+    starBreakdown: GoogleReviewStarBreakdown | null;
     lastSyncedAtWib: string | null;
     mapsUrl: string;
     highlights: SummaryReviewHighlight[];
@@ -305,6 +306,7 @@ export function buildDailySummarySnapshot(input: {
       unrepliedOneStar: unreplied.length,
       placeRating: input.reviewsPayload.place.rating,
       placeRatingCount: input.reviewsPayload.place.ratingCount,
+      starBreakdown: input.reviewsPayload.starBreakdown ?? null,
       lastSyncedAtWib: input.reviewsPayload.lastSyncedAtWib,
       mapsUrl: sanitizeExternalHttpUrl(input.reviewsPayload.place.mapsUrl) || "",
       highlights: reviewHighlights,
