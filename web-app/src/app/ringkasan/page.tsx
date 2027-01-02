@@ -7,8 +7,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Calendar,
-  Check,
-  Copy,
   ExternalLink,
   Globe,
   RefreshCw,
@@ -49,7 +47,6 @@ export default function RingkasanPage() {
   const [loading, setLoading] = useState(true);
   const [refreshingNarrative, setRefreshingNarrative] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [copiedBrief, setCopiedBrief] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -107,13 +104,6 @@ export default function RingkasanPage() {
     }
   };
 
-  const handleCopyBriefing = () => {
-    if (!data?.waBriefing) return;
-    navigator.clipboard?.writeText(data.waBriefing).catch(() => {});
-    setCopiedBrief(true);
-    window.setTimeout(() => setCopiedBrief(false), 2000);
-  };
-
   const canRefreshNarrative = userRole === "admin" || userRole === "operator";
   const snapshot = data?.snapshot;
   const narrative = data?.narrative;
@@ -150,25 +140,6 @@ export default function RingkasanPage() {
             </div>
 
             <div className="flex items-center gap-2 text-xs shrink-0">
-              <button
-                type="button"
-                onClick={handleCopyBriefing}
-                disabled={!data?.waBriefing}
-                className="inline-flex items-center gap-1.5 font-medium bg-[#f0f2f0] hover:bg-[#f4ce15] text-[#222124] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer disabled:opacity-50"
-                title="Salin ringkasan gabungan untuk WhatsApp pimpinan"
-              >
-                {copiedBrief ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Tersalin</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Briefing WA</span>
-                  </>
-                )}
-              </button>
               <SessionControls compact onRoleChange={setUserRole} />
             </div>
           </div>
