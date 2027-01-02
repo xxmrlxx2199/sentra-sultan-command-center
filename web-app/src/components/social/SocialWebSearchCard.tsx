@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useId, useState } from "react";
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Globe, RefreshCw, Search, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Globe,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import type { SocialSearchProvider, SocialSearchStatusPayload, SocialWebSearchRunResult } from "@/lib/social-web-search";
 
 interface SocialSearchApiResponse {
@@ -34,6 +44,7 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
   const [status, setStatus] = useState<SocialSearchStatusPayload | null>(null);
   const [provider, setProvider] = useState<SocialSearchProvider>("serper");
   const [apiKeyInput, setApiKeyInput] = useState("");
+  const [creditInput, setCreditInput] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string }>({ ok: true, text: "" });
@@ -114,6 +125,33 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
     }
   }
 
+  async function handleSetCreditBalance() {
+    const parsed = Number(creditInput.trim());
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setFeedback({ ok: false, text: "Masukkan angka sisa kredit Serper yang valid." });
+      return;
+    }
+    setBusy(true);
+    setFeedback({ ok: true, text: "" });
+    try {
+      const res = await fetch("/api/social-search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_credit_balance", remaining: Math.round(parsed) }),
+      });
+      const data = (await res.json().catch(() => null)) as SocialSearchApiResponse | null;
+      if (data?.status) setStatus(data.status);
+      if (!res.ok || !data?.success) {
+        setFeedback({ ok: false, text: data?.error || "Gagal menyimpan saldo awal Serper." });
+        return;
+      }
+      setCreditInput("");
+      setFeedback({ ok: true, text: data.message || "Saldo awal Serper diperbarui." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleClearConfig() {
     setBusy(true);
     setFeedback({ ok: true, text: "" });
@@ -155,7 +193,16 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="https://serper.dev/dashboard"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white"
+          >
+            <span>Dashboard Serper</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
           {status?.configured && (
             <button
               type="button"
@@ -179,25 +226,74 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
         </div>
       </div>
 
-      {status?.state?.lastRunAt && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="rounded-xl p-3 bg-[#222124]/80 border border-white/10">
-            <p className="text-[11px] font-mono text-[#a2a2ad]">Terakhir Dipindai</p>
-            <p className="text-xs font-mono text-white mt-0.5">
-              {new Date(status.state.lastRunAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB
-            </p>
+      {status && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="rounded-xl p-3 bg-[#222124]/80 border border-white/10">
+              <p className="text-[11px] font-mono text-[#a2a2ad]">Estimasi Sisa Kredit</p>
+              <p
+                className={`text-base font-mono font-semibold mt-0.5 ${
+                  status.usage?.estimatedRemaining !== undefined &&
+                  status.usage.estimatedRemaining < 200
+                    ? "text-amber-300"
+                    : "text-emerald-300"
+                }`}
+              >
+                {status.usage?.estimatedRemaining !== undefined
+                  ? status.usage.estimatedRemaining.toLocaleString("id-ID")
+                  : "Belum diset"}
+              </p>
+            </div>
+            <div className="rounded-xl p-3 bg-[#222124]/80 border border-white/10">
+              <p className="text-[11px] font-mono text-[#a2a2ad]">Terpakai Hari Ini</p>
+              <p className="text-base font-mono font-semibold text-white mt-0.5">
+                {status.usage?.dayUsed ?? 0} kredit
+              </p>
+            </div>
+            <div className="rounded-xl p-3 bg-[#222124]/80 border border-white/10">
+              <p className="text-[11px] font-mono text-[#a2a2ad]">Terpakai Bulan Ini</p>
+              <p className="text-base font-mono font-semibold text-sky-200 mt-0.5">
+                {status.usage?.monthUsed ?? 0} kredit
+              </p>
+            </div>
+            <div className="rounded-xl p-3 bg-[#222124]/80 border border-white/10">
+              <p className="text-[11px] font-mono text-[#a2a2ad]">Terakhir Dipindai</p>
+              <p className="text-xs font-mono text-white mt-1">
+                {status.state?.lastRunAt
+                  ? `${new Date(status.state.lastRunAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB`
+                  : "Belum pernah"}
+              </p>
+            </div>
           </div>
-          <div className="rounded-xl p-3 bg-[#222124]/80 border border-white/10">
-            <p className="text-[11px] font-mono text-[#a2a2ad]">Utas Threads Publik</p>
-            <p className="text-base font-mono font-semibold text-sky-200 mt-0.5">
-              {status.state.lastThreadsCount ?? 0} ditemukan
-            </p>
-          </div>
-          <div className="rounded-xl p-3 bg-[#222124]/80 border border-white/10">
-            <p className="text-[11px] font-mono text-[#a2a2ad]">Total Sosmed Tersimpan</p>
-            <p className="text-base font-mono font-semibold text-emerald-300 mt-0.5">
-              {status.state.lastSavedCount ?? 0} mention
-            </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 bg-[#222124]/60 border border-white/10 text-[11px] font-mono text-[#a2a2ad]">
+            <span>
+              Total tercatat sejak tracker aktif:{" "}
+              <strong className="text-white">{status.usage?.totalUsed ?? 0}</strong> kredit
+              {status.state?.lastRunAt
+                ? ` · Scan terakhir: ${status.state.lastSavedCount ?? 0} mention (${status.state.lastThreadsCount ?? 0} Threads)`
+                : ""}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={creditInput}
+                onChange={(e) => setCreditInput(e.target.value)}
+                placeholder="Sisa saldo resmi"
+                aria-label="Sinkronkan sisa kredit Serper"
+                className="w-32 px-2.5 py-1 rounded-lg bg-[#29282c] border border-white/20 text-[11px] text-white placeholder:text-[#7f808c]"
+              />
+              <button
+                type="button"
+                disabled={busy || !creditInput.trim()}
+                onClick={() => void handleSetCreditBalance()}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white cursor-pointer disabled:opacity-45"
+              >
+                Set Saldo
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { getKvJson, hasDatabaseConfig, queryDb, setKvJson } from "@/lib/db";
+import { getKvJson, hasDatabaseConfig, queryDb, setKvJson, withDbTransaction } from "@/lib/db";
 import {
   classifyArticleSentiment,
   hasWordMatch,
@@ -14,12 +14,13 @@ import {
 } from "@/lib/social-mentions-store";
 import { decryptTokenAtRest, encryptTokenAtRest } from "@/lib/token-crypto";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
-import { formatWibDateTime } from "@/lib/wib-time";
+import { formatWibDateKey, formatWibDateTime, formatWibMonthKey } from "@/lib/wib-time";
 
 export type SocialSearchProvider = "serper";
 
 const SOCIAL_SEARCH_CONFIG_KV_KEY = "social_web_search_config";
 const SOCIAL_SEARCH_STATE_KV_KEY = "social_web_search_state";
+const SERPER_USAGE_KV_KEY = "serper_usage_tracker";
 const SEARCH_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 jam (2x/hari hemat kuota; override dengan force=true)
 
 export const SOCIAL_SEARCH_QUERIES = [
@@ -108,12 +109,34 @@ export interface EffectiveSocialSearchConfig {
   source: "runtime" | "env" | "none";
 }
 
+export interface SerperUsageSummary {
+  baselineRemaining?: number;
+  baselineSetAt?: string;
+  estimatedRemaining?: number;
+  usedSinceBaseline: number;
+  dayUsed: number;
+  monthUsed: number;
+  totalUsed: number;
+}
+
+interface StoredSerperUsage {
+  baselineRemaining?: number;
+  baselineSetAt?: string;
+  usedSinceBaseline?: number;
+  dayKey?: string;
+  dayUsed?: number;
+  monthKey?: string;
+  monthUsed?: number;
+  totalUsed?: number;
+}
+
 export interface SocialSearchStatusPayload {
   configured: boolean;
   enabled: boolean;
   provider: SocialSearchProvider;
   source: "runtime" | "env" | "none";
   state: SocialSearchRunState;
+  usage: SerperUsageSummary;
 }
 
 export interface RawSocialSearchHit {
@@ -199,11 +222,91 @@ export async function clearSocialSearchConfig(): Promise<void> {
   ]);
 }
 
+function toSerperUsageSummary(raw: StoredSerperUsage | null): SerperUsageSummary {
+  const todayKey = formatWibDateKey();
+  const monthKey = formatWibMonthKey();
+  const usedSinceBaseline = Math.max(0, Number(raw?.usedSinceBaseline || 0));
+  const baselineRemaining =
+    typeof raw?.baselineRemaining === "number" && Number.isFinite(raw.baselineRemaining)
+      ? Math.max(0, Math.round(raw.baselineRemaining))
+      : undefined;
+  return {
+    ...(baselineRemaining !== undefined ? { baselineRemaining } : {}),
+    ...(raw?.baselineSetAt ? { baselineSetAt: raw.baselineSetAt } : {}),
+    ...(baselineRemaining !== undefined
+      ? { estimatedRemaining: Math.max(0, baselineRemaining - usedSinceBaseline) }
+      : {}),
+    usedSinceBaseline,
+    dayUsed: raw?.dayKey === todayKey ? Math.max(0, Number(raw?.dayUsed || 0)) : 0,
+    monthUsed: raw?.monthKey === monthKey ? Math.max(0, Number(raw?.monthUsed || 0)) : 0,
+    totalUsed: Math.max(0, Number(raw?.totalUsed || 0)),
+  };
+}
+
+export async function recordSerperCreditsUsed(credits = 1): Promise<void> {
+  const qty = Math.max(0, Math.round(credits));
+  if (!hasDatabaseConfig() || qty === 0) return;
+  const todayKey = formatWibDateKey();
+  const monthKey = formatWibMonthKey();
+  await withDbTransaction(async (client) => {
+    const res = await client.query<{ value: StoredSerperUsage }>(
+      "SELECT value FROM app_kv WHERE key = $1 FOR UPDATE",
+      [SERPER_USAGE_KV_KEY]
+    );
+    const prev = res.rows[0]?.value || {};
+    const next: StoredSerperUsage = {
+      ...prev,
+      usedSinceBaseline: Math.max(0, Number(prev.usedSinceBaseline || 0)) + qty,
+      dayKey: todayKey,
+      dayUsed: (prev.dayKey === todayKey ? Math.max(0, Number(prev.dayUsed || 0)) : 0) + qty,
+      monthKey,
+      monthUsed: (prev.monthKey === monthKey ? Math.max(0, Number(prev.monthUsed || 0)) : 0) + qty,
+      totalUsed: Math.max(0, Number(prev.totalUsed || 0)) + qty,
+    };
+    await client.query(
+      `INSERT INTO app_kv (key, value, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [SERPER_USAGE_KV_KEY, JSON.stringify(next)]
+    );
+  }).catch(() => {});
+}
+
+export async function setSerperBaselineCredits(remaining: number): Promise<SerperUsageSummary> {
+  const clamped = Math.max(0, Math.min(10_000_000, Math.round(remaining)));
+  if (!hasDatabaseConfig()) return toSerperUsageSummary({ baselineRemaining: clamped });
+  const nowIso = new Date().toISOString();
+  let saved: StoredSerperUsage = {};
+  await withDbTransaction(async (client) => {
+    const res = await client.query<{ value: StoredSerperUsage }>(
+      "SELECT value FROM app_kv WHERE key = $1 FOR UPDATE",
+      [SERPER_USAGE_KV_KEY]
+    );
+    const prev = res.rows[0]?.value || {};
+    saved = {
+      ...prev,
+      baselineRemaining: clamped,
+      baselineSetAt: nowIso,
+      usedSinceBaseline: 0,
+    };
+    await client.query(
+      `INSERT INTO app_kv (key, value, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [SERPER_USAGE_KV_KEY, JSON.stringify(saved)]
+    );
+  });
+  return toSerperUsageSummary(saved);
+}
+
 export async function getSocialSearchStatus(): Promise<SocialSearchStatusPayload> {
-  const [cfg, state] = await Promise.all([
+  const [cfg, state, rawUsage] = await Promise.all([
     getEffectiveSocialSearchConfig(),
     hasDatabaseConfig()
       ? getKvJson<SocialSearchRunState>(SOCIAL_SEARCH_STATE_KV_KEY).catch(() => null)
+      : Promise.resolve(null),
+    hasDatabaseConfig()
+      ? getKvJson<StoredSerperUsage>(SERPER_USAGE_KV_KEY).catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -213,6 +316,7 @@ export async function getSocialSearchStatus(): Promise<SocialSearchStatusPayload
     provider: cfg.provider,
     source: cfg.source,
     state: state || {},
+    usage: toSerperUsageSummary(rawUsage),
   };
 }
 
@@ -431,12 +535,14 @@ export async function syncPublicSocialWebSearch(options: {
     const mentionInputs: SocialMentionInput[] = [];
     let fetchedCount = 0;
     let threadsCount = 0;
+    let succeededQueries = 0;
 
     for (const res of settled) {
       if (res.status !== "fulfilled") {
         errors.push(res.reason instanceof Error ? res.reason.message : "Search API error");
         continue;
       }
+      succeededQueries += 1;
       for (const hit of res.value) {
         fetchedCount += 1;
         const unwrappedUrl = await resolveGoogleRedirectUrl(hit.url);
@@ -508,6 +614,10 @@ export async function syncPublicSocialWebSearch(options: {
         threadsCount: 0,
         error: errorMsg,
       };
+    }
+
+    if (succeededQueries > 0) {
+      await recordSerperCreditsUsed(succeededQueries);
     }
 
     const savedCount = mentionInputs.length > 0 ? await upsertSocialMentions(mentionInputs) : 0;

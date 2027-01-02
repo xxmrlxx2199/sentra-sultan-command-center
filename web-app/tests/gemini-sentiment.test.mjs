@@ -336,6 +336,7 @@ test("processAiSentimentQueue encrypts key at-rest, calls Google AI Studio via x
               },
             },
           ],
+          usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 80, totalTokenCount: 200 },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
@@ -358,6 +359,9 @@ test("processAiSentimentQueue encrypts key at-rest, calls Google AI Studio via x
     const status = await getAiQueueStatus();
     assert.equal(status.scoredTotal, 2);
     assert.equal(status.pendingTotal, 0);
+    assert.equal(status.state.dayRequests, 1);
+    assert.equal(status.state.dayTotalTokens, 200);
+    assert.equal(status.state.totalTokens, 200);
 
     // Backfill item (already AI scored sentiment, missing ai_kaswil) + 503 fallback to secondary Flash-Lite
     news.set("crawled-2", {

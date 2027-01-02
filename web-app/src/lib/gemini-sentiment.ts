@@ -7,6 +7,7 @@ import {
 } from "@/lib/db";
 import { KASWIL_DEFINITIONS, normalizeKaswilOverride } from "@/lib/kaswil-classification";
 import { decryptTokenAtRest, encryptTokenAtRest } from "@/lib/token-crypto";
+import { formatWibDateKey } from "@/lib/wib-time";
 import type { KaswilOverrideValue, SentimentType, SeverityType } from "@/types/news";
 
 const GEMINI_RUNTIME_KV_KEY = "gemini_runtime_config";
@@ -38,6 +39,11 @@ export interface AiQueueState {
   lastScoredCount?: number;
   lastError?: string;
   rateLimitedUntil?: string;
+  dayKey?: string;
+  dayRequests?: number;
+  dayTotalTokens?: number;
+  totalRequests?: number;
+  totalTokens?: number;
 }
 
 export interface EffectiveGeminiConfig {
@@ -347,6 +353,7 @@ async function callGeminiSentimentBatch(
   ok: true;
   results: AiScoredItemResult[];
   safetyBlocked: boolean;
+  usage: { promptTokens: number; outputTokens: number; totalTokens: number };
 } | {
   ok: false;
   status: number;
@@ -403,6 +410,11 @@ async function callGeminiSentimentBatch(
       finishReason?: string;
       content?: { parts?: Array<{ text?: string }> };
     }>;
+    usageMetadata?: {
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+      totalTokenCount?: number;
+    };
     error?: { message?: string };
   } | null;
 
@@ -416,11 +428,17 @@ async function callGeminiSentimentBatch(
     };
   }
 
+  const usage = {
+    promptTokens: Math.max(0, Number(json?.usageMetadata?.promptTokenCount || 0)),
+    outputTokens: Math.max(0, Number(json?.usageMetadata?.candidatesTokenCount || 0)),
+    totalTokens: Math.max(0, Number(json?.usageMetadata?.totalTokenCount || 0)),
+  };
+
   const candidate = json?.candidates?.[0];
   const rawText = candidate?.content?.parts?.[0]?.text || "";
   if (!rawText) {
     if (candidate?.finishReason === "SAFETY") {
-      return { ok: true, results: [], safetyBlocked: true };
+      return { ok: true, results: [], safetyBlocked: true, usage };
     }
     return {
       ok: false,
@@ -434,6 +452,7 @@ async function callGeminiSentimentBatch(
     ok: true,
     results: parseGeminiBatchResponse(rawText, expectedIds),
     safetyBlocked: false,
+    usage,
   };
 }
 
@@ -477,6 +496,17 @@ export async function getAiQueueStatus(): Promise<AiQueueStatusPayload> {
   const pendingSocial = Number(socialCounts.rows[0]?.pending || 0);
   const scoredSocial = Number(socialCounts.rows[0]?.scored || 0);
 
+  const todayKey = formatWibDateKey();
+  const rawState = state || {};
+  const normalizedState: AiQueueState = {
+    ...rawState,
+    dayKey: todayKey,
+    dayRequests: rawState.dayKey === todayKey ? Number(rawState.dayRequests || 0) : 0,
+    dayTotalTokens: rawState.dayKey === todayKey ? Number(rawState.dayTotalTokens || 0) : 0,
+    totalRequests: Number(rawState.totalRequests || 0),
+    totalTokens: Number(rawState.totalTokens || 0),
+  };
+
   return {
     configured: Boolean(cfg.apiKey),
     enabled: cfg.enabled,
@@ -489,7 +519,7 @@ export async function getAiQueueStatus(): Promise<AiQueueStatusPayload> {
     pendingTotal: pendingNews + pendingSocial,
     scoredTotal: scoredNews + scoredSocial,
     running: isAiQueueRunning,
-    state: state || {},
+    state: normalizedState,
   };
 }
 
@@ -610,7 +640,14 @@ export async function processAiSentimentQueue(options: {
             : callRes.status === 503 || callRes.status === 502
               ? 60
               : 180;
+      const prevState = beforeStatus.state || {};
+      const todayKey = formatWibDateKey();
       await setKvJson(AI_QUEUE_STATE_KV_KEY, {
+        ...prevState,
+        dayKey: todayKey,
+        dayRequests: (prevState.dayKey === todayKey ? Number(prevState.dayRequests || 0) : 0) + 1,
+        dayTotalTokens: prevState.dayKey === todayKey ? Number(prevState.dayTotalTokens || 0) : 0,
+        totalRequests: Number(prevState.totalRequests || 0) + 1,
         lastRunAt: nowIso,
         lastScoredCount: 0,
         lastError: callRes.error.slice(0, 220),
@@ -716,7 +753,17 @@ export async function processAiSentimentQueue(options: {
     });
 
     const scoredCount = scoredNews + scoredSocial;
+    const prevState = beforeStatus.state || {};
+    const todayKey = formatWibDateKey();
+    const addedTokens = callRes.usage.totalTokens || 0;
     await setKvJson(AI_QUEUE_STATE_KV_KEY, {
+      ...prevState,
+      dayKey: todayKey,
+      dayRequests: (prevState.dayKey === todayKey ? Number(prevState.dayRequests || 0) : 0) + 1,
+      dayTotalTokens:
+        (prevState.dayKey === todayKey ? Number(prevState.dayTotalTokens || 0) : 0) + addedTokens,
+      totalRequests: Number(prevState.totalRequests || 0) + 1,
+      totalTokens: Number(prevState.totalTokens || 0) + addedTokens,
       lastRunAt: nowIso,
       lastScoredCount: scoredCount,
       lastError: "",

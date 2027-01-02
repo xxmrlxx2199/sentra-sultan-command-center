@@ -1,7 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useId, useState } from "react";
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import type { AiQueueRunSummary, AiQueueStatusPayload } from "@/lib/gemini-sentiment";
 
 interface AiApiResponse {
@@ -35,11 +44,13 @@ export default function GeminiSentimentCard() {
   const [showKey, setShowKey] = useState(false);
   const [modelInput, setModelInput] = useState("gemini-3.5-flash-lite");
   const [busy, setBusy] = useState(false);
+  const [statusFetchedAt, setStatusFetchedAt] = useState(0);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string }>({ ok: true, text: "" });
 
   const applyPayload = useCallback((data: AiApiResponse | null, syncModel = false) => {
     if (!data?.queue) return;
     setQueue(data.queue);
+    setStatusFetchedAt(Date.now());
     if (syncModel) {
       setModelInput(data.queue.model || "gemini-3.5-flash-lite");
     }
@@ -146,15 +157,35 @@ export default function GeminiSentimentCard() {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadStatus()}
-          disabled={busy}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
-          <span>Muat Status</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="https://aistudio.google.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white"
+          >
+            <span>AI Studio</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+          <a
+            href="https://console.cloud.google.com/billing"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white"
+          >
+            <span>Billing Cloud</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={() => void loadStatus()}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>Muat Status</span>
+          </button>
+        </div>
       </div>
 
       {queue && (
@@ -182,6 +213,32 @@ export default function GeminiSentimentCard() {
             <p className="text-lg font-mono font-semibold text-emerald-300 mt-0.5">
               {queue.scoredSocial} selesai
             </p>
+          </div>
+          <div className="col-span-2 sm:col-span-4 rounded-xl px-3 py-2 bg-[#222124]/60 border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#a2a2ad]">
+            <span>
+              Hari ini: <strong className="text-white">{queue.state?.dayRequests ?? 0}</strong> request ·{" "}
+              <strong className="text-sky-200">
+                {(queue.state?.dayTotalTokens ?? 0).toLocaleString("id-ID")}
+              </strong>{" "}
+              token · Total:{" "}
+              <strong className="text-white">
+                {(queue.state?.totalTokens ?? 0).toLocaleString("id-ID")}
+              </strong>{" "}
+              token
+            </span>
+            {queue.state?.rateLimitedUntil &&
+            statusFetchedAt > 0 &&
+            Date.parse(queue.state.rateLimitedUntil) > statusFetchedAt ? (
+              <span className="text-amber-300">
+                Limit 429 — lanjut{" "}
+                {new Date(queue.state.rateLimitedUntil).toLocaleTimeString("id-ID", {
+                  timeZone: "Asia/Jakarta",
+                })}{" "}
+                WIB
+              </span>
+            ) : (
+              <span className="text-emerald-300/90">Kuota tidak terbatas / siap</span>
+            )}
           </div>
         </div>
       )}

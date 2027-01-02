@@ -1,6 +1,9 @@
 import { createHash } from "crypto";
 import { getKvJson, hasDatabaseConfig, setKvJson } from "@/lib/db";
-import { getEffectiveSocialSearchConfig } from "@/lib/social-web-search";
+import {
+  getEffectiveSocialSearchConfig,
+  recordSerperCreditsUsed,
+} from "@/lib/social-web-search";
 import { sanitizeExternalHttpUrl } from "@/lib/url-safety";
 import { formatWibDateTime, formatWibLongDate } from "@/lib/wib-time";
 import {
@@ -243,6 +246,7 @@ async function fetchSerperPlaceMeta(apiKey: string): Promise<GoogleReviewsPlaceM
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return DEFAULT_PLACE_META;
+    await recordSerperCreditsUsed(1);
     const json = (await res.json().catch(() => null)) as {
       places?: Array<Record<string, unknown>>;
     } | null;
@@ -362,6 +366,7 @@ async function runSync(force: boolean): Promise<GoogleReviewsResponseData> {
         throw new Error(msg);
       }
 
+      await recordSerperCreditsUsed(1);
       pagesFetched += 1;
       const rows = Array.isArray(json?.reviews) ? json.reviews : [];
       if (rows.length === 0) break;

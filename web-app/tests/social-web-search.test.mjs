@@ -12,6 +12,7 @@ import {
   parseSearchResultDateWib,
   sanitizeSearchProvider,
   saveSocialSearchConfig,
+  setSerperBaselineCredits,
   syncPublicSocialWebSearch,
 } from "../src/lib/social-web-search.ts";
 
@@ -234,6 +235,7 @@ test("syncPublicSocialWebSearch encrypts API key at-rest and persists only relev
       );
     };
 
+    await setSerperBaselineCredits(1047);
     const run = await syncPublicSocialWebSearch({ force: true });
     assert.equal(run.ran, true);
     assert.equal(run.ok, true);
@@ -256,6 +258,9 @@ test("syncPublicSocialWebSearch encrypts API key at-rest and persists only relev
     assert.equal(status.configured, true);
     assert.equal(status.state.lastThreadsCount, 1);
     assert.equal(status.state.lastSavedCount, 2);
+    assert.equal(status.usage.baselineRemaining, 1047);
+    assert.equal(status.usage.dayUsed, 4);
+    assert.equal(status.usage.estimatedRemaining, 1043);
   } finally {
     globalThis.fetch = origFetch;
     await clearSocialSearchConfig();

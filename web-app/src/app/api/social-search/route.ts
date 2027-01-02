@@ -7,6 +7,7 @@ import {
   getSocialSearchStatus,
   sanitizeSearchProvider,
   saveSocialSearchConfig,
+  setSerperBaselineCredits,
   syncPublicSocialWebSearch,
 } from "@/lib/social-web-search";
 
@@ -90,6 +91,26 @@ export async function POST(req: NextRequest) {
         status,
         result,
         message: note,
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
+  if (action === "set_credit_balance") {
+    const rawRemaining = Number(body?.remaining);
+    if (!Number.isFinite(rawRemaining) || rawRemaining < 0 || rawRemaining > 10_000_000) {
+      return NextResponse.json(
+        { success: false, error: "Nilai sisa kredit tidak valid." },
+        { status: 400, headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+    await setSerperBaselineCredits(rawRemaining);
+    const status = await getSocialSearchStatus();
+    return NextResponse.json(
+      {
+        success: true,
+        status,
+        message: `Saldo awal Serper disinkronkan ke ${Math.round(rawRemaining).toLocaleString("id-ID")} kredit.`,
       },
       { headers: { "Cache-Control": "private, no-store" } }
     );
