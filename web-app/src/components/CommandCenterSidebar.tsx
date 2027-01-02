@@ -239,13 +239,21 @@ export default function CommandCenterSidebar({
             </div>
 
             {/* Live WIB Clock (hydration-safe) */}
-            <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs gap-2">
+            <div className="flex items-center px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs">
               <span className="font-mono text-[11px] text-[#d4d4dc] flex items-center gap-1.5 min-w-0">
                 <Clock className={`w-3 h-3 shrink-0 ${MODULE_ACCENTS[activeModule]}`} />
-                <span className="truncate">{clockLabel || "Sinkronisasi..."}</span>
-              </span>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#9898a2] shrink-0">
-                WIB
+                <span className="truncate">
+                  {clockLabel ? (
+                    <>
+                      {clockLabel}{" "}
+                      <span className="text-[10px] uppercase tracking-wider text-[#9898a2]">
+                        WIB
+                      </span>
+                    </>
+                  ) : (
+                    "Sinkronisasi..."
+                  )}
+                </span>
               </span>
             </div>
 
