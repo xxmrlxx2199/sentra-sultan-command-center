@@ -208,7 +208,7 @@ export default function CommandCenterSidebar({
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold tracking-tight text-white truncate group-hover:text-[#f4ce15] transition-colors">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-white truncate group-hover:text-[#f4ce15] transition-colors">
                     Sentra Sultan
                   </p>
                   <p className="text-[10px] font-mono text-[#9898a2] truncate">
