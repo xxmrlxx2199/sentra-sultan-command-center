@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Command Center Humas | Kantah Kota Tangerang Selatan",
+  title: "Sentra Sultan Command Center",
   description:
     "Pusat kendali pemantauan isu pertanahan, radar media, media sosial resmi, dan audit sentimen publik Kantor Pertanahan Kota Tangerang Selatan (ATR/BPN).",
 };
