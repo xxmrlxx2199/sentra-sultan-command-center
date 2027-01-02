@@ -218,7 +218,7 @@ export default function AkunManagementPage() {
             <div className="flex items-center gap-3 min-w-0">
               <SidebarMobileTrigger />
               <div className="min-w-0">
-                <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#8b8f8c] block truncate">
+                <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#9898a2] block truncate">
                   ATR / BPN KANTAH TANGSEL
                 </span>
                 <h1 className="text-sm sm:text-base font-medium tracking-tight text-[#f0f2f0] truncate">
@@ -251,7 +251,7 @@ export default function AkunManagementPage() {
         )}
 
         {!sessionLoaded ? (
-          <div className="rounded-2xl border border-white/10 bg-[#29282c]/70 p-8 text-center text-xs font-mono text-[#8b8f8c]">
+          <div className="rounded-2xl border border-white/10 bg-[#29282c]/70 p-8 text-center text-xs font-mono text-[#9898a2]">
             Memeriksa otorisasi sesi Admin...
           </div>
         ) : role !== "admin" ? (
@@ -318,25 +318,25 @@ export default function AkunManagementPage() {
             {/* Summary Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div className="rounded-2xl border border-white/12 bg-[#29282c]/80 backdrop-blur-xl p-4">
-                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9898a2]">
                   Total Akun Terdaftar
                 </span>
                 <p className="text-2xl font-medium mt-1.5 text-[#f0f2f0]">{stats.total}</p>
               </div>
               <div className="rounded-2xl border border-white/12 bg-[#29282c]/80 backdrop-blur-xl p-4">
-                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9898a2]">
                   Operator
                 </span>
                 <p className="text-2xl font-medium mt-1.5 text-emerald-300">{stats.operator}</p>
               </div>
               <div className="rounded-2xl border border-white/12 bg-[#29282c]/80 backdrop-blur-xl p-4">
-                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9898a2]">
                   Viewer (Pimpinan)
                 </span>
                 <p className="text-2xl font-medium mt-1.5 text-[#d4d4d8]">{stats.viewer}</p>
               </div>
               <div className="rounded-2xl border border-white/12 bg-[#29282c]/80 backdrop-blur-xl p-4">
-                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#8b8f8c]">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9898a2]">
                   Admin
                 </span>
                 <p className="text-2xl font-medium mt-1.5 text-amber-300">{stats.admin}</p>
@@ -348,7 +348,7 @@ export default function AkunManagementPage() {
               <div className="lg:col-span-5 rounded-2xl border border-white/15 bg-[#29282c]/85 backdrop-blur-xl p-5 sm:p-6 space-y-4 shadow-2xl">
                 <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
                   <div>
-                    <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#8b8f8c] block">
+                    <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9898a2] block">
                       REGISTRASI ANGGOTA TIM
                     </span>
                     <h2 className="text-base font-medium text-[#f0f2f0] mt-0.5">
@@ -370,7 +370,7 @@ export default function AkunManagementPage() {
                   }}
                 />
 
-                <div className="pt-2 border-t border-white/10 text-[11px] text-[#8b8f8c] leading-relaxed flex items-start gap-2">
+                <div className="pt-2 border-t border-white/10 text-[11px] text-[#9898a2] leading-relaxed flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <span>
                     Kata sandi dienkripsi dengan <code>scrypt</code> + <em>random salt</em>{" "}
@@ -395,13 +395,13 @@ export default function AkunManagementPage() {
 
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1 sm:w-56">
-                      <Search className="w-3.5 h-3.5 text-[#8b8f8c] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-[#9898a2] absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Cari nama, username, HP..."
-                        className="w-full rounded-full bg-[#222124] border border-white/15 pl-8 pr-3 py-1.5 text-xs text-[#f0f2f0] placeholder:text-[#8b8f8c] focus:outline-none focus:border-white/45"
+                        className="w-full rounded-full bg-[#222124] border border-white/15 pl-8 pr-3 py-1.5 text-xs text-[#f0f2f0] placeholder:text-[#9898a2] focus:outline-none focus:border-white/45"
                       />
                     </div>
                     <button
@@ -419,7 +419,7 @@ export default function AkunManagementPage() {
                 </div>
 
                 {loadingAccounts && accounts.length === 0 ? (
-                  <div className="py-12 text-center text-xs font-mono text-[#8b8f8c]">
+                  <div className="py-12 text-center text-xs font-mono text-[#9898a2]">
                     Memuat data akun...
                   </div>
                 ) : filteredAccounts.length === 0 ? (
@@ -429,7 +429,7 @@ export default function AkunManagementPage() {
                         ? "Tidak ada akun yang cocok dengan kata kunci."
                         : "Belum ada akun terdaftar."}
                     </p>
-                    <p className="text-xs text-[#8b8f8c]">
+                    <p className="text-xs text-[#9898a2]">
                       Isi form di sebelah kiri atau tab &ldquo;Daftar Akun&rdquo; pada halaman login
                       untuk membuat akun baru.
                     </p>
@@ -454,18 +454,18 @@ export default function AkunManagementPage() {
                               >
                                 {acc.role}
                               </span>
-                              <span className="text-[10px] font-mono uppercase text-[#8b8f8c]">
+                              <span className="text-[10px] font-mono uppercase text-[#9898a2]">
                                 • {acc.createdBy === "admin" ? "Dibuat Admin" : "Daftar Mandiri"}
                               </span>
                             </div>
 
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#a4a8a5]">
                               <span className="inline-flex items-center gap-1.5 font-mono">
-                                <AtSign className="w-3.5 h-3.5 text-[#8b8f8c]" />
+                                <AtSign className="w-3.5 h-3.5 text-[#9898a2]" />
                                 {acc.username || acc.email}
                               </span>
                               <span className="inline-flex items-center gap-1.5 font-mono">
-                                <Phone className="w-3.5 h-3.5 text-[#8b8f8c]" />
+                                <Phone className="w-3.5 h-3.5 text-[#9898a2]" />
                                 {acc.phone}
                               </span>
                             </div>
@@ -538,7 +538,7 @@ export default function AkunManagementPage() {
                               value={resetPasswordValue}
                               onChange={(e) => setResetPasswordValue(e.target.value)}
                               placeholder="Masukkan kata sandi baru (min. 8 karakter)..."
-                              className="flex-1 rounded-full bg-[#29282c] border border-white/15 px-3.5 py-1.5 text-xs text-[#f0f2f0] placeholder:text-[#8b8f8c] focus:outline-none focus:border-white/45"
+                              className="flex-1 rounded-full bg-[#29282c] border border-white/15 px-3.5 py-1.5 text-xs text-[#f0f2f0] placeholder:text-[#9898a2] focus:outline-none focus:border-white/45"
                             />
                             <div className="flex items-center gap-1.5">
                               <button

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Building2, Check, Copy, ExternalLink, PlusCircle, Printer, Share2, Trash2 } from "lucide-react";
 import type { KaswilOverrideValue, PlatformType, SentimentType, SeverityType } from "@/types/news";
 import { KASWIL_DEFINITIONS } from "@/lib/kaswil-classification";
@@ -25,6 +25,17 @@ export interface PortalManualFormState {
   kaswilOverride?: KaswilOverrideValue | "auto";
 }
 
+function useEscapeToClose(open: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+}
+
 export function ManualNewsModal({
   open,
   formData,
@@ -38,6 +49,7 @@ export function ManualNewsModal({
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }) {
+  useEscapeToClose(open, onClose);
   if (!open) return null;
 
   return (
@@ -48,12 +60,13 @@ export function ManualNewsModal({
             <h3 className="text-sm font-medium flex items-center gap-2">
               <PlusCircle className="w-4 h-4 text-[#f4ce15]" /> Tambah Berita / Aduan Manual
             </h3>
-            <p className="text-xs text-[#8b8f8c] mt-0.5">Input laporan terkait Kantah Tangsel</p>
+            <p className="text-xs text-[#9898a2] mt-0.5">Input laporan terkait Kantah Tangsel</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-[#8b8f8c] hover:text-white font-mono p-1 cursor-pointer"
+            aria-label="Tutup dialog"
+            className="text-[#9898a2] hover:text-white font-mono p-1 cursor-pointer"
           >
             ✕
           </button>
@@ -193,7 +206,7 @@ export function ManualNewsModal({
                 <option value="auto">Otomatis dari Judul / Ringkasan</option>
                 {KASWIL_DEFINITIONS.map((def) => (
                   <option key={def.id} value={String(def.id)}>
-                    {def.code} — {def.shortLabel}
+                    {def.code}: {def.shortLabel}
                   </option>
                 ))}
                 <option value="umum">Umum / Kota Tangsel</option>
@@ -287,7 +300,7 @@ export function ManualNewsModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-xs text-[#8b8f8c] hover:text-white cursor-pointer"
+              className="px-3.5 py-1.5 text-xs text-[#9898a2] hover:text-white cursor-pointer"
             >
               Batal
             </button>
@@ -319,6 +332,7 @@ export function WhatsAppBriefModal({
   onPrintPdf?: () => void;
   onClose: () => void;
 }) {
+  useEscapeToClose(open, onClose);
   if (!open) return null;
 
   return (
@@ -329,14 +343,15 @@ export function WhatsAppBriefModal({
             <h3 className="text-sm font-medium flex items-center gap-2">
               <Share2 className="w-4 h-4 text-[#379777]" /> Ringkasan Laporan Pimpinan
             </h3>
-            <p className="text-xs text-[#8b8f8c] mt-0.5">
+            <p className="text-xs text-[#9898a2] mt-0.5">
               Format teks laporan cepat WhatsApp Kepala Kantor
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-[#8b8f8c] hover:text-white font-mono p-1 cursor-pointer"
+            aria-label="Tutup dialog"
+            className="text-[#9898a2] hover:text-white font-mono p-1 cursor-pointer"
           >
             ✕
           </button>
@@ -424,6 +439,7 @@ export function ManageSourcesModal({
   onRemoveNationalDomain?: (domain: string) => void;
   onClose: () => void;
 }) {
+  useEscapeToClose(open, onClose);
   if (!open) return null;
   const customNatSet = new Set(customNationalDomains);
 
@@ -435,14 +451,15 @@ export function ManageSourcesModal({
             <h3 className="text-sm font-medium flex items-center gap-2">
               <Building2 className="w-4 h-4 text-[#f4ce15]" /> Manajemen Portal Berita
             </h3>
-            <p className="text-xs text-[#8b8f8c] mt-0.5">
+            <p className="text-xs text-[#9898a2] mt-0.5">
               Portal lokal, nasional, dan usulan otomatis dari radar berita
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-[#8b8f8c] hover:text-white font-mono p-1 cursor-pointer"
+            aria-label="Tutup dialog"
+            className="text-[#9898a2] hover:text-white font-mono p-1 cursor-pointer"
           >
             ✕
           </button>
@@ -474,7 +491,7 @@ export function ManageSourcesModal({
           {pendingDomains.length > 0 && (
             <div className="space-y-2 rounded-xl border border-amber-400/30 bg-amber-400/5 p-3">
               <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300 block">
-                Usulan Portal Baru ({pendingDomains.length}) — Menunggu Persetujuan:
+                Usulan Portal Baru ({pendingDomains.length}) menunggu persetujuan:
               </span>
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                 {pendingDomains.map((cand) => {
@@ -553,7 +570,7 @@ export function ManageSourcesModal({
           )}
 
           <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] block">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#9898a2] block">
               Portal Lokal Terdaftar ({domains.length} / maks. {MAX_CUSTOM_DOMAINS}):
             </span>
             {domains.map((dom) => (
@@ -565,9 +582,10 @@ export function ManageSourcesModal({
                 <button
                   type="button"
                   onClick={() => onRemoveDomain(dom)}
-                  className="text-[#8b8f8c] hover:text-rose-400 p-1 cursor-pointer"
+                  aria-label={`Hapus portal lokal ${dom}`}
+                  className="text-[#9898a2] hover:text-rose-400 p-1 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -575,7 +593,7 @@ export function ManageSourcesModal({
 
           {nationalDomains.length > 0 && (
             <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1 pt-2 border-t border-white/10">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] block">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#9898a2] block">
                 Portal Nasional Terdaftar ({nationalDomains.length}):
               </span>
               {nationalDomains.map((dom) => (
@@ -588,12 +606,13 @@ export function ManageSourcesModal({
                     <button
                       type="button"
                       onClick={() => onRemoveNationalDomain?.(dom)}
-                      className="text-[#8b8f8c] hover:text-rose-400 p-1 cursor-pointer"
+                      aria-label={`Hapus portal nasional ${dom}`}
+                      className="text-[#9898a2] hover:text-rose-400 p-1 cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   ) : (
-                    <span className="text-[10px] font-mono text-[#7d7f88]">bawaan</span>
+                    <span className="text-[10px] font-mono text-[#9898a2]">bawaan</span>
                   )}
                 </div>
               ))}

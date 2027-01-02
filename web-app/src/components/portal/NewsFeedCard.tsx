@@ -60,7 +60,7 @@ export default function NewsFeedCard({
               ? "border-l-4 border-l-yellow-300 border-white/10"
               : isPos
                 ? "border-l-4 border-l-[#379777] border-white/10"
-                : "border-l-4 border-l-[#8b8f8c] border-white/10"
+                : "border-l-4 border-l-[#9898a2] border-white/10"
       }`}
     >
       <div className="flex flex-col md:flex-row items-start justify-between gap-4">
@@ -68,7 +68,7 @@ export default function NewsFeedCard({
           <div className="flex items-center flex-wrap gap-2 text-[11px]">
             <span className="font-medium text-[#f0f2f0]">{item.sourceName}</span>
             <span className="text-white/20">•</span>
-            <span className="text-[#8b8f8c] font-mono">{item.platform}</span>
+            <span className="text-[#9898a2] font-mono">{item.platform}</span>
 
             {item.mediaScope === "lokal" && (
               <span className="px-2 py-0.5 rounded-full border border-white/15 text-[#d4d4dc] font-mono text-[10px]">
@@ -102,7 +102,7 @@ export default function NewsFeedCard({
                 )}
                 {KASWIL_DEFINITIONS.map((def) => (
                   <option key={def.id} value={String(def.id)} className="bg-[#222124] text-white">
-                    {def.code} — {def.shortLabel}
+                    {def.code}: {def.shortLabel}
                   </option>
                 ))}
                 <option value="umum" className="bg-[#222124] text-white">
@@ -166,7 +166,7 @@ export default function NewsFeedCard({
             )}
 
             <span className="text-white/20">•</span>
-            <span className="text-[#8b8f8c] font-mono text-[10px]">{item.publishedAt}</span>
+            <span className="text-[#9898a2] font-mono text-[10px]">{item.publishedAt}</span>
           </div>
 
           <h3 className="text-sm sm:text-base font-medium text-white tracking-tight leading-snug">
@@ -177,7 +177,7 @@ export default function NewsFeedCard({
               className="hover:underline hover:text-[#f4ce15] inline-flex items-center gap-1.5 transition-colors"
             >
               {item.title}
-              <ExternalLink className="w-3.5 h-3.5 text-[#8b8f8c] shrink-0" />
+              <ExternalLink className="w-3.5 h-3.5 text-[#9898a2] shrink-0" />
             </a>
           </h3>
 
@@ -200,7 +200,7 @@ export default function NewsFeedCard({
         {(hasMetrics || canMutate) && (
           <div className="flex md:flex-col items-center md:items-end justify-between w-full md:w-auto gap-3 pt-2 md:pt-0 border-t md:border-t-0 border-white/10">
             {hasMetrics && (
-              <div className="flex items-center gap-3 text-xs font-mono text-[#8b8f8c]">
+              <div className="flex items-center gap-3 text-xs font-mono text-[#9898a2]">
                 <div className="flex items-center gap-1" title="Likes">
                   <ThumbsUp className="w-3 h-3" />
                   <span>{item.metrics.likes.toLocaleString()}</span>
@@ -240,7 +240,7 @@ export default function NewsFeedCard({
 
                 <button
                   onClick={() => onDelete(item.id)}
-                  className="p-1.5 bg-white/5 hover:bg-rose-500/20 text-[#8b8f8c] hover:text-rose-300 border border-white/12 hover:border-rose-400/40 rounded-full transition-colors cursor-pointer"
+                  className="p-1.5 bg-white/5 hover:bg-rose-500/20 text-[#9898a2] hover:text-rose-300 border border-white/12 hover:border-rose-400/40 rounded-full transition-colors cursor-pointer"
                   title="Hapus"
                 >
                   <Trash2 className="w-3 h-3" />

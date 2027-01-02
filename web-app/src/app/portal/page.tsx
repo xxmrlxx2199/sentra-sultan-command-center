@@ -198,7 +198,7 @@ function PortalWebPageInner() {
             if (!hasCurrentMonth) {
               setMonthFilter("all");
               setCrawlMessage(
-                `Belum ada berita bulan ${formatMonthLabel(curYm)} — menampilkan semua bulan agar pantauan langsung terlihat.`
+                `Belum ada berita bulan ${formatMonthLabel(curYm)}, menampilkan semua bulan agar pantauan langsung terlihat.`
               );
             }
           }
@@ -662,7 +662,7 @@ function PortalWebPageInner() {
         return;
       }
       setNewDomainInput("");
-      setCrawlMessage(`Portal "${cleaned}" ditambahkan — otomatis memindai berita terbaru...`);
+      setCrawlMessage(`Portal "${cleaned}" ditambahkan. Memindai berita terbaru...`);
       void handleFetchLiveNews(json.domains, true);
     } catch {
       alert("Gagal menghubungi server untuk menambah portal.");
@@ -921,7 +921,7 @@ function PortalWebPageInner() {
         ? "Semua Wilayah (Kaswil 1–6 & Kota)"
         : kaswilFilter === "umum"
           ? "Kota Tangsel / Umum (Lintas Kaswil)"
-          : `Kaswil ${kaswilFilter} — ${KASWIL_DEFINITIONS.find((d) => String(d.id) === kaswilFilter)?.shortLabel || ""}`;
+          : `Kaswil ${kaswilFilter}: ${KASWIL_DEFINITIONS.find((d) => String(d.id) === kaswilFilter)?.shortLabel || ""}`;
     const scopeLabel =
       scopeFilter === "all"
         ? "Semua Kanal"
@@ -1029,15 +1029,15 @@ function PortalWebPageInner() {
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#8b8f8c] truncate">
+                      <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] truncate">
                         KANTAH TANGSEL
                       </span>
                       <span className="text-[10px] text-[#379777] font-mono flex items-center gap-1 shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#379777] animate-pulse" /> LIVE
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#379777]" aria-hidden="true" /> LIVE
                       </span>
                     </div>
                     <h1 className="text-sm font-medium tracking-tight text-[#f0f2f0] truncate">
-                      {statusView === "resolved" ? "Portal Web — Arsip Selesai" : "Portal Web"}
+                      {statusView === "resolved" ? "Portal Web: Arsip Selesai" : "Portal Web"}
                     </h1>
                   </div>
                 </div>
@@ -1085,7 +1085,7 @@ function PortalWebPageInner() {
                     onClick={() => setIsManageSourcesOpen(true)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs bg-white/5 hover:bg-white/12 border border-white/12 text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
                   >
-                    <Building2 className="w-3.5 h-3.5 text-[#8b8f8c]" />
+                    <Building2 className="w-3.5 h-3.5 text-[#9898a2]" />
                     <span>Portal Berita</span>
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-white/10 text-[#b8bcc4]">
                       {customLocalDomains.length}
@@ -1141,10 +1141,10 @@ function PortalWebPageInner() {
             {crawlMessage && (
               <div className="p-3.5 bg-[#29282c]/95 border border-[#379777]/50 text-[#f0f2f0] rounded-xl text-xs flex items-center justify-between shadow-2xl backdrop-blur-md">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-2 h-2 rounded-full bg-[#379777] animate-ping" />
+                  <span className="w-2 h-2 rounded-full bg-[#379777]" aria-hidden="true" />
                   <span className="font-medium">{crawlMessage}</span>
                 </div>
-                <button onClick={() => setCrawlMessage("")} className="text-[#8b8f8c] hover:text-white font-mono text-[11px] cursor-pointer">
+                <button type="button" aria-label="Tutup notifikasi" onClick={() => setCrawlMessage("")} className="text-[#9898a2] hover:text-white font-mono text-[11px] cursor-pointer">
                   ✕
                 </button>
               </div>
@@ -1234,7 +1234,7 @@ function PortalWebPageInner() {
                     <div className="mt-2.5 text-3xl font-semibold tracking-tight tabular-nums font-mono text-white">
                       {value}
                     </div>
-                    <div className="mt-1.5 text-[11px] text-[#8b8f8c] truncate">{sub}</div>
+                    <div className="mt-1.5 text-[11px] text-[#9898a2] truncate">{sub}</div>
                   </button>
                 );
               })}
@@ -1375,7 +1375,7 @@ function PortalWebPageInner() {
                 </div>
 
                 <div className="relative w-full lg:w-72 shrink-0">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8b8f8c]" />
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#9898a2]" />
                   <input
                     type="text"
                     placeholder="Cari judul, subjek, atau media..."
@@ -1393,7 +1393,7 @@ function PortalWebPageInner() {
                       type="button"
                       onClick={() => setSearchTerm("")}
                       aria-label="Hapus pencarian"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b8f8c] hover:text-white cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9898a2] hover:text-white cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1403,7 +1403,7 @@ function PortalWebPageInner() {
 
               {/* Row 2: Kasi Wilayah Strip */}
               <div className="pt-2.5 border-t border-white/8 flex items-center flex-wrap gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#8b8f8c] font-mono uppercase tracking-wider mr-1">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#9898a2] font-mono uppercase tracking-wider mr-1">
                   <MapPin className="w-3 h-3 text-sky-300" />
                   Wilayah
                 </span>
@@ -1431,7 +1431,7 @@ function PortalWebPageInner() {
                     <button
                       key={def.id}
                       type="button"
-                      title={`${def.code}: ${def.kecamatans.join(", ")} — Kel: ${def.kelurahans.join(", ")}`}
+                      title={`${def.code}: ${def.kecamatans.join(", ")} (Kel: ${def.kelurahans.join(", ")})`}
                       onClick={() => {
                         setKaswilFilter(key);
                         if (selectedBentoCategory === "closed") {
@@ -1500,7 +1500,7 @@ function PortalWebPageInner() {
 
             {/* 4. NEWS FEED LIST / GOOGLE REVIEW INLINE PANEL */}
             <section className="space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8b8f8c] px-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9898a2] px-1">
                 <div className="flex items-center flex-wrap gap-2.5">
                   <div className="inline-flex items-center gap-1 bg-[#222124] p-0.5 rounded-lg border border-white/10">
                     <button
@@ -1514,7 +1514,7 @@ function PortalWebPageInner() {
                       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
                         statusView === "active"
                           ? "bg-[#f0f2f0] text-[#222124] font-medium"
-                          : "text-[#8b8f8c] hover:text-white"
+                          : "text-[#9898a2] hover:text-white"
                       }`}
                     >
                       <Radio className="w-3 h-3 text-[#379777]" />
@@ -1536,7 +1536,7 @@ function PortalWebPageInner() {
                       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
                         statusView === "resolved"
                           ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 font-medium"
-                          : "text-[#8b8f8c] hover:text-white"
+                          : "text-[#9898a2] hover:text-white"
                       }`}
                     >
                       <Archive className="w-3 h-3" />
@@ -1558,12 +1558,12 @@ function PortalWebPageInner() {
 
               {selectedBentoCategory === "closed" ? (
                 <div className="p-12 text-center rounded-2xl border border-dashed border-white/15 bg-[#29282c]/60 flex flex-col items-center justify-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-white/5 border border-white/15 flex items-center justify-center text-[#8b8f8c]">
+                  <div className="w-10 h-10 rounded-full bg-white/5 border border-white/15 flex items-center justify-center text-[#9898a2]">
                     <Filter className="w-4 h-4" />
                   </div>
                   <div>
                     <h3 className="text-sm font-medium text-[#f0f2f0]">Daftar Berita Sedang Dilipat</h3>
-                    <p className="text-xs text-[#8b8f8c] max-w-md mx-auto mt-1">
+                    <p className="text-xs text-[#9898a2] max-w-md mx-auto mt-1">
                       Klik salah satu kartu kategori di atas atau pintasan cepat berikut untuk menampilkan feed berita.
                     </p>
                   </div>
@@ -1601,13 +1601,13 @@ function PortalWebPageInner() {
                 </div>
               ) : sortedAndFilteredNews.length === 0 ? (
                 <div className="p-12 text-center rounded-xl border border-white/10 bg-[#29282c]/70">
-                  <CheckCircle2 className="w-8 h-8 text-[#8b8f8c] mx-auto mb-2" />
+                  <CheckCircle2 className="w-8 h-8 text-[#9898a2] mx-auto mb-2" />
                   <h3 className="text-sm font-medium text-[#f0f2f0]">
                     {statusView === "resolved" && resolvedNews.length === 0
                       ? "Belum ada isu di Arsip Selesai"
                       : "Tidak ada artikel yang cocok"}
                   </h3>
-                  <p className="text-xs text-[#8b8f8c] mt-1">
+                  <p className="text-xs text-[#9898a2] mt-1">
                     {statusView === "resolved" && resolvedNews.length === 0
                       ? "Isu yang ditandai Selesai pada Pantauan Aktif akan tampil di sini agar bisa ditinjau atau dibuka kembali."
                       : monthFilter !== "all"

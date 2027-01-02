@@ -211,7 +211,7 @@ export default function CommandCenterSidebar({
                   <p className="text-xs font-semibold tracking-tight text-white truncate group-hover:text-[#f4ce15] transition-colors">
                     Sentra Sultan
                   </p>
-                  <p className="text-[10px] font-mono text-[#8b8f8c] truncate">
+                  <p className="text-[10px] font-mono text-[#9898a2] truncate">
                     HUMAS KANTAH TANGSEL
                   </p>
                 </div>
@@ -229,7 +229,7 @@ export default function CommandCenterSidebar({
 
             {/* Live WIB Clock (hydration-safe) */}
             <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b8f8c] shrink-0">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#9898a2] shrink-0">
                 WIB
               </span>
               <span className="font-mono text-[11px] text-[#d4d4dc] flex items-center gap-1.5 truncate">
@@ -247,7 +247,7 @@ export default function CommandCenterSidebar({
                 if (items.length === 0) return null;
                 return (
                   <div key={group.title} className="space-y-1">
-                    <p className="px-2.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#8b8f8c]">
+                    <p className="px-2.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#9898a2]">
                       {group.title}
                     </p>
                     {items.map(({ key, label, href, iconClass, Icon }) => {

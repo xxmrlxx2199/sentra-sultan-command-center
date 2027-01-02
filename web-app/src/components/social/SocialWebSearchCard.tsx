@@ -33,7 +33,7 @@ async function fetchSocialSearchStatus(): Promise<SocialSearchStatusPayload | nu
 }
 
 const PROVIDER_LABELS: Record<SocialSearchProvider, string> = {
-  serper: "Serper.dev (Google Search — 2.500 gratis, tanpa kartu)",
+  serper: "Serper.dev (Google Search, 2.500 gratis tanpa kartu)",
 };
 
 export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardProps) {
@@ -281,9 +281,9 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
                 inputMode="numeric"
                 value={creditInput}
                 onChange={(e) => setCreditInput(e.target.value)}
-                placeholder="Sisa saldo resmi"
+                placeholder="Saldo resmi"
                 aria-label="Sinkronkan sisa kredit Serper"
-                className="w-32 px-2.5 py-1 rounded-lg bg-[#29282c] border border-white/20 text-[11px] text-white placeholder:text-[#7f808c]"
+                className="w-36 px-2.5 py-1 rounded-lg bg-[#29282c] border border-white/20 text-[11px] text-white placeholder:text-[#9898a2]"
               />
               <button
                 type="button"
@@ -336,7 +336,7 @@ export default function SocialWebSearchCard({ onSynced }: SocialWebSearchCardPro
                 spellCheck={false}
                 placeholder={
                   status?.configured
-                    ? "Sudah tersimpan — isi hanya jika ingin mengganti key"
+                    ? "Sudah tersimpan (isi hanya jika ingin mengganti key)"
                     : "Tempel API key dari serper.dev"
                 }
                 className="flex-1 min-h-12 px-3.5 py-2.5 rounded-xl bg-[#222124] border border-white/25 text-base sm:text-sm text-white placeholder:text-[#8f8f99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"

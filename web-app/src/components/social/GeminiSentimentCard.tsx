@@ -230,7 +230,7 @@ export default function GeminiSentimentCard() {
             statusFetchedAt > 0 &&
             Date.parse(queue.state.rateLimitedUntil) > statusFetchedAt ? (
               <span className="text-amber-300">
-                Limit 429 — lanjut{" "}
+                Limit 429, lanjut{" "}
                 {new Date(queue.state.rateLimitedUntil).toLocaleTimeString("id-ID", {
                   timeZone: "Asia/Jakarta",
                 })}{" "}
@@ -262,7 +262,7 @@ export default function GeminiSentimentCard() {
                 spellCheck={false}
                 placeholder={
                   queue?.configured
-                    ? "Sudah tersimpan — isi hanya jika ingin mengganti key"
+                    ? "Sudah tersimpan (isi hanya jika ingin mengganti key)"
                     : "Tempel API key dari aistudio.google.com"
                 }
                 className="flex-1 min-h-12 px-3.5 py-2.5 rounded-xl bg-[#222124] border border-white/25 text-base sm:text-sm text-white placeholder:text-[#8f8f99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"

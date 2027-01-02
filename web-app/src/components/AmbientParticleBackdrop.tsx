@@ -121,10 +121,13 @@ export default function AmbientParticleBackdrop() {
     window.addEventListener("mousemove", onMove, { passive: true });
     window.addEventListener("resize", onResize);
 
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const start = performance.now();
     let rafId = 0;
     const animate = () => {
-      rafId = requestAnimationFrame(animate);
+      if (!prefersReducedMotion) {
+        rafId = requestAnimationFrame(animate);
+      }
       uniforms.uTime.value = (performance.now() - start) / 1000;
       uniforms.uMouse.value.x += (targetMx - uniforms.uMouse.value.x) * 0.04;
       uniforms.uMouse.value.y += (targetMy - uniforms.uMouse.value.y) * 0.04;

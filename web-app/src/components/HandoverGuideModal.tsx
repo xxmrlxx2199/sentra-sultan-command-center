@@ -210,7 +210,7 @@ export default function HandoverGuideModal({
               </p>
 
               <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-4 space-y-1.5">
-                <p className="font-semibold text-emerald-200">Serper.dev (1 Key Utama — Wajib untuk Medsos &amp; Review)</p>
+                <p className="font-semibold text-emerald-200">Serper.dev (1 Key Utama: Medsos &amp; Review)</p>
                 <p className="text-[#d4e8df]">
                   Atur atau ganti key melalui menu <strong>Pengaturan API (Serper &amp; AI)</strong>. Sinkronisasi berjalan otomatis 2× sehari (cooldown 12 jam) agar kuota gratis 2.500 kredit tahan lama.
                 </p>

@@ -823,15 +823,15 @@ function SocmedPageInner() {
                         KANTAH TANGSEL
                       </span>
                       <span className="text-[10px] font-mono text-fuchsia-300 flex items-center gap-1 shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400 animate-pulse" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400" aria-hidden="true" />
                         SERPER RADAR
                       </span>
                     </div>
                     <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
                       {activeTab === "google-review"
-                        ? "Socmed & Review — Google Review"
+                        ? "Socmed & Review: Google Review"
                         : activeTab === "tracked"
-                        ? "Socmed & Review — Pantauan Manual"
+                        ? "Socmed & Review: Pantauan Manual"
                         : "Socmed & Review"}
                     </h1>
                   </div>
@@ -1161,20 +1161,20 @@ function SocmedPageInner() {
                     </div>
 
                     <div className="relative w-full lg:w-64 shrink-0">
-                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8b8f8c]" />
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#9898a2]" />
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Cari akun, isi, atau link..."
-                        className="w-full bg-[#222124] border border-white/12 focus:border-white/35 rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-[#7d7f88] outline-none"
+                        className="w-full bg-[#222124] border border-white/12 focus:border-white/35 rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-[#9898a2] outline-none"
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           onClick={() => setSearchQuery("")}
                           aria-label="Hapus pencarian"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b8f8c] hover:text-white cursor-pointer"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9898a2] hover:text-white cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>

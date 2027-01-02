@@ -61,7 +61,7 @@ function AnalyticPageInner() {
                     KANTAH TANGSEL
                   </span>
                   <span className="text-[10px] font-mono text-cyan-300 flex items-center gap-1 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" aria-hidden="true" />
                     ANALYTIC
                   </span>
                 </div>

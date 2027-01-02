@@ -125,7 +125,7 @@ export default function TrackedPostsSection({
         if (json.preview?.authorHandle && !handleInput.trim()) setHandleInput(json.preview.authorHandle);
         setFormFeedback({
           type: "ok",
-          text: `Link ${json.platform?.toUpperCase()} valid (oEmbed minimal — lengkapi judul/ringkasan lalu simpan).`,
+          text: `Link ${json.platform?.toUpperCase()} valid (oEmbed minimal, lengkapi judul/ringkasan lalu simpan).`,
         });
       }
     } catch {

@@ -6,7 +6,7 @@
   --surface-elevated: #2f2e34;
   --mark-path: #292a2b;
   --foreground: #f0f2f0;
-  --muted: #8b8f8c;
+  --muted: #9aa0a8;
   --border-hairline: rgba(240, 242, 240, 0.1);
   --accent: #f4ce15;
   --accent-secondary: #379777;
@@ -32,6 +32,52 @@ body {
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Global interaction affordances, visible keyboard focus, mobile anti-zoom, and reduced motion */
+@layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  :is(a[href], button, summary, select, input, textarea, [role="button"], [role="tab"]):focus-visible {
+    outline: 2px solid #f4ce15;
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Custom sleek dark scrollbar */
