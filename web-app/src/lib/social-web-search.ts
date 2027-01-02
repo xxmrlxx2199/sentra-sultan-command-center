@@ -24,9 +24,9 @@ const SEARCH_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 jam (2x/hari hemat kuota; 
 
 export const SOCIAL_SEARCH_QUERIES = [
   '(site:threads.com OR site:threads.net) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tanah tangsel" OR "sertipikat tangsel" OR "PTSL tangsel" OR "SULTANTARU") -"Kantah Tangerang Selatan (@kantahtangsel)"',
-  '(site:facebook.com OR site:fb.watch OR site:x.com OR site:twitter.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR ("sertifikat" "tangsel") OR ("PTSL" "tangsel") OR ("balik nama" "tangsel")) -"Kantah Tangerang Selatan (@kantahtangsel)"',
+  '(site:facebook.com OR site:fb.watch OR site:x.com OR site:twitter.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR ("sertifikat" "tangsel") OR ("PTSL" "tangsel") OR ("balik nama" "tangsel")) -site:facebook.com/kantah.bpntangsel -"Kantah Tangerang Selatan (@kantahtangsel)"',
   '(site:instagram.com OR site:tiktok.com OR site:youtube.com) ("BPN Tangsel" OR "Kantah Tangsel" OR "BPN Tangerang Selatan" OR "sertifikat tanah tangsel" OR "roya tangsel" OR "calo BPN tangsel") -"Kantah Tangerang Selatan (@kantahtangsel)"',
-  '(site:threads.com OR site:threads.net OR site:facebook.com OR site:x.com OR site:tiktok.com) ("sertifikat tanah" OR "sertipikat" OR "balik nama" OR "roya" OR "PTSL" OR "sengketa tanah" OR "mafia tanah" OR "calo tanah") ("Tangsel" OR "Tangerang Selatan" OR "BSD" OR "Serpong" OR "Ciputat" OR "Pamulang" OR "Bintaro" OR "Ciater") -kantahtangsel',
+  '(site:threads.com OR site:threads.net OR site:facebook.com OR site:x.com OR site:tiktok.com) ("sertifikat tanah" OR "sertipikat" OR "balik nama" OR "roya" OR "PTSL" OR "sengketa tanah" OR "mafia tanah" OR "calo tanah") ("Tangsel" OR "Tangerang Selatan" OR "BSD" OR "Serpong" OR "Ciputat" OR "Pamulang" OR "Bintaro" OR "Ciater") -site:facebook.com/kantah.bpntangsel -kantahtangsel',
 ] as const;
 
 const ALERT_KEYWORDS = [
@@ -77,7 +77,13 @@ const NON_POST_UTILITY_SEGMENTS = new Set([
   "categories",
 ]);
 
-const OFFICIAL_SOCIAL_HANDLES = new Set(["@kantahtangsel", "@bpntangsel", "@atrbpntangsel"]);
+const OFFICIAL_SOCIAL_HANDLES = new Set([
+  "@kantahtangsel",
+  "@bpntangsel",
+  "@atrbpntangsel",
+  "@kantah.bpntangsel",
+  "@kantorpertanahankotatangerangselatan",
+]);
 
 interface StoredSocialSearchConfig {
   provider?: string;

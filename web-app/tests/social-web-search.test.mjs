@@ -207,6 +207,11 @@ test("syncPublicSocialWebSearch encrypts API key at-rest and persists only relev
               snippet: "Info layanan Kantah Tangsel hari ini",
             },
             {
+              title: "Post resmi FB Kantah Tangsel",
+              link: "https://www.facebook.com/kantah.bpntangsel/posts/999",
+              snippet: "Pelayanan pertanahan BPN Tangsel hari ini",
+            },
+            {
               title: "Kuliner enak Jakarta (@foodie)",
               link: "https://www.threads.com/@foodie/post/FOOD1",
               snippet: "Bakso terdekat di Kemang",
