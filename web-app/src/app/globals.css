@@ -569,36 +569,24 @@ html.light {
     border-color: rgba(3, 105, 161, 0.35);
   }
 
-  /* Keep post-login dark WebGL hologram transition stage readable in light mode */
-  html.light .welcome-dark-stage {
-    color: #f0f2f0;
+  /* Post-login system greeting follows light theme */
+  html.light .welcome-stage {
+    background-color: #f4f5f7;
+    color: #18181b;
   }
-  html.light .welcome-dark-stage .text-\[\#f0f2f0\] {
-    color: #f0f2f0;
+  html.light .welcome-fade {
+    background-image: linear-gradient(to top, #f4f5f7, rgba(244, 245, 247, 0.92), transparent);
   }
-  html.light .welcome-dark-stage .text-\[\#c8cac8\] {
-    color: #c8cac8;
+  html.light .welcome-title {
+    background-image: linear-gradient(to bottom, #09090b, #1e293b, #475569);
+    filter: none;
   }
-  html.light .welcome-dark-stage .text-\[\#a4a8a5\] {
-    color: #a4a8a5;
+  html.light .welcome-progress {
+    background-image: linear-gradient(to right, #64748b, #1e293b, #09090b);
+    box-shadow: none;
   }
-  html.light .welcome-dark-stage .text-\[\#8b8f8c\] {
-    color: #8b8f8c;
-  }
-  html.light .welcome-dark-stage .text-emerald-200 {
-    color: #a7f3d0;
-  }
-  html.light .welcome-dark-stage .text-emerald-300 {
-    color: #6ee7b7;
-  }
-  html.light .welcome-dark-stage .bg-white\/\[0\.05\] {
-    background-color: rgba(255, 255, 255, 0.05);
-  }
-  html.light .welcome-dark-stage .border-white\/15 {
-    border-color: rgba(255, 255, 255, 0.15);
-  }
-  html.light .welcome-dark-stage .border-emerald-400\/35 {
-    border-color: rgba(52, 211, 153, 0.35);
+  html.light .welcome-dot {
+    box-shadow: none;
   }
 
   /* Light mode intel table headers */

@@ -336,6 +336,7 @@ const VERTEX_SHADER = `
 
 const FRAGMENT_SHADER = `
   precision mediump float;
+  uniform float uIsLight;
   varying float vAlpha;
   varying float vGlow;
   varying float vPhase;
@@ -347,12 +348,19 @@ const FRAGMENT_SHADER = `
     float core = smoothstep(0.5, 0.06, dist);
     float alpha = pow(core, 1.95) * vAlpha;
 
-    // Warm silver-to-pearl white executive palette
+    // Warm silver-to-pearl white in dark mode, crisp slate-to-ink in light mode
     vec3 silver = vec3(0.76, 0.77, 0.80);
     vec3 pearl = vec3(0.99, 0.98, 0.95);
-    vec3 col = mix(silver, pearl, clamp(vGlow + vPhase * 0.16, 0.0, 1.0));
+    vec3 darkCol = mix(silver, pearl, clamp(vGlow + vPhase * 0.16, 0.0, 1.0));
 
-    gl_FragColor = vec4(col, alpha);
+    vec3 slate = vec3(0.32, 0.36, 0.44);
+    vec3 ink = vec3(0.08, 0.10, 0.14);
+    vec3 lightCol = mix(slate, ink, clamp(vGlow + vPhase * 0.16, 0.0, 1.0));
+
+    vec3 col = mix(darkCol, lightCol, uIsLight);
+    float outAlpha = mix(alpha, min(0.95, alpha * 1.45), uIsLight);
+
+    gl_FragColor = vec4(col, outAlpha);
   }
 `;
 
@@ -558,12 +566,14 @@ export default function WelcomeHologramOverlay({
     };
     portraitImg.src = "/kakan-seto-portrait.jpg";
 
+    const initialLight = document.documentElement.classList.contains("light");
     const uniforms = {
       uAssemble: { value: 0.0 },
       uWarpOut: { value: 0.0 },
       uTime: { value: 0.0 },
       uPixelRatio: { value: dpr },
       uMouseNdc: { value: new THREE.Vector2(0, 0) },
+      uIsLight: { value: initialLight ? 1.0 : 0.0 },
     };
 
     const material = new THREE.ShaderMaterial({
@@ -572,7 +582,22 @@ export default function WelcomeHologramOverlay({
       fragmentShader: FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: initialLight ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
+
+    const applyTheme = () => {
+      const isLight = document.documentElement.classList.contains("light");
+      uniforms.uIsLight.value = isLight ? 1.0 : 0.0;
+      const nextBlending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+      if (material.blending !== nextBlending) {
+        material.blending = nextBlending;
+        material.needsUpdate = true;
+      }
+    };
+    const themeObserver = new MutationObserver(applyTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
     });
 
     const points = new THREE.Points(geometry, material);
@@ -650,6 +675,7 @@ export default function WelcomeHologramOverlay({
 
     return () => {
       cancelled = true;
+      themeObserver.disconnect();
       cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("resize", onResize);
@@ -673,7 +699,7 @@ export default function WelcomeHologramOverlay({
     <div
       role="status"
       aria-live="polite"
-      className="welcome-dark-stage fixed inset-0 z-[100] bg-[#161518] text-[#f0f2f0] overflow-hidden select-none"
+      className="welcome-stage fixed inset-0 z-[100] bg-[#161518] text-[#f0f2f0] overflow-hidden select-none"
     >
       {/* Full-Viewport Three.js Pure-Particle Portrait Hologram Canvas */}
       <div ref={mountRef} className="fixed inset-0 z-10 pointer-events-none" />
@@ -685,7 +711,7 @@ export default function WelcomeHologramOverlay({
         }`}
       >
         <div className="flex items-center gap-2.5 text-[10px] font-mono tracking-[0.2em] uppercase text-[#a4a8a5]">
-          <span className="w-2 h-2 rounded-full bg-[#f0f2f0] animate-pulse shadow-[0_0_10px_rgba(255,255,255,0.8)]" />
+          <span className="welcome-dot w-2 h-2 rounded-full bg-[#f0f2f0] animate-pulse shadow-[0_0_10px_rgba(255,255,255,0.8)]" />
           <span>KANTAH TANGSEL • COMMAND CENTER</span>
         </div>
 
@@ -697,7 +723,7 @@ export default function WelcomeHologramOverlay({
 
       {/* Lower Executive Greeting HUD */}
       <div
-        className={`fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#161518] via-[#161518]/92 to-transparent px-6 sm:px-12 pb-8 sm:pb-11 pt-16 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`welcome-fade fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#161518] via-[#161518]/92 to-transparent px-6 sm:px-12 pb-8 sm:pb-11 pt-16 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           phaseVisible
             ? "opacity-100 translate-y-0 blur-0"
             : "opacity-0 translate-y-5 blur-[8px]"
@@ -720,7 +746,7 @@ export default function WelcomeHologramOverlay({
             )}
           </div>
 
-          <h2 className="text-3xl sm:text-5xl font-medium tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white via-[#f0f2f0] to-[#a4a8a5] drop-shadow-[0_6px_28px_rgba(255,255,255,0.16)]">
+          <h2 className="welcome-title text-3xl sm:text-5xl font-medium tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white via-[#f0f2f0] to-[#a4a8a5] drop-shadow-[0_6px_28px_rgba(255,255,255,0.16)]">
             Selamat Datang, {nickname}
           </h2>
 
@@ -733,7 +759,7 @@ export default function WelcomeHologramOverlay({
             </div>
             <div className="w-full h-[2px] rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[#8b8f8c] via-[#f0f2f0] to-white transition-all duration-100 shadow-[0_0_12px_rgba(255,255,255,0.75)]"
+                className="welcome-progress h-full bg-gradient-to-r from-[#8b8f8c] via-[#f0f2f0] to-white transition-all duration-100 shadow-[0_0_12px_rgba(255,255,255,0.75)]"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
