@@ -512,13 +512,12 @@ function LoginFormInner() {
           </div>
 
           {/* Bottom Signature Strip */}
-          <div className="w-full flex items-center justify-between text-[10px] font-mono tracking-[0.2em] uppercase text-[#8b8f8c]">
+          <div className="w-full flex items-center justify-center sm:justify-between text-[10px] font-mono tracking-[0.2em] uppercase text-[#8b8f8c]">
             <span className="hidden sm:inline">TANGERANG SELATAN, BANTEN</span>
             <span className="flex items-center gap-2 text-[#f0f2f0]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#f0f2f0] animate-pulse" />
               SESI TERENKRIPSI HMAC-SHA256
             </span>
-            <span>8 JAM TTL</span>
           </div>
         </div>
       </section>
