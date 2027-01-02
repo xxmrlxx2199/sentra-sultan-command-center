@@ -127,7 +127,7 @@ export default function GoogleReviewAuditPanel({
               )}
               {ratingUpgrade && (
                 <span
-                  title={`Target rata-rata ≥ ${ratingUpgrade.thresholdAvg.toFixed(2)} untuk pembulatan ${ratingUpgrade.targetRating.toFixed(1)} di Google Maps (rentang karena pembulatan 1 desimal).`}
+                  title={`Target rata-rata ≥ ${ratingUpgrade.thresholdAvg.toFixed(2)} untuk tampil ${ratingUpgrade.targetRating.toFixed(1)} di Google Maps (rentang ${ratingUpgrade.min}-${ratingUpgrade.max} ulasan karena pembulatan 1 desimal).`}
                   className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
                 >
                   {ratingUpgrade.label}

@@ -146,7 +146,7 @@ test("estimateFiveStarReviewsForNextRating computes midpoint and rounded range a
   assert.equal(est.estimate, 44);
   assert.equal(est.min, 1);
   assert.equal(est.max, 87);
-  assert.equal(est.label, "Est. ~44 ulasan ★5 ke 4.5 (1-87)");
+  assert.equal(est.label, "~44 ulasan ★5 ke 4.5");
 
   const next = estimateFiveStarReviewsForNextRating(4.5, 500);
   assert.ok(next);

@@ -863,6 +863,6 @@ export function estimateFiveStarReviewsForNextRating(
     estimate,
     min,
     max,
-    label: `Est. ~${estimate} ulasan ★5 ke ${nextStep.toFixed(1)} (${min}-${max})`,
+    label: `~${estimate} ulasan ★5 ke ${nextStep.toFixed(1)}`,
   };
 }
