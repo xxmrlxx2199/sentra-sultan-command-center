@@ -56,15 +56,9 @@ function AnalyticPageInner() {
               <SidebarMobileTrigger />
 
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] truncate">
-                    KANTAH TANGSEL
-                  </span>
-                  <span className="text-[10px] font-mono text-cyan-300 flex items-center gap-1 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" aria-hidden="true" />
-                    ANALYTIC
-                  </span>
-                </div>
+                <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] block truncate">
+                  KANTAH TANGSEL
+                </span>
                 <h1 className="text-sm font-medium tracking-tight text-[#f4f4f6] truncate">
                   {showingAiOsint ? "Pengaturan API (Serper & AI)" : "Analytic & Intelijen"}
                 </h1>

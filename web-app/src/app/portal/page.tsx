@@ -1028,14 +1028,9 @@ function PortalWebPageInner() {
                   <SidebarMobileTrigger />
 
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] truncate">
-                        KANTAH TANGSEL
-                      </span>
-                      <span className="text-[10px] text-[#379777] font-mono flex items-center gap-1 shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#379777]" aria-hidden="true" /> LIVE
-                      </span>
-                    </div>
+                    <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[#9898a2] block truncate">
+                      KANTAH TANGSEL
+                    </span>
                     <h1 className="text-sm font-medium tracking-tight text-[#f0f2f0] truncate">
                       {statusView === "resolved" ? "Portal Web: Arsip Selesai" : "Portal Web"}
                     </h1>

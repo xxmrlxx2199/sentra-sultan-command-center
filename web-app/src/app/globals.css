@@ -290,10 +290,14 @@ html.light {
 
   /* Surfaces */
   html.light .bg-\[\#222124\],
+  html.light .bg-\[\#222124\]\/88,
+  html.light .bg-\[\#222124\]\/86,
   html.light .bg-\[\#222124\]\/85,
+  html.light .bg-\[\#222124\]\/82,
   html.light .bg-\[\#222124\]\/80,
   html.light .bg-\[\#222124\]\/75,
   html.light .bg-\[\#222124\]\/70,
+  html.light .bg-\[\#222124\]\/65,
   html.light .bg-\[\#222124\]\/60,
   html.light .bg-\[\#222124\]\/50 {
     background-color: #f1f3f6;
@@ -304,22 +308,36 @@ html.light {
   html.light .bg-\[\#29282c\]\/85,
   html.light .bg-\[\#29282c\]\/80,
   html.light .bg-\[\#29282c\]\/70,
+  html.light .bg-\[\#29282d\]\/90,
+  html.light .bg-\[\#29282d\]\/88,
+  html.light .focus-within\:bg-\[\#29282d\]\/95:focus-within,
+  html.light .bg-\[\#2c2b30\],
   html.light .bg-\[\#1d1c20\]\/95,
   html.light .bg-\[\#1d1c20\]\/85 {
     background-color: #ffffff;
   }
 
+  html.light .hover\:bg-\[\#27262b\]:hover {
+    background-color: #f8fafc;
+  }
+
   html.light .bg-\[\#1a191c\],
-  html.light .bg-\[\#1b1a1d\] {
+  html.light .bg-\[\#1b1a1d\],
+  html.light .bg-\[\#1b1a1e\],
+  html.light .bg-\[\#1c1b1e\]\/80 {
     background-color: #e9ecf1;
   }
 
+  html.light .bg-white\/\[0\.04\],
   html.light .bg-white\/\[0\.05\],
+  html.light .bg-white\/\[0\.06\],
   html.light .bg-white\/5,
   html.light .bg-white\/8 {
     background-color: rgba(15, 23, 42, 0.045);
   }
 
+  html.light .focus-within\:bg-white\/\[0\.08\]:focus-within,
+  html.light .hover\:bg-white\/\[0\.06\]:hover,
   html.light .bg-white\/10,
   html.light .bg-white\/12 {
     background-color: rgba(15, 23, 42, 0.08);
@@ -348,6 +366,21 @@ html.light {
     color: #ffffff;
   }
 
+  html.light .bg-\[\#f0f2f0\].hover\:bg-white:hover,
+  html.light .bg-\[\#f4f4f6\].hover\:bg-white:hover {
+    background-color: #09090b;
+    color: #ffffff;
+  }
+
+  html.light .bg-\[\#f4ce15\],
+  html.light .hover\:bg-\[\#f4ce15\]:hover {
+    color: #18181b;
+  }
+
+  html.light .\[text-shadow\:0_2px_18px_rgba\(34\,33\,36\,0\.95\)\] {
+    text-shadow: none;
+  }
+
   /* Subtle hover states for neutral controls */
   html.light .hover\:bg-white\/12:hover,
   html.light .hover\:bg-white\/15:hover,
@@ -368,16 +401,20 @@ html.light {
     border-color: rgba(15, 23, 42, 0.12);
   }
 
+  html.light .border-white\/18,
   html.light .border-white\/20,
   html.light .border-white\/25,
   html.light .border-white\/30,
-  html.light .border-white\/35 {
+  html.light .border-white\/35,
+  html.light .hover\:border-white\/35:hover {
     border-color: rgba(15, 23, 42, 0.22);
   }
 
   html.light .border-white\/40,
   html.light .border-white\/45,
-  html.light .border-white\/55 {
+  html.light .border-white\/55,
+  html.light .focus-within\:border-white\/55:focus-within,
+  html.light .focus-within\:border-white\/60:focus-within {
     border-color: rgba(15, 23, 42, 0.36);
   }
 
@@ -387,12 +424,14 @@ html.light {
 
   /* Neutral text hierarchy (all >= 6.9:1 on #f4f5f7 / #ffffff) */
   html.light .text-\[\#f0f2f0\],
+  html.light .text-\[\#f0f2f0\]\/95,
   html.light .text-\[\#f4f4f6\],
   html.light .text-\[\#e4e4ec\],
   html.light .text-\[\#e2e2ea\] {
     color: #18181b;
   }
 
+  html.light .text-\[\#d4d4d8\],
   html.light .text-\[\#d4d4dc\],
   html.light .text-\[\#d4d4de\],
   html.light .text-\[\#d0d0d8\],
@@ -409,6 +448,7 @@ html.light {
   html.light .text-\[\#a4a8a5\],
   html.light .text-\[\#a4a8b0\],
   html.light .text-\[\#a2a2ad\],
+  html.light .text-\[\#9ea3ad\],
   html.light .text-\[\#9898a2\],
   html.light .text-\[\#8f8f99\],
   html.light .text-\[\#8b8f8c\],
@@ -417,7 +457,7 @@ html.light {
     color: #475569;
   }
 
-  html.light .text-\[\#222124\] {
+  html.light .text-\[\#222124\]:not(.bg-\[\#f4ce15\]):not(.hover\:bg-\[\#f4ce15\]) {
     color: #ffffff;
   }
 
@@ -436,6 +476,7 @@ html.light {
 
   /* Semantic status colors darkened for >= 5.0:1 contrast on white */
   html.light .text-emerald-100,
+  html.light .text-emerald-100\/90,
   html.light .text-emerald-200,
   html.light .text-emerald-300,
   html.light .text-emerald-300\/90,
@@ -455,7 +496,9 @@ html.light {
   }
 
   html.light .text-amber-100,
+  html.light .text-amber-100\/90,
   html.light .text-amber-200,
+  html.light .text-amber-200\/85,
   html.light .text-amber-300,
   html.light .text-amber-400,
   html.light .text-\[\#f4ce15\] {
@@ -463,6 +506,7 @@ html.light {
   }
 
   html.light .text-sky-100,
+  html.light .text-sky-100\/90,
   html.light .text-sky-200,
   html.light .text-sky-300 {
     color: #0369a1;
@@ -499,14 +543,16 @@ html.light {
   html.light .border-emerald-400\/25,
   html.light .border-emerald-400\/30,
   html.light .border-emerald-400\/35,
-  html.light .border-emerald-400\/40 {
+  html.light .border-emerald-400\/40,
+  html.light .border-emerald-400\/45 {
     border-color: rgba(4, 120, 87, 0.35);
   }
 
   html.light .border-rose-400\/25,
   html.light .border-rose-400\/30,
   html.light .border-rose-400\/35,
-  html.light .border-rose-400\/40 {
+  html.light .border-rose-400\/40,
+  html.light .border-rose-400\/45 {
     border-color: rgba(190, 18, 60, 0.35);
   }
 
@@ -521,6 +567,38 @@ html.light {
   html.light .border-sky-400\/35,
   html.light .border-sky-400\/40 {
     border-color: rgba(3, 105, 161, 0.35);
+  }
+
+  /* Keep post-login dark WebGL hologram transition stage readable in light mode */
+  html.light .welcome-dark-stage {
+    color: #f0f2f0;
+  }
+  html.light .welcome-dark-stage .text-\[\#f0f2f0\] {
+    color: #f0f2f0;
+  }
+  html.light .welcome-dark-stage .text-\[\#c8cac8\] {
+    color: #c8cac8;
+  }
+  html.light .welcome-dark-stage .text-\[\#a4a8a5\] {
+    color: #a4a8a5;
+  }
+  html.light .welcome-dark-stage .text-\[\#8b8f8c\] {
+    color: #8b8f8c;
+  }
+  html.light .welcome-dark-stage .text-emerald-200 {
+    color: #a7f3d0;
+  }
+  html.light .welcome-dark-stage .text-emerald-300 {
+    color: #6ee7b7;
+  }
+  html.light .welcome-dark-stage .bg-white\/\[0\.05\] {
+    background-color: rgba(255, 255, 255, 0.05);
+  }
+  html.light .welcome-dark-stage .border-white\/15 {
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+  html.light .welcome-dark-stage .border-emerald-400\/35 {
+    border-color: rgba(52, 211, 153, 0.35);
   }
 
   /* Light mode intel table headers */

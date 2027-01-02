@@ -673,7 +673,7 @@ export default function WelcomeHologramOverlay({
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-[100] bg-[#161518] text-[#f0f2f0] overflow-hidden select-none"
+      className="welcome-dark-stage fixed inset-0 z-[100] bg-[#161518] text-[#f0f2f0] overflow-hidden select-none"
     >
       {/* Full-Viewport Three.js Pure-Particle Portrait Hologram Canvas */}
       <div ref={mountRef} className="fixed inset-0 z-10 pointer-events-none" />

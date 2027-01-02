@@ -57,15 +57,13 @@ export function formatWibLongDate(date: Date = new Date()): string {
 }
 
 export function formatWibClockLabel(date: Date = new Date()): string {
-  return (
-    date.toLocaleDateString("id-ID", {
-      timeZone: "Asia/Jakarta",
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    }) + " WIB"
-  );
+  // Seconds & trailing "WIB" are omitted because the sidebar refreshes every 15s and already renders a "WIB" badge.
+  return date.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }

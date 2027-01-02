@@ -146,6 +146,7 @@ const VERTEX_SHADER = `
 
 const FRAGMENT_SHADER = `
   precision mediump float;
+  uniform float uIsLight;
   varying float vAlpha;
   varying float vGlow;
   varying float vSeedTint;
@@ -158,13 +159,19 @@ const FRAGMENT_SHADER = `
     float core = smoothstep(0.5, 0.08, dist);
     float alpha = pow(core, 2.05) * vAlpha;
 
-    // Pure monochrome silver-to-pearl white palette (Ingrassia Daniel signature stardust)
+    // Pure monochrome silver-to-pearl white palette in dark mode, slate-to-ink in light mode
     vec3 dimSilver = vec3(0.76, 0.77, 0.80);
     vec3 purePearl = vec3(0.97, 0.97, 0.99);
+    vec3 darkCol = mix(dimSilver, purePearl, clamp(vGlow + vSeedTint * 0.28, 0.0, 1.0));
 
-    vec3 baseCol = mix(dimSilver, purePearl, clamp(vGlow + vSeedTint * 0.28, 0.0, 1.0));
+    vec3 softSlate = vec3(0.32, 0.36, 0.44);
+    vec3 deepInk = vec3(0.08, 0.10, 0.14);
+    vec3 lightCol = mix(softSlate, deepInk, clamp(vGlow + vSeedTint * 0.25, 0.0, 1.0));
 
-    gl_FragColor = vec4(baseCol, alpha);
+    vec3 baseCol = mix(darkCol, lightCol, uIsLight);
+    float outAlpha = mix(alpha, min(0.95, alpha * 1.45), uIsLight);
+
+    gl_FragColor = vec4(baseCol, outAlpha);
   }
 `;
 
@@ -579,6 +586,7 @@ export default function IngrassiaParticleUniverse({
       uPixelRatio: { value: dpr },
       uMouseNdc: { value: new THREE.Vector2(0, 0) },
       uHoverActive: { value: 0 },
+      uIsLight: { value: document.documentElement.classList.contains("light") ? 1 : 0 },
     };
 
     const material = new THREE.ShaderMaterial({
@@ -587,7 +595,24 @@ export default function IngrassiaParticleUniverse({
       uniforms,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: document.documentElement.classList.contains("light")
+        ? THREE.NormalBlending
+        : THREE.AdditiveBlending,
+    });
+
+    const applyTheme = () => {
+      const isLight = document.documentElement.classList.contains("light");
+      uniforms.uIsLight.value = isLight ? 1 : 0;
+      const nextBlending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+      if (material.blending !== nextBlending) {
+        material.blending = nextBlending;
+        material.needsUpdate = true;
+      }
+    };
+    const themeObserver = new MutationObserver(applyTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
     });
 
     const mesh = new THREE.Points(geometry, material);
@@ -646,6 +671,7 @@ export default function IngrassiaParticleUniverse({
 
     return () => {
       cancelled = true;
+      themeObserver.disconnect();
       cancelAnimationFrame(rafId);
       window.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseleave", onLeave);
